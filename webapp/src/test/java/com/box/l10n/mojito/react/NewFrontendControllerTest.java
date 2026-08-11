@@ -34,6 +34,7 @@ public class NewFrontendControllerTest {
     assertTrue(Arrays.asList(requestMapping.value()).contains("/monitoring/{path:[^.]*}"));
     assertTrue(Arrays.asList(requestMapping.value()).contains("/monitoring/{path:[^.]*}/**"));
     assertTrue(Arrays.asList(requestMapping.value()).contains("/screenshots-legacy"));
+    assertTrue(Arrays.asList(requestMapping.value()).contains("/translate"));
     assertTrue(Arrays.asList(requestMapping.value()).contains("/settings/{path:[^.]*}"));
     assertTrue(Arrays.asList(requestMapping.value()).contains("/translation-incidents"));
   }

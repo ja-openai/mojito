@@ -61,6 +61,7 @@ import { AdminUserSettingsPage } from './page/settings/AdminUserSettingsPage';
 import { SettingsPage } from './page/settings/SettingsPage';
 import { TeamDetailPage } from './page/settings/TeamDetailPage';
 import { StatisticsPage } from './page/statistics/StatisticsPage';
+import { TextTranslationPage } from './page/text-translation/TextTranslationPage';
 import { TextUnitDetailPage } from './page/text-unit-detail/TextUnitDetailPage';
 import { BidiHelperPage } from './page/tools/BidiHelperPage';
 import { CharCodeHelperPage } from './page/tools/CharCodeHelperPage';
@@ -181,6 +182,7 @@ export function App() {
             <Route path="/glossaries" element={<GlossariesPage />} />
             <Route path="/glossaries/:glossaryId/settings" element={<AdminGlossaryDetailPage />} />
             <Route path="/ai-translate" element={<AiTranslatePage />} />
+            <Route path="/translate" element={<TextTranslationPage />} />
             <Route path="/monitoring" element={<MonitoringPage />} />
             <Route path="/monitoring/azure-storage" element={<AzureStorageMonitoringPage />} />
             <Route path="/monitoring/search-index" element={<SearchIndexPage />} />

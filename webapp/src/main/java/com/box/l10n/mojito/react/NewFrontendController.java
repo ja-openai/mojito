@@ -34,6 +34,7 @@ public class NewFrontendController {
     "/screenshots",
     "/screenshots-legacy",
     "/ai-translate",
+    "/translate",
     "/text-units/{path:[^.]*}",
     "/text-units/{path:[^.]*}/**",
     "/settings",
