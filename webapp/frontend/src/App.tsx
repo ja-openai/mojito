@@ -114,6 +114,7 @@ function AppLayout({ showHeader }: { showHeader: boolean }) {
   const canAccessStringAuthoring = user.role === 'ROLE_ADMIN';
   const headerNavItems = [
     ...navItems.map(({ to, label }) => ({ to, label })),
+    { to: '/translate', label: 'Translate' },
     ...(canAccessStringAuthoring ? [{ to: '/string-authoring', label: 'String Authoring' }] : []),
     ...(canAccessIncidents ? [{ to: '/translation-incidents', label: 'Incidents' }] : []),
     ...(canAccessGlossaries(user) ? [{ to: '/glossaries', label: 'Glossaries' }] : []),
