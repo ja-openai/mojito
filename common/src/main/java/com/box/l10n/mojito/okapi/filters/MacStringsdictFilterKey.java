@@ -29,8 +29,12 @@ public class MacStringsdictFilterKey extends XMLFilter {
   public static final String MAC_STRINGSDICT_CONFIG_FILE_NAME = "macStringsdict_mojito.fprm";
 
   // Match single or multi-line comments
-  private static final String XML_COMMENT_PATTERN = "\\s*?<!--(?<comment>(.*?\\s)*?)-->";
+  private static final Pattern XML_COMMENT_PATTERN =
+      Pattern.compile("\\s*?<!--(?<comment>(.*?\\s)*?)-->");
   private static final String XML_COMMENT_GROUP_NAME = "comment";
+  private static final Pattern PLURAL_GROUP_START_PATTERN =
+      Pattern.compile("<key>NSStringFormatSpecTypeKey</key>");
+  private static final Pattern PLURAL_GROUP_END_PATTERN = Pattern.compile("</dict>\\s*</dict>");
 
   LocaleId targetLocale;
 
@@ -144,8 +148,7 @@ public class MacStringsdictFilterKey extends XMLFilter {
 
     StringBuilder commentBuilder = new StringBuilder();
 
-    Pattern pattern = Pattern.compile(XML_COMMENT_PATTERN);
-    Matcher matcher = pattern.matcher(skeleton);
+    Matcher matcher = XML_COMMENT_PATTERN.matcher(skeleton);
 
     while (matcher.find()) {
       String comment = matcher.group(XML_COMMENT_GROUP_NAME).trim();
@@ -203,8 +206,7 @@ public class MacStringsdictFilterKey extends XMLFilter {
    */
   protected boolean isPluralGroupStarting(IResource resource) {
     String toString = resource.getSkeleton().toString();
-    Pattern p = Pattern.compile("<key>NSStringFormatSpecTypeKey</key>");
-    Matcher matcher = p.matcher(toString);
+    Matcher matcher = PLURAL_GROUP_START_PATTERN.matcher(toString);
     boolean found = matcher.find();
     return found;
   }
@@ -217,8 +219,7 @@ public class MacStringsdictFilterKey extends XMLFilter {
    */
   protected boolean isPluralGroupEnding(IResource resource) {
     String toString = resource.getSkeleton().toString();
-    Pattern p = Pattern.compile("</dict>\\s*</dict>");
-    Matcher matcher = p.matcher(toString);
+    Matcher matcher = PLURAL_GROUP_END_PATTERN.matcher(toString);
     return matcher.find();
   }
 
@@ -243,6 +244,8 @@ public class MacStringsdictFilterKey extends XMLFilter {
     public static final String KEY_RES_GROUP = "res";
 
     public static final String PLURAL_FORM_KEY = "\n\\s*?<key>.+?$";
+    private static final Pattern KEY_RES_PATTERN = Pattern.compile(KEY_RES_KEY);
+    private static final Pattern PLURAL_FORM_PATTERN = Pattern.compile(PLURAL_FORM_KEY);
     String firstForm = null;
 
     @Override
@@ -267,8 +270,7 @@ public class MacStringsdictFilterKey extends XMLFilter {
 
     String getPluralFormFromSkeleton(IResource resource) {
       String toString = resource.getSkeleton().toString();
-      Pattern p = Pattern.compile(KEY_RES_KEY);
-      Matcher matcher = p.matcher(toString);
+      Matcher matcher = KEY_RES_PATTERN.matcher(toString);
       String res = null;
       while (matcher.find()) {
         res = matcher.group(KEY_RES_GROUP).trim();
@@ -282,8 +284,7 @@ public class MacStringsdictFilterKey extends XMLFilter {
       GenericSkeleton genericSkeleton = (GenericSkeleton) textUnit.getSkeleton();
       for (GenericSkeletonPart genericSkeletonPart : genericSkeleton.getParts()) {
         String partString = genericSkeletonPart.toString();
-        Pattern p = Pattern.compile(PLURAL_FORM_KEY);
-        Matcher matcher = p.matcher(partString);
+        Matcher matcher = PLURAL_FORM_PATTERN.matcher(partString);
         if (matcher.find()) {
           String match = matcher.group();
           genericSkeletonPart.setData(match);
