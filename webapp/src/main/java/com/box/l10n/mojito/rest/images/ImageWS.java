@@ -99,37 +99,6 @@ public class ImageWS {
     return imageName;
   }
 
-  /**
-   * Get the media type of an image based on its extension. Supported types are JPEG, PNG and GIF.
-   * If there is no match based on the extension, MediaType.APPLICATION_OCTET_STREAM is returned.
-   *
-   * @param imageName an image name
-   * @return the media type of the image
-   */
-  MediaType getMediaTypeFromImageName(String imageName) {
-    MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
-
-    String fileExtension = FilenameUtils.getExtension(imageName).toLowerCase();
-
-    switch (fileExtension) {
-      case "jpeg":
-      case "jpg":
-        mediaType = MediaType.IMAGE_JPEG;
-        break;
-      case "png":
-        mediaType = MediaType.IMAGE_PNG;
-        break;
-      case "gif":
-        mediaType = MediaType.IMAGE_GIF;
-        break;
-      case "pdf":
-        mediaType = MediaType.APPLICATION_PDF;
-        break;
-    }
-
-    return mediaType;
-  }
-
   MediaType getMediaTypeFromImageContent(String imageName, byte[] content) {
     String contentType = ImageBytes.fromBytes(imageName, content).contentType();
     return MediaType.parseMediaType(contentType);
