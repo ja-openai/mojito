@@ -76,3 +76,10 @@ auditing the entire input, including glossary, descriptions, and neighboring str
 See the [measured investigation](../../dev-docs/investigations/2026-09-18-translation-eval-pilot.md)
 for results and the proposed small Mojito feature. API output formatting follows the
 [official Structured Outputs documentation](https://developers.openai.com/api/docs/guides/structured-outputs).
+
+## MDX asset comparison
+
+The [MDX pilot](MDX-README.md) compares isolated units, current ASSET context, ordered
+blocks, full source context, joint generation and whole-document output in Japanese
+and French. It uses the production MDX parser and renderer and keeps linguistic
+assessment separate from structural checks.

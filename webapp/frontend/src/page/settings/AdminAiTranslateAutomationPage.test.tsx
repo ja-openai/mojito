@@ -287,7 +287,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     ).toHaveTextContent('ASSET — Same asset');
     expect(
       screen.getByRole('button', { name: 'Translation context for Second repository' }),
-    ).toHaveTextContent('ID_PREFIX — Shared string ID prefix');
+    ).toHaveTextContent('ID_PREFIX — Shared ID prefix within this asset');
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 

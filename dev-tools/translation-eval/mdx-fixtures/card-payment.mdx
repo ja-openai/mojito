@@ -1,0 +1,21 @@
+import PaymentStatus from './PaymentStatus';
+
+{/* mojito-id: billing.z-title */}
+# Review a card payment
+
+{/* mojito-id: billing.y-context */}
+An invoice can be saved without taking payment. When the customer has approved the total, collect it from the saved card.
+
+<PaymentStatus />
+
+{/* mojito-id: billing.a-action */}
+## Charge
+
+{/* mojito-id: billing.x-condition */}
+If the card has expired, ask the customer to update it. Do not charge it again while a payment is pending.
+
+{/* mojito-id: billing.b-step */}
+1. Select **Charge** once, then wait for the receipt. It confirms that the payment succeeded.
+
+{/* mojito-id: billing.m-help */}
+> A failed payment is not a refund. Check [payment history](https://example.com/billing/history) with `billingctl history` before trying again.

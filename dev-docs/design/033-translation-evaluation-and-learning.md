@@ -293,7 +293,7 @@ that more glossary entries always improve product translation.
 
 ### 4. Context optimization
 
-Begin with existing `NONE`, `USAGES`, and `ID_PREFIX` related-string options. Compare source only,
+Begin with existing `NONE`, `USAGES`, `ID_PREFIX`, and `ASSET` related-string options. Compare source only,
 source plus description, targeted neighboring strings, screenshots, and combinations under fixed
 budgets. Test retrieval ranking, freshness, relevant target examples, ordering, and context size
 independently before testing interactions with prompt/glossary changes.
@@ -304,10 +304,26 @@ labels. If context still cannot establish intent, the correct result is a clarif
 
 Measure retrieval relevance/coverage and final translation quality. Judge all variants against the
 same product requirements. Include irrelevant and stale context tests and exclude held-out answers.
-More context is not an assumed improvement: recent document-level research found coherence
-evaluation weaknesses and benefits from shorter context windows in its studied language pairs.
-Applying that result to targeted UI context is a hypothesis to test.
+More context is not an assumed improvement. MetaDocEval found coherence-evaluation weaknesses
+and benefits from shorter **evaluation** windows in its studied language pairs. This is a finding
+about metric sensitivity and score dilution, not an optimal context size for generation. Test
+generator context independently and combine local error judgments with document-level review.
 [MetaDocEval, 2026](https://aclanthology.org/2026.eamt-1.19/).
+
+For document assets, keep storage granularity, context selection, representation, request grouping,
+and instructions separate. Mojito can retain stable text units while supplying ordered blocks or
+the exact original source as context and generating several units together. `ASSET` currently
+selects bounded source/comment peers in name order; it does not pass the original document or
+make generation document-wide. The [MDX investigation](../investigations/2026-10-16-mdx-translation-quality.md)
+and [runnable Japanese/French pilot](../../dev-tools/translation-eval/MDX-README.md) compare these
+choices using production MDX parsing and reconstruction. They do not add production context modes.
+
+Repository optimization should eventually resolve a versioned localization profile from the
+database: shared audience, terminology, locale and context policy, with separate Translate and
+Review task overlays. A candidate Review prompt is a system under test, not its own evaluator.
+Freeze the independent rubric and evidence; evaluate generation and review separately, then the
+combined pipeline. Shared policy changes must pass both tasks. The investigation describes this
+proposed integration; it is not an implemented profile schema or optimizer.
 
 After individual experiments, run a small crossed experiment for plausible interactions, such as
 prompt × glossary or glossary × context. Validate the final combined configuration end-to-end;
