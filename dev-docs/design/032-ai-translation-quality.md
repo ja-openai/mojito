@@ -29,6 +29,10 @@ and unresolved ambiguity, while preserving good translations and existing human 
    status semantics. The default remains human review needed. These changes introduce no
    confidence-based automatic approval and no unconditional second model call.
 
+Before validation and import, AI Translate replaces target boundary whitespace with the source's
+exact leading and trailing whitespace. Restoration uses Java's `Character.isWhitespace` semantics,
+preserves interior and non-breaking spaces, and is idempotent when a target already has boundaries.
+
 The separate OpenAI MT engine also uses configured reasoning/verbosity/speed, checks completion,
 rejects unexpected membership and empty output, and preserves its placeholder-encoding path.
 

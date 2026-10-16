@@ -40,4 +40,15 @@ public class AiTranslateTargetAutoFixTest {
     String expected = " foo\u00a0bar ";
     assertEquals(expected, AiTranslateTargetAutoFix.fixTarget(source, target));
   }
+
+  @Test
+  void restoresTargetBoundariesWithoutAccumulatingSpaces() {
+    String source = "Fold %@ along the center line… ";
+    String target = "Pliez %@ le long de la ligne centrale…  ";
+    String expected = "Pliez %@ le long de la ligne centrale… ";
+    String fixedTarget = AiTranslateTargetAutoFix.fixTarget(source, target);
+
+    assertEquals(expected, fixedTarget);
+    assertEquals(expected, AiTranslateTargetAutoFix.fixTarget(source, fixedTarget));
+  }
 }
