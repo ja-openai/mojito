@@ -136,9 +136,21 @@ The default server configuration of {{ site.mojito_green }} to run on port 8080.
 
 ### AI translation context
 
-AI Translate uses `USAGES` for every repository by default. To override selected repositories,
-add a repository-name map to the webapp's `application.properties` and restart the application.
-For example, these synthetic repository names select two different context modes:
+AI Translate uses `USAGES` for every repository by default. Configure repository overrides under
+**Settings → System → AI translation automation → Translation context by repository**. Add a
+repository, choose its mode, and click **Save**. Saved choices apply immediately to subsequent
+requests, including repositories outside the automation scope, without restarting the application.
+
+The choices are stored in the database as a JSON map in
+`ai_translate_automation_config.related_strings_type_by_repository_id_json`, keyed by repository ID.
+Migration `V130__AI_Translate_Repository_Context.sql` adds this nullable text column; existing rows
+start with no overrides. The admin-only `GET` and `PUT /api/ai-translate/automation` expose it as
+`relatedStringsTypeByRepositoryId`, for example `{"42":"ASSET","43":"ID_PREFIX"}`. Omitting the
+field preserves saved choices for older clients; an empty map clears them. Removing a repository's
+choice restores its server default.
+
+Deployment configuration can also provide fallback defaults by repository name. These only apply
+when no database override is saved and require an application restart to change:
 
 ```properties
 l10n.ai-translate.related-strings-type-by-repository[repository-a]=ASSET
@@ -146,10 +158,10 @@ l10n.ai-translate.related-strings-type-by-repository[repository-b]=ID_PREFIX
 ```
 
 Names match exactly, including case; use bracket notation to preserve punctuation in repository
-names. No mappings are configured by default. Removing an entry restores `USAGES` for that
-repository. Invalid or blank modes fail configuration binding.
+names. No mappings are configured by default. Invalid or blank modes fail configuration binding.
 
-The resolution order is an explicit request choice, then the repository mapping, then `USAGES`.
+The resolution order is an explicit request choice, then the saved database override, then the
+deployment mapping, then `USAGES`.
 An omitted, null, or blank `relatedStringsType` at `POST /api/proto-ai-translate` inherits the
 repository default. Explicit `NONE` disables related-string context even if the repository has an
 override. The AI Translate page starts with **Repository default**, and the CLI inherits it when
@@ -168,11 +180,12 @@ of JSON overhead per related string. Selection stops before the first entry that
 budget; a large asset is therefore represented by a bounded subset. This is an approximate context
 budget, not an exact serialized-byte or token limit.
 
-Scheduled automation and its **Run now** action apply the same repository mapping. The resolved
+Scheduled automation and its **Run now** action apply the same repository defaults. The resolved
 mode is captured in the queued task and run history; configuration changes do not rewrite already
-queued tasks. Context mappings do not change automation eligibility, locale exclusions, or source
-limits. In particular, changing this application property does not reset automation's existing
-no-recent-changes check. Context selection does not change provider-request grouping by screenshots,
+queued tasks. Saving the page makes included repositories eligible for reconsideration, like other
+automation settings saves. Changing only the deployment mapping does not reset the existing
+no-recent-changes check. Context choices do not add repositories to automation or change locale
+exclusions or source limits. Context selection does not change provider-request grouping by screenshots,
 source prompt rules, or plural guidance, and also applies to legacy Batch translation.
 
 

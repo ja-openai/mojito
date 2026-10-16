@@ -173,8 +173,7 @@ public class AiTranslateAutomationSchedulerService {
 
         String uniqueId = UNIQUE_ID_PREFIX + repository.getId();
         String relatedStringsType =
-            aiTranslateConfigurationProperties.resolveRelatedStringsType(
-                repository.getName(), null);
+            aiTranslateAutomationConfigService.resolveRelatedStringsType(config, repository, null);
         AiTranslateInput aiTranslateInput =
             new AiTranslateInput(
                 repository.getName(),

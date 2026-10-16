@@ -61,6 +61,7 @@ class AiTranslateLegacyBatchService {
   private final RepositoryService repositoryService;
   private final StructuredBlobStorage structuredBlobStorage;
   private final AiTranslateConfigurationProperties aiTranslateConfigurationProperties;
+  private final AiTranslateAutomationConfigService aiTranslateAutomationConfigService;
   private final OpenAIClient openAIClient;
   private final ObjectMapper objectMapper;
   private final AssetTextUnitRepository assetTextUnitRepository;
@@ -74,6 +75,7 @@ class AiTranslateLegacyBatchService {
       RepositoryService repositoryService,
       StructuredBlobStorage structuredBlobStorage,
       AiTranslateConfigurationProperties aiTranslateConfigurationProperties,
+      AiTranslateAutomationConfigService aiTranslateAutomationConfigService,
       @Qualifier("AiTranslate") @Autowired(required = false) OpenAIClient openAIClient,
       @Qualifier("AiTranslate") ObjectMapper objectMapper,
       AssetTextUnitRepository assetTextUnitRepository,
@@ -85,6 +87,7 @@ class AiTranslateLegacyBatchService {
     this.repositoryService = repositoryService;
     this.structuredBlobStorage = structuredBlobStorage;
     this.aiTranslateConfigurationProperties = aiTranslateConfigurationProperties;
+    this.aiTranslateAutomationConfigService = aiTranslateAutomationConfigService;
     this.openAIClient = openAIClient;
     this.objectMapper = objectMapper;
     this.assetTextUnitRepository = assetTextUnitRepository;
@@ -116,7 +119,7 @@ class AiTranslateLegacyBatchService {
         new AiTranslateRelatedStringsProvider(
             assetTextUnitRepository,
             AiTranslateRelatedStringsProvider.Type.fromString(
-                aiTranslateConfigurationProperties.resolveRelatedStringsType(
+                aiTranslateAutomationConfigService.resolveRelatedStringsType(
                     repository.getName(), aiTranslateInput.relatedStringsType())));
 
     for (RepositoryLocale repositoryLocale : repositoryLocalesWithoutRootLocale) {

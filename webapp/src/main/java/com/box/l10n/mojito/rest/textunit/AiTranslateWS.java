@@ -4,6 +4,7 @@ import com.box.l10n.mojito.entity.AiTranslateRun;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.security.AuditorAwareImpl;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateDefaults;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
@@ -34,6 +35,8 @@ public class AiTranslateWS {
   @Autowired RepositoryRepository repositoryRepository;
 
   @Autowired AiTranslateConfigurationProperties aiTranslateConfigurationProperties;
+
+  @Autowired AiTranslateAutomationConfigService aiTranslateAutomationConfigService;
 
   @Autowired AiTranslateRunService aiTranslateRunService;
 
@@ -74,7 +77,7 @@ public class AiTranslateWS {
         protoAiTranslateRequest.useBatch(),
         protoAiTranslateRequest.useModel(),
         protoAiTranslateRequest.promptSuffix(),
-        aiTranslateConfigurationProperties.resolveRelatedStringsType(
+        aiTranslateAutomationConfigService.resolveRelatedStringsType(
             protoAiTranslateRequest.repositoryName(), protoAiTranslateRequest.relatedStringsType()),
         protoAiTranslateRequest.translateType(),
         protoAiTranslateRequest.statusFilter(),

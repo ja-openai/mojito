@@ -16,6 +16,7 @@ import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigRepository;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationCronSchedulerService;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import java.util.Optional;
 import org.junit.Before;
@@ -48,7 +49,11 @@ public class AiTranslateAutomationWSTest {
         MockMvcBuilders.standaloneSetup(
                 new AiTranslateAutomationWS(
                     new AiTranslateAutomationConfigService(
-                        configs, new ObjectMapper(), repositories, locales),
+                        configs,
+                        new ObjectMapper(),
+                        repositories,
+                        locales,
+                        new AiTranslateConfigurationProperties()),
                     cron,
                     null,
                     null,
@@ -95,6 +100,49 @@ public class AiTranslateAutomationWSTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"enabled\":true,\"excludedLocaleTagsByRepositoryId\":{\"7\":[\"unknown\"]}}"))
+        .andExpect(status().isBadRequest());
+    verifyNoInteractions(cron);
+  }
+
+  @Test
+  public void contextOverridesRoundTripThroughExistingConfigEndpoint() throws Exception {
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"enabled\":true,\"relatedStringsTypeByRepositoryId\":{\"7\":\" asset \"}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.relatedStringsTypeByRepositoryId['7']").value("ASSET"));
+    mvc.perform(get("/api/ai-translate/automation"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.relatedStringsTypeByRepositoryId['7']").value("ASSET"));
+  }
+
+  @Test
+  public void omittedContextFieldPreservesSavedOverridesAndExplicitEmptyMapClearsThem()
+      throws Exception {
+    entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":true,\"sourceTextMaxCountPerLocale\":100}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.relatedStringsTypeByRepositoryId['7']").value("ASSET"));
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":true,\"relatedStringsTypeByRepositoryId\":{}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.relatedStringsTypeByRepositoryId").isEmpty());
+  }
+
+  @Test
+  public void invalidContextReturnsBadRequestWithoutRescheduling() throws Exception {
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"enabled\":true,\"relatedStringsTypeByRepositoryId\":{\"7\":\"unknown\"}}"))
         .andExpect(status().isBadRequest());
     verifyNoInteractions(cron);
   }

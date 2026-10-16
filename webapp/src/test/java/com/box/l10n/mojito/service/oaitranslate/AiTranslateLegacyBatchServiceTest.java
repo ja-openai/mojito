@@ -16,6 +16,7 @@ import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.openai.OpenAIClient;
 import com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitRepository;
 import com.box.l10n.mojito.service.blobstorage.StructuredBlobStorage;
+import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.repository.RepositoryService;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantRepository;
@@ -48,6 +49,12 @@ public class AiTranslateLegacyBatchServiceTest {
             repositoryService,
             mock(StructuredBlobStorage.class),
             new AiTranslateConfigurationProperties(),
+            new AiTranslateAutomationConfigService(
+                mock(AiTranslateAutomationConfigRepository.class),
+                mapper,
+                repositoryRepository,
+                mock(LocaleService.class),
+                new AiTranslateConfigurationProperties()),
             openAIClient,
             mapper,
             mock(AssetTextUnitRepository.class),
@@ -226,6 +233,12 @@ public class AiTranslateLegacyBatchServiceTest {
             repositoryService,
             mock(StructuredBlobStorage.class),
             new AiTranslateConfigurationProperties(),
+            new AiTranslateAutomationConfigService(
+                mock(AiTranslateAutomationConfigRepository.class),
+                mapper,
+                repositoryRepository,
+                mock(LocaleService.class),
+                new AiTranslateConfigurationProperties()),
             openAIClient,
             mapper,
             mock(AssetTextUnitRepository.class),
@@ -354,6 +367,12 @@ public class AiTranslateLegacyBatchServiceTest {
             repositoryService,
             structuredBlobStorage,
             new AiTranslateConfigurationProperties(),
+            new AiTranslateAutomationConfigService(
+                mock(AiTranslateAutomationConfigRepository.class),
+                new ObjectMapper(),
+                repositoryRepository,
+                mock(LocaleService.class),
+                new AiTranslateConfigurationProperties()),
             openAIClient,
             mock(ObjectMapper.class),
             mock(AssetTextUnitRepository.class),

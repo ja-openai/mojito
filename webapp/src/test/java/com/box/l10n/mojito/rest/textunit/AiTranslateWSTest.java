@@ -8,11 +8,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.AiTranslateRun;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.security.user.User;
+import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.security.AuditorAwareImpl;
+import com.box.l10n.mojito.service.locale.LocaleService;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigRepository;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateDefaults;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
@@ -33,6 +38,7 @@ public class AiTranslateWSTest {
     ws.aiTranslateService = mock(AiTranslateService.class);
     ws.repositoryRepository = mock(RepositoryRepository.class);
     ws.aiTranslateConfigurationProperties = new AiTranslateConfigurationProperties();
+    configureSavedContext(ws, Map.of());
     ws.aiTranslateRunService = mock(AiTranslateRunService.class);
     ws.auditorAwareImpl = mock(AuditorAwareImpl.class);
 
@@ -99,10 +105,12 @@ public class AiTranslateWSTest {
     ws.aiTranslateService = mock(AiTranslateService.class);
     ws.repositoryRepository = mock(RepositoryRepository.class);
     ws.aiTranslateConfigurationProperties = new AiTranslateConfigurationProperties();
+    configureSavedContext(ws, Map.of());
     ws.aiTranslateRunService = mock(AiTranslateRunService.class);
     ws.auditorAwareImpl = mock(AuditorAwareImpl.class);
 
     Repository repository = new Repository();
+    repository.setId(7L);
     repository.setName("repo");
     PollableTask pollableTask = new PollableTask();
     PollableFuture<Void> pollableFuture = mock(PollableFuture.class);
@@ -164,12 +172,14 @@ public class AiTranslateWSTest {
         ws.aiTranslateService = mock(AiTranslateService.class);
         ws.repositoryRepository = mock(RepositoryRepository.class);
         ws.aiTranslateConfigurationProperties = new AiTranslateConfigurationProperties();
+        configureSavedContext(ws, Map.of(7L, "ASSET"));
         ws.aiTranslateConfigurationProperties.setRelatedStringsTypeByRepository(
-            Map.of("repository-a", "ASSET"));
+            Map.of("repository-a", "ID_PREFIX"));
         ws.aiTranslateRunService = mock(AiTranslateRunService.class);
         ws.auditorAwareImpl = mock(AuditorAwareImpl.class);
 
         Repository repository = new Repository();
+        repository.setId(7L);
         repository.setName("repository-a");
         PollableTask task = new PollableTask();
         PollableFuture<Void> future = mock(PollableFuture.class);
@@ -222,5 +232,21 @@ public class AiTranslateWSTest {
                 eq(25));
       }
     }
+  }
+
+  private void configureSavedContext(AiTranslateWS ws, Map<Long, String> overrides) {
+    AiTranslateAutomationConfigRepository configRepository =
+        mock(AiTranslateAutomationConfigRepository.class);
+    ObjectMapper mapper = new ObjectMapper();
+    AiTranslateAutomationConfigEntity config = new AiTranslateAutomationConfigEntity();
+    config.setRelatedStringsTypeByRepositoryIdJson(mapper.writeValueAsStringUnchecked(overrides));
+    when(configRepository.findFirstByOrderByIdAsc()).thenReturn(config);
+    ws.aiTranslateAutomationConfigService =
+        new AiTranslateAutomationConfigService(
+            configRepository,
+            mapper,
+            ws.repositoryRepository,
+            mock(LocaleService.class),
+            ws.aiTranslateConfigurationProperties);
   }
 }
