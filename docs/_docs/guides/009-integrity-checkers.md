@@ -67,6 +67,21 @@ compile failures; keyword validation prevents branches that plural rules can nev
 The checker does not rewrite stored translations
 or retroactively revalidate existing targets; the normal save/import override policies still apply.
 
+When moving an argument into or out of plural/select branches changes the top-level placeholder
+count or names, the checker accepts it only if a per-branch comparison proves the same argument
+names, types, format styles, and occurrence counts. Only arguments present in every branch may
+move to the enclosing message. Selector names, types, offsets, generic-select labels, and source
+exact-number branches must remain intact. Source non-exact plural categories must have identical
+argument contracts because the numbers selected by a category differ across locales. Exact-number
+branches and generic-select branches retain their independent contracts. An added exact-number branch
+must satisfy every source category's argument requirements because exact numbers override category
+selection and this checker has no source locale context. Repeated selector occurrences
+keep independent scopes. Choice formats, explicitly formatted plural-control arguments, more than
+20,000 parsed parts, or more than 32 nested branches retain the existing top-level checks. ICU can
+use a control argument's formatter to select a plural category, so moving it requires analysis beyond
+this exception. This exception does not change validation
+of patterns already accepted by those checks.
+
 | Source String                                                   | Translation                                                          | Checker           |
 |:----------------------------------------------------------------|:---------------------------------------------------------------------|:----------------- |
 | <small>{numFiles, plural, one{one file} other{# files}}</small> | <small>{numFiles, plural, one{un fichier} other{# fichiers}}</small> | <small>OK</small> |
@@ -114,7 +129,7 @@ branches; other supported messages use the branch comparison above. Repeated arg
 same name and type in one message, unsupported syntax, or incompatible selector structures use
 the original whole-message comparison.
 Argument and selector validation still belongs to the configured message-format checker;
-`MESSAGE_FORMAT` continues to enforce its existing top-level argument restrictions.
+`MESSAGE_FORMAT` permits argument relocation only under the per-branch contract described above.
 
 ### FormatJS Rich-Text Integrity Checker
 

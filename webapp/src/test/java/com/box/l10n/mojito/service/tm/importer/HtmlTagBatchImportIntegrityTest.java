@@ -11,7 +11,9 @@ import com.box.l10n.mojito.entity.TMTextUnitVariant.Status;
 import com.box.l10n.mojito.entity.TMTextUnitVariantComment;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.HtmlTagIntegrityChecker;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckerFactory;
+import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.MessageFormatIntegrityChecker;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.PluralIntegrityCheckerRelaxer;
+import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.TextUnitIntegrityChecker;
 import com.box.l10n.mojito.service.tm.importer.TextUnitBatchImporterService.IntegrityChecksType;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import java.util.List;
@@ -68,6 +70,52 @@ public class HtmlTagBatchImportIntegrityTest {
         "Target is missing 1 tag(s) '<section data-layout=\"compact\">'");
   }
 
+  @Test
+  public void hoistedPluralArgumentsPassBothConfiguredCheckers() {
+    String source =
+        "{folds, plural, one {<strong>{paper}</strong> has {width, number} cm left.} "
+            + "other {<strong>{paper}</strong> have {width, number} cm left.}}";
+    String target =
+        "<strong>{paper}</strong> {folds, plural, one {has} few {have} other {have}} "
+            + "{width, number} cm left.";
+    TextUnitForBatchMatcherImport candidate =
+        checkImport(
+            source,
+            target,
+            Set.of(new HtmlTagIntegrityChecker(), new MessageFormatIntegrityChecker()));
+
+    assertTrue(candidate.isIncludedInLocalizedFile());
+    assertEquals(Status.REVIEW_NEEDED, candidate.getStatus());
+    assertEquals(target, candidate.getContent());
+    assertTrue(candidate.getTmTextUnitVariantComments().isEmpty());
+  }
+
+  @Test
+  public void hoistedMarkupCannotHideMissingArgumentInOnePluralBranch() {
+    String source =
+        "{folds, plural, one {<strong>{paper}</strong> has {width, number} cm left.} "
+            + "other {<strong>{paper}</strong> have {width, number} cm left.}}";
+    String target =
+        "<strong>{paper}</strong> {folds, plural, one {has {width, number} cm left.} "
+            + "other {Fold again.}}";
+    TextUnitForBatchMatcherImport candidate =
+        checkImport(
+            source,
+            target,
+            Set.of(new HtmlTagIntegrityChecker(), new MessageFormatIntegrityChecker()));
+
+    assertFalse(candidate.isIncludedInLocalizedFile());
+    assertEquals(Status.TRANSLATION_NEEDED, candidate.getStatus());
+    assertEquals(target, candidate.getContent());
+    assertEquals(1, candidate.getTmTextUnitVariantComments().size());
+    assertTrue(
+        candidate
+            .getTmTextUnitVariantComments()
+            .get(0)
+            .getContent()
+            .contains("top level placeholders"));
+  }
+
   private void assertRejected(String target, String diagnostic) {
     TextUnitForBatchMatcherImport candidate = checkImport(target);
 
@@ -82,14 +130,18 @@ public class HtmlTagBatchImportIntegrityTest {
   }
 
   private TextUnitForBatchMatcherImport checkImport(String target) {
+    return checkImport(SOURCE, target, Set.of(new HtmlTagIntegrityChecker()));
+  }
+
+  private TextUnitForBatchMatcherImport checkImport(
+      String source, String target, Set<TextUnitIntegrityChecker> checkers) {
     var importer = new TextUnitBatchImporterService();
     importer.integrityCheckerFactory = mock(IntegrityCheckerFactory.class);
     importer.pluralIntegrityCheckerRelaxer = new PluralIntegrityCheckerRelaxer();
     var asset = new Asset();
-    when(importer.integrityCheckerFactory.getTextUnitCheckers(asset))
-        .thenReturn(Set.of(new HtmlTagIntegrityChecker()));
+    when(importer.integrityCheckerFactory.getTextUnitCheckers(asset)).thenReturn(checkers);
     var current = new TextUnitDTO();
-    current.setSource(SOURCE);
+    current.setSource(source);
     current.setTargetLocale("fr");
     var candidate = new TextUnitForBatchMatcherImport();
     candidate.setCurrentTextUnit(current);
