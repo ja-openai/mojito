@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.box.l10n.mojito.entity.AiTranslateRun;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
@@ -37,7 +38,7 @@ public class AiTranslateAutomationSchedulerServiceTest {
   private final AiTranslateAutomationConfigService aiTranslateAutomationConfigService =
       Mockito.mock(AiTranslateAutomationConfigService.class);
   private final AiTranslateConfigurationProperties aiTranslateConfigurationProperties =
-      Mockito.mock(AiTranslateConfigurationProperties.class);
+      new AiTranslateConfigurationProperties();
   private final AiTranslateService aiTranslateService = Mockito.mock(AiTranslateService.class);
   private final AiTranslateRunService aiTranslateRunService =
       Mockito.mock(AiTranslateRunService.class);
@@ -59,7 +60,7 @@ public class AiTranslateAutomationSchedulerServiceTest {
             repositoryRepository,
             tmTextUnitCurrentVariantRepository,
             new SimpleMeterRegistry());
-    when(aiTranslateConfigurationProperties.getModelName()).thenReturn("gpt-test");
+    aiTranslateConfigurationProperties.setModelName("gpt-test");
     when(aiTranslateService.aiTranslateAsync(any(), anyString())).thenReturn(pollableFuture());
     when(aiTranslateRunService.getLatestCompletedRunStarts(anyCollection())).thenReturn(Map.of());
   }
@@ -85,7 +86,62 @@ public class AiTranslateAutomationSchedulerServiceTest {
         List.of("auto-ai-translate-repository-1", "auto-ai-translate-repository-2"),
         uniqueIdCaptor.getAllValues());
     inputCaptor.getAllValues().forEach(input -> assertNull(input.targetBcp47tags()));
+    inputCaptor.getAllValues().forEach(input -> assertEquals("USAGES", input.relatedStringsType()));
     verify(repositoryRepository, never()).findNoGraphById(anyLong());
+  }
+
+  @Test
+  public void scheduledRunsPropagateRepositoryContextOverridesAndDefaultToRunHistory() {
+    assertRepositoryContextPropagation("cron", true, null, AiTranslateRun.TriggerSource.CRON);
+  }
+
+  @Test
+  public void runNowPropagatesRepositoryContextOverridesAndDefaultToRunHistory() {
+    assertRepositoryContextPropagation("manual", false, 5L, AiTranslateRun.TriggerSource.MANUAL);
+  }
+
+  private void assertRepositoryContextPropagation(
+      String triggerSource,
+      boolean requireEnabled,
+      Long requestedByUserId,
+      AiTranslateRun.TriggerSource expectedTriggerSource) {
+    aiTranslateConfigurationProperties.setRelatedStringsTypeByRepository(
+        Map.of("repository-a", "ASSET", "repository-b", "ID_PREFIX"));
+    when(aiTranslateAutomationConfigService.getConfig()).thenReturn(config(List.of(), List.of()));
+    when(repositoryRepository.findByDeletedFalseAndHiddenFalseOrderByNameAsc())
+        .thenReturn(
+            List.of(
+                repository(1L, "repository-a"),
+                repository(2L, "repository-b"),
+                repository(3L, "repository-c")));
+
+    AiTranslateAutomationSchedulerService.RunResult result =
+        aiTranslateAutomationSchedulerService.scheduleConfiguredRepositories(
+            triggerSource, requireEnabled, requestedByUserId);
+
+    assertEquals(3, result.scheduledRepositoryCount());
+    ArgumentCaptor<AiTranslateInput> inputCaptor = ArgumentCaptor.forClass(AiTranslateInput.class);
+    verify(aiTranslateService, times(3)).aiTranslateAsync(inputCaptor.capture(), anyString());
+    assertEquals(
+        List.of("ASSET", "ID_PREFIX", "USAGES"),
+        inputCaptor.getAllValues().stream().map(AiTranslateInput::relatedStringsType).toList());
+    ArgumentCaptor<Repository> repositoryCaptor = ArgumentCaptor.forClass(Repository.class);
+    ArgumentCaptor<String> contextCaptor = ArgumentCaptor.forClass(String.class);
+    verify(aiTranslateRunService, times(3))
+        .createScheduledRun(
+            eq(expectedTriggerSource),
+            repositoryCaptor.capture(),
+            eq(requestedByUserId),
+            any(PollableTask.class),
+            eq("gpt-test"),
+            eq(AiTranslateDefaults.TRANSLATE_TYPE),
+            contextCaptor.capture(),
+            eq(25));
+    for (int i = 0; i < inputCaptor.getAllValues().size(); i++) {
+      AiTranslateInput input = inputCaptor.getAllValues().get(i);
+      assertEquals(input.repositoryName(), repositoryCaptor.getAllValues().get(i).getName());
+      assertEquals(input.relatedStringsType(), contextCaptor.getAllValues().get(i));
+    }
   }
 
   @Test

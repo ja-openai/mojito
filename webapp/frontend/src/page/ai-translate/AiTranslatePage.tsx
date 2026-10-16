@@ -22,7 +22,7 @@ import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { getNonRootRepositoryLocaleTags } from '../../utils/repositoryLocales';
 import { useWorkbenchCollections } from '../workbench/useWorkbenchCollections';
 
-const RELATED_STRINGS_OPTIONS = ['NONE', 'USAGES', 'ID_PREFIX'];
+const RELATED_STRINGS_OPTIONS = ['NONE', 'USAGES', 'ID_PREFIX', 'ASSET'];
 const TRANSLATE_TYPE_OPTIONS = ['WITH_REVIEW', 'TARGET_ONLY', 'TARGET_ONLY_NEW'];
 const STATUS_FILTER_OPTIONS = ['FOR_TRANSLATION', 'ALL'];
 const IMPORT_STATUS_OPTIONS = ['REVIEW_NEEDED', 'APPROVED', 'TRANSLATION_NEEDED'];
@@ -74,7 +74,7 @@ export function AiTranslatePage() {
   const [reasoningEffort, setReasoningEffort] = useState('');
   const [textVerbosity, setTextVerbosity] = useState('');
   const [promptSuffix, setPromptSuffix] = useState('');
-  const [relatedStrings, setRelatedStrings] = useState('USAGES');
+  const [relatedStrings, setRelatedStrings] = useState('');
   const [translateType, setTranslateType] = useState('TARGET_ONLY_NEW');
   const [statusFilter, setStatusFilter] = useState('FOR_TRANSLATION');
   const [importStatus, setImportStatus] = useState('REVIEW_NEEDED');
@@ -110,7 +110,6 @@ export function AiTranslatePage() {
         setUseModel(config.modelName);
         setReasoningEffort(config.reasoningEffort);
         setTextVerbosity(config.textVerbosity);
-        setRelatedStrings(config.relatedStringsType);
         setTranslateType(config.translateType);
         setStatusFilter(config.statusFilter);
         setImportStatus(config.importStatus);
@@ -361,7 +360,7 @@ export function AiTranslatePage() {
         useBatch: false,
         useModel: useModel.trim() ? useModel.trim() : null,
         promptSuffix: promptSuffix.trim() ? promptSuffix.trim() : null,
-        relatedStringsType: relatedStrings,
+        relatedStringsType: relatedStrings || null,
         translateType,
         statusFilter,
         importStatus,
@@ -655,12 +654,17 @@ export function AiTranslatePage() {
                   onChange={(event) => setRelatedStrings(event.target.value)}
                   disabled={disableForm}
                 >
+                  <option value="">Repository default</option>
                   {RELATED_STRINGS_OPTIONS.map((option) => (
                     <option key={option} value={option}>
                       {option}
                     </option>
                   ))}
                 </select>
+                <div className="review-create__hint">
+                  Repository default uses the configured context mode, or USAGES when none is set.
+                  Select NONE to omit related strings.
+                </div>
               </label>
 
               <label className="review-create__field" htmlFor="translateType">

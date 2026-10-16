@@ -1,5 +1,6 @@
 package com.box.l10n.mojito.rest.textunit;
 
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -19,8 +20,10 @@ import com.box.l10n.mojito.service.oaitranslate.AiTranslateService;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 
 public class AiTranslateWSTest {
 
@@ -29,7 +32,7 @@ public class AiTranslateWSTest {
     AiTranslateWS ws = new AiTranslateWS();
     ws.aiTranslateService = mock(AiTranslateService.class);
     ws.repositoryRepository = mock(RepositoryRepository.class);
-    ws.aiTranslateConfigurationProperties = mock(AiTranslateConfigurationProperties.class);
+    ws.aiTranslateConfigurationProperties = new AiTranslateConfigurationProperties();
     ws.aiTranslateRunService = mock(AiTranslateRunService.class);
     ws.auditorAwareImpl = mock(AuditorAwareImpl.class);
 
@@ -73,6 +76,11 @@ public class AiTranslateWSTest {
             false,
             null));
 
+    ArgumentCaptor<AiTranslateService.AiTranslateInput> input =
+        ArgumentCaptor.forClass(AiTranslateService.AiTranslateInput.class);
+    verify(ws.aiTranslateService).aiTranslateAsync(input.capture());
+    assertEquals("USAGES", input.getValue().relatedStringsType());
+
     verify(ws.aiTranslateRunService)
         .createScheduledRun(
             eq(AiTranslateRun.TriggerSource.MANUAL),
@@ -90,7 +98,7 @@ public class AiTranslateWSTest {
     AiTranslateWS ws = new AiTranslateWS();
     ws.aiTranslateService = mock(AiTranslateService.class);
     ws.repositoryRepository = mock(RepositoryRepository.class);
-    ws.aiTranslateConfigurationProperties = mock(AiTranslateConfigurationProperties.class);
+    ws.aiTranslateConfigurationProperties = new AiTranslateConfigurationProperties();
     ws.aiTranslateRunService = mock(AiTranslateRunService.class);
     ws.auditorAwareImpl = mock(AuditorAwareImpl.class);
 
@@ -102,7 +110,7 @@ public class AiTranslateWSTest {
     when(ws.aiTranslateService.aiTranslateAsync(any())).thenReturn(pollableFuture);
     when(pollableFuture.getPollableTask()).thenReturn(pollableTask);
     when(ws.repositoryRepository.findByName("repo")).thenReturn(repository);
-    when(ws.aiTranslateConfigurationProperties.getModelName()).thenReturn("default-model");
+    ws.aiTranslateConfigurationProperties.setModelName("default-model");
     when(ws.auditorAwareImpl.getCurrentAuditor()).thenReturn(Optional.empty());
 
     ws.aiTranslate(
@@ -131,6 +139,11 @@ public class AiTranslateWSTest {
             false,
             null));
 
+    ArgumentCaptor<AiTranslateService.AiTranslateInput> input =
+        ArgumentCaptor.forClass(AiTranslateService.AiTranslateInput.class);
+    verify(ws.aiTranslateService).aiTranslateAsync(input.capture());
+    assertEquals("USAGES", input.getValue().relatedStringsType());
+
     verify(ws.aiTranslateRunService)
         .createScheduledRun(
             eq(AiTranslateRun.TriggerSource.MANUAL),
@@ -141,5 +154,73 @@ public class AiTranslateWSTest {
             eq(AiTranslateDefaults.TRANSLATE_TYPE),
             eq(AiTranslateDefaults.RELATED_STRINGS_TYPE),
             eq(25));
+  }
+
+  @Test
+  public void repositoryContextAndExplicitChoicesAreCapturedInTaskAndHistory() {
+    for (boolean useBatch : List.of(false, true)) {
+      for (String requestedType : new String[] {null, "NONE", "USAGES", "ID_PREFIX", "ASSET"}) {
+        AiTranslateWS ws = new AiTranslateWS();
+        ws.aiTranslateService = mock(AiTranslateService.class);
+        ws.repositoryRepository = mock(RepositoryRepository.class);
+        ws.aiTranslateConfigurationProperties = new AiTranslateConfigurationProperties();
+        ws.aiTranslateConfigurationProperties.setRelatedStringsTypeByRepository(
+            Map.of("repository-a", "ASSET"));
+        ws.aiTranslateRunService = mock(AiTranslateRunService.class);
+        ws.auditorAwareImpl = mock(AuditorAwareImpl.class);
+
+        Repository repository = new Repository();
+        repository.setName("repository-a");
+        PollableTask task = new PollableTask();
+        PollableFuture<Void> future = mock(PollableFuture.class);
+        when(ws.aiTranslateService.aiTranslateAsync(any())).thenReturn(future);
+        when(future.getPollableTask()).thenReturn(task);
+        when(ws.repositoryRepository.findByName("repository-a")).thenReturn(repository);
+        when(ws.auditorAwareImpl.getCurrentAuditor()).thenReturn(Optional.empty());
+
+        ws.aiTranslate(
+            new AiTranslateWS.ProtoAiTranslateRequest(
+                "repository-a",
+                List.of("fr"),
+                25,
+                null,
+                useBatch,
+                "model",
+                null,
+                requestedType,
+                "TARGET_ONLY_NEW",
+                "FOR_TRANSLATION",
+                "REVIEW_NEEDED",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                false,
+                false,
+                false,
+                null));
+
+        String expectedType = requestedType == null ? "ASSET" : requestedType;
+        ArgumentCaptor<AiTranslateService.AiTranslateInput> input =
+            ArgumentCaptor.forClass(AiTranslateService.AiTranslateInput.class);
+        verify(ws.aiTranslateService).aiTranslateAsync(input.capture());
+        assertEquals(expectedType, input.getValue().relatedStringsType());
+        assertEquals(useBatch, input.getValue().useBatch());
+        verify(ws.aiTranslateRunService)
+            .createScheduledRun(
+                eq(AiTranslateRun.TriggerSource.MANUAL),
+                eq(repository),
+                isNull(),
+                eq(task),
+                eq("model"),
+                eq("TARGET_ONLY_NEW"),
+                eq(expectedType),
+                eq(25));
+      }
+    }
   }
 }

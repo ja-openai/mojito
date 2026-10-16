@@ -1890,7 +1890,7 @@ function JsonConfigLocalizationWorkspace({
       useBatch: false,
       useModel: config.modelName || null,
       promptSuffix: null,
-      relatedStringsType: config.relatedStringsType,
+      relatedStringsType: null,
       translateType: config.translateType,
       statusFilter: config.statusFilter,
       importStatus: config.importStatus,

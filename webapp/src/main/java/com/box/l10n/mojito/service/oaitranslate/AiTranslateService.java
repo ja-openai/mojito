@@ -373,7 +373,8 @@ public class AiTranslateService {
         new AiTranslateRelatedStringsProvider(
             assetTextUnitRepository,
             AiTranslateRelatedStringsProvider.Type.fromString(
-                aiTranslateInput.relatedStringsType()));
+                aiTranslateConfigurationProperties.resolveRelatedStringsType(
+                    repository.getName(), aiTranslateInput.relatedStringsType())));
     List<ActiveSourcePromptRule> activeSourcePromptRules =
         aiTranslateSourcePromptRuleService.getActiveRules();
 

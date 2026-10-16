@@ -2,7 +2,9 @@ package com.box.l10n.mojito.service.oaitranslate;
 
 import com.box.l10n.mojito.quartz.QuartzSchedulerManager;
 import com.box.l10n.mojito.service.blobstorage.Retention;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +14,7 @@ public class AiTranslateConfigurationProperties {
   String openaiClientToken;
   String schedulerName = QuartzSchedulerManager.DEFAULT_SCHEDULER_NAME;
   String modelName = "gpt-5.6-sol";
+  Map<String, String> relatedStringsTypeByRepository = new LinkedHashMap<>();
   boolean messageFormatValidationEnabled = false;
   PoolProperties pool = new PoolProperties();
   RetryProperties retry = new RetryProperties();
@@ -42,6 +45,38 @@ public class AiTranslateConfigurationProperties {
 
   public void setModelName(String modelName) {
     this.modelName = modelName;
+  }
+
+  public Map<String, String> getRelatedStringsTypeByRepository() {
+    return relatedStringsTypeByRepository;
+  }
+
+  public void setRelatedStringsTypeByRepository(Map<String, String> overrides) {
+    Map<String, String> normalized = new LinkedHashMap<>();
+    overrides.forEach(
+        (repositoryName, type) -> {
+          if (repositoryName == null
+              || repositoryName.isBlank()
+              || type == null
+              || type.isBlank()) {
+            throw new IllegalArgumentException(
+                "Repository context overrides require a name and mode");
+          }
+          normalized.put(
+              repositoryName,
+              AiTranslateRelatedStringsProvider.Type.fromString(type.trim()).name());
+        });
+    relatedStringsTypeByRepository = normalized;
+  }
+
+  /** Explicit requests, including NONE, take precedence over repository defaults. */
+  public String resolveRelatedStringsType(String repositoryName, String requestedType) {
+    String type =
+        requestedType == null || requestedType.isBlank()
+            ? relatedStringsTypeByRepository.getOrDefault(
+                repositoryName, AiTranslateDefaults.RELATED_STRINGS_TYPE)
+            : requestedType;
+    return AiTranslateRelatedStringsProvider.Type.fromString(type.trim()).name();
   }
 
   /**

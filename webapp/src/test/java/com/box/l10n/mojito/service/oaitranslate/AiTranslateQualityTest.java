@@ -10,6 +10,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.box.l10n.mojito.entity.AssetExtraction;
+import com.box.l10n.mojito.entity.AssetTextUnit;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
@@ -43,13 +45,90 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import reactor.util.retry.Retry;
 
 public class AiTranslateQualityTest {
+
+  @Test
+  public void omittedContextDefaultsToUsagesInNoBatchAndLegacyBatchPayloads() {
+    assertContextPayload(null, null, List.of("Cancel"));
+  }
+
+  @Test
+  public void repositoryAssetOverrideReachesNoBatchAndLegacyBatchPayloads() {
+    assertContextPayload("ASSET", null, List.of("Help", "Title", "Cancel"));
+  }
+
+  @Test
+  public void repositoryPrefixOverrideReachesNoBatchAndLegacyBatchPayloads() {
+    assertContextPayload("ID_PREFIX", null, List.of("Title"));
+  }
+
+  @Test
+  public void explicitContextOverridesRepositoryModeInNoBatchAndLegacyBatchPayloads() {
+    assertContextPayload("ASSET", "USAGES", List.of("Cancel"));
+  }
+
+  @Test
+  public void explicitNoneOmitsContextInNoBatchAndLegacyBatchPayloads() {
+    assertContextPayload("ASSET", "NONE", List.of());
+  }
+
+  private void assertContextPayload(
+      String repositoryMode, String requestedMode, List<String> expectedSources) {
+    for (boolean batch : List.of(false, true)) {
+      TextUnitDTO current = textUnit(1L, "Save");
+      current.setAssetTextUnitId(1L);
+      current.setAssetExtractionId(10L);
+      Fixture fixture = new Fixture("fr", current);
+      fixture.configuration.setRelatedStringsTypeByRepository(
+          repositoryMode == null
+              ? Map.of("another-repository", "NONE")
+              : Map.of("test", repositoryMode));
+      AssetExtraction extraction = new AssetExtraction();
+      extraction.setId(10L);
+      when(fixture.service.assetTextUnitRepository.findByAssetExtractionId(10L))
+          .thenReturn(
+              List.of(
+                  contextTextUnit(1L, extraction, "screen.save", "Save", "form.ts:1"),
+                  contextTextUnit(2L, extraction, "toolbar.cancel", "Cancel", "form.ts:2"),
+                  contextTextUnit(3L, extraction, "screen.title", "Title", "title.ts:1"),
+                  contextTextUnit(4L, extraction, "footer.help", "Help", "footer.ts:1")));
+
+      JsonNode input;
+      if (batch) {
+        input = fixture.batchInput(requestedMode);
+      } else {
+        fixture.respondWithSourcesAsTargets();
+        fixture.run(AiTranslateType.TARGET_ONLY_NEW, requestedMode);
+        assertThat(fixture.requests).hasSize(1);
+        input = fixture.input(fixture.requests.getFirst());
+      }
+
+      assertThat(input.at("/textUnitsToTranslate/0/relatedStrings"))
+          .as("related context in %s payload", batch ? "legacy batch" : "no-batch")
+          .extracting(related -> related.path("source").asText())
+          .containsExactlyElementsOf(expectedSources);
+    }
+  }
+
+  private AssetTextUnit contextTextUnit(
+      long id, AssetExtraction extraction, String name, String source, String usage) {
+    AssetTextUnit textUnit = new AssetTextUnit();
+    textUnit.setId(id);
+    textUnit.setAssetExtraction(extraction);
+    textUnit.setName(name);
+    textUnit.setContent(source);
+    textUnit.setComment("Source context");
+    textUnit.setUsages(Set.of(usage));
+    return textUnit;
+  }
 
   @Test
   public void singleTargetTypesNeverShareOutputAcrossStringsWithTheSameScreenshot() {
@@ -995,34 +1074,77 @@ public class AiTranslateQualityTest {
     }
 
     void run(AiTranslateType type) {
+      run(type, "NONE");
+    }
+
+    void run(AiTranslateType type, String relatedStringsType) {
       PollableTask task = new PollableTask();
       task.setId(30L);
-      service.aiTranslateNoBatch(
-          new AiTranslateService.AiTranslateInput(
-              "test",
-              null,
-              100,
-              null,
-              false,
-              null,
-              null,
-              null,
-              type.name(),
-              StatusFilter.FOR_TRANSLATION.name(),
-              Status.REVIEW_NEEDED.name(),
-              null,
-              null,
-              null,
-              null,
-              null,
-              null,
-              null,
-              false,
-              false,
-              false,
-              false,
-              null),
-          task);
+      service.aiTranslateNoBatch(translationInput(type, relatedStringsType, false), task);
+    }
+
+    JsonNode batchInput(String relatedStringsType) {
+      AiTranslateLegacyBatchService batchService =
+          new AiTranslateLegacyBatchService(
+              service.textUnitSearcher,
+              service.repositoryRepository,
+              service.repositoryService,
+              blobs,
+              configuration,
+              provider,
+              mapper,
+              service.assetTextUnitRepository,
+              service.tmTextUnitVariantRepository,
+              service.glossaryService,
+              mock(AiTranslateLocalePromptSuffixService.class));
+      when(provider.uploadFile(any()))
+          .thenReturn(
+              new OpenAIClient.UploadFileResponse(
+                  "file", "file-id", "batch", "batch.jsonl", 1, 0L, "processed", null));
+      when(provider.createBatch(any())).thenReturn(mock(OpenAIClient.CreateBatchResponse.class));
+
+      var result =
+          batchService.createBatches(
+              translationInput(AiTranslateType.TARGET_ONLY_NEW, relatedStringsType, true));
+
+      assertThat(result.batchCreationErrors()).isEmpty();
+      ArgumentCaptor<OpenAIClient.UploadFileRequest> upload =
+          ArgumentCaptor.forClass(OpenAIClient.UploadFileRequest.class);
+      verify(provider).uploadFile(upload.capture());
+      JsonNode uploadJson = mapper.valueToTree(upload.getValue());
+      List<String> lines = uploadJson.at("/fileContent/value").asText().lines().toList();
+      assertThat(lines).hasSize(1);
+      JsonNode batchLine = mapper.readValueUnchecked(lines.getFirst(), JsonNode.class);
+      return mapper.readValueUnchecked(
+          batchLine.at("/body/messages/1/content").asText(), JsonNode.class);
+    }
+
+    private AiTranslateService.AiTranslateInput translationInput(
+        AiTranslateType type, String relatedStringsType, boolean batch) {
+      return new AiTranslateService.AiTranslateInput(
+          "test",
+          null,
+          100,
+          null,
+          batch,
+          null,
+          null,
+          relatedStringsType,
+          type.name(),
+          StatusFilter.FOR_TRANSLATION.name(),
+          Status.REVIEW_NEEDED.name(),
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          false,
+          false,
+          false,
+          false,
+          null);
     }
   }
 }

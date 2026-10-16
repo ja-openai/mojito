@@ -7,6 +7,7 @@ import com.box.l10n.mojito.utils.FilePosition;
 import com.google.common.collect.ImmutableList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -40,12 +41,13 @@ class AiTranslateRelatedStringsProvider {
   enum Type {
     USAGES,
     ID_PREFIX,
+    ASSET,
     NONE;
 
     static Type fromString(String type) {
       Type result = NONE;
       if (type != null) {
-        result = valueOf(type.toUpperCase());
+        result = valueOf(type.toUpperCase(Locale.ROOT));
       }
       return result;
     }
@@ -70,11 +72,13 @@ class AiTranslateRelatedStringsProvider {
 
     AssetTextUnit assetTextUnit = assetTextUnitById.get(textUnitDTO.getAssetTextUnitId());
 
-    if (assetTextUnit != null) {
+    if (assetTextUnit != null
+        && assetTextUnit.getAssetExtraction().getId().equals(textUnitDTO.getAssetExtractionId())) {
       List<RelatedString> relatedStrings =
           switch (type) {
             case USAGES -> getRelatedStringsByUsages(assetTextUnit);
             case ID_PREFIX -> getRelatedStringsByIdPrefix(assetTextUnit);
+            case ASSET -> getRelatedStringsByAsset(assetTextUnit);
             case NONE -> {
               logger.error("Must have exited earlier to avoid unnecessary computation");
               yield ImmutableList.of();
@@ -94,6 +98,13 @@ class AiTranslateRelatedStringsProvider {
               + "is probably due to concurrent updates, return no related strings.");
       return ImmutableList.of();
     }
+  }
+
+  List<RelatedString> getRelatedStringsByAsset(AssetTextUnit assetTextUnit) {
+    return assetExtractionMap.get(assetTextUnit.getAssetExtraction().getId()).stream()
+        .filter(atu -> !atu.getId().equals(assetTextUnit.getId()))
+        .map(atu -> new RelatedString(atu.getContent(), atu.getComment()))
+        .toList();
   }
 
   List<RelatedString> getRelatedStringsByIdPrefix(AssetTextUnit assetTextUnit) {
@@ -171,6 +182,17 @@ class AiTranslateRelatedStringsProvider {
                 __ ->
                     byAssetExtractionId.stream()
                         .collect(Collectors.groupingBy(atu -> getPrefix(atu.getName()))));
+          }
+
+          if (Type.ASSET.equals(type)) {
+            // Keep the bounded context stable regardless of the database's row order.
+            return byAssetExtractionId.stream()
+                .sorted(
+                    Comparator.comparing(
+                            AssetTextUnit::getName,
+                            Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(AssetTextUnit::getId))
+                .toList();
           }
 
           return byAssetExtractionId;
