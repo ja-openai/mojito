@@ -104,9 +104,17 @@ For ICU plurals and ordinals, tags in each translated branch are compared with t
 branch. A locale-specific category absent from the source uses the source `other` branch.
 For example, if `other` contains `<count>#</count>`, a translation can repeat those tags in
 its additional `few` and `many` forms. A tag may open outside the plural and close inside
-each branch, or open inside each branch and close after the plural. Repeated arguments with
-the same name and type in one message use the whole-message comparison because their
-occurrences can be reordered in translation.
+each branch, or open inside each branch and close after the plural.
+
+For compatible ICU plural and select messages whose source branches all render the same tag
+inventory, markup may also move outside a selector, provided every rendered target path preserves
+the exact tags, attributes, and counts with balanced nesting. Missing markup in one branch cannot
+be offset by extra markup in another. This path expansion is limited to 128 paths and 32 nested
+branches; other supported messages use the branch comparison above. Repeated arguments with the
+same name and type in one message, unsupported syntax, or incompatible selector structures use
+the original whole-message comparison.
+Argument and selector validation still belongs to the configured message-format checker;
+`MESSAGE_FORMAT` continues to enforce its existing top-level argument restrictions.
 
 ### FormatJS Rich-Text Integrity Checker
 

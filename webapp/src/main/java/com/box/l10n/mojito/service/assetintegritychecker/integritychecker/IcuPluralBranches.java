@@ -11,13 +11,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
 /** Matches corresponding ICU branches before comparing the HTML in their message bodies. */
 final class IcuPluralBranches {
-  private static final Pattern PLURAL =
-      Pattern.compile(",\\s*(?:plural|selectordinal)\\s*,", Pattern.CASE_INSENSITIVE);
+  private static final Pattern BRANCH_ARGUMENT =
+      Pattern.compile(",\\s*(?:plural|selectordinal|select)\\s*,", Pattern.CASE_INSENSITIVE);
   private static final Set<String> CATEGORIES =
       Set.of("zero", "one", "two", "few", "many", "other");
 
@@ -65,11 +66,12 @@ final class IcuPluralBranches {
       String target,
       Pattern tagPattern,
       Set<String> closingTags,
-      BiConsumer<List<String>, List<String>> check) {
+      BiConsumer<List<String>, List<String>> check,
+      BiPredicate<String, String> checkUniformPaths) {
     if (source == null
         || target == null
         || source.indexOf('<') < 0
-        || !PLURAL.matcher(source).find()) {
+        || !BRANCH_ARGUMENT.matcher(source).find()) {
       return false;
     }
     Message left;
@@ -84,7 +86,9 @@ final class IcuPluralBranches {
     if (left.arguments.isEmpty() || !compatible(left, right)) {
       return false;
     }
-    compare(left, right, check);
+    if (!checkUniformPaths.test(source, target)) {
+      compare(left, right, check);
+    }
     right.checkOrder(new ArrayList<>(), closingTags);
     return true;
   }
