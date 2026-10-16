@@ -15,9 +15,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Checks that the target can be compiled into a message format. Then it compares the number of
  * format/placeholders in the target and the source content. If the number is different the an
- * exception is thrown. To do this the source is also compile into a message format. If the source
- * is not valid an error is thrown though not directly related to the target (still the string needs
- * review).
+ * exception is thrown unless a per-branch contract proves safe argument relocation. To do this the
+ * source is also compiled into a message format. If the source is not valid an error is thrown
+ * though not directly related to the target (still the string needs review).
  *
  * @author wyau
  */
@@ -60,6 +60,16 @@ public class MessageFormatIntegrityChecker extends AbstractTextUnitIntegrityChec
         "Check number of format/placeholder in the source and target message formats is the same");
     int numberSourceFormats = sourceMessageFormat.getFormats().length;
     int numberTargetFormats = targetMessageFormat.getFormats().length;
+    Set<String> sourceArgumentNames = sourceMessageFormat.getArgumentNames();
+    Set<String> targetArgumentNames = targetMessageFormat.getArgumentNames();
+
+    // A leaf argument may move outside a plural/select only if its full per-path contract stays
+    // intact. Keep the existing checks for patterns this conservative comparison cannot prove.
+    if ((numberSourceFormats != numberTargetFormats
+            || !sourceArgumentNames.equals(targetArgumentNames))
+        && MessageFormatArgumentContracts.permitsRelocation(sourceContent, targetContent)) {
+      return;
+    }
 
     if (numberSourceFormats != numberTargetFormats) {
       throw new MessageFormatIntegrityCheckerException(
@@ -69,9 +79,6 @@ public class MessageFormatIntegrityChecker extends AbstractTextUnitIntegrityChec
               + numberTargetFormats
               + ") is different");
     }
-
-    Set<String> sourceArgumentNames = sourceMessageFormat.getArgumentNames();
-    Set<String> targetArgumentNames = targetMessageFormat.getArgumentNames();
 
     if (!sourceArgumentNames.equals(targetArgumentNames)) {
       throw new MessageFormatIntegrityCheckerException(
