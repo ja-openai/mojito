@@ -6,9 +6,9 @@ import { SingleSelectDropdown } from '../../components/SingleSelectDropdown';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
 
 const CONTEXT_OPTIONS = [
-  { value: 'USAGES', label: 'USAGES — Shared usage paths' },
+  { value: 'USAGES', label: 'USAGES — Shared usage paths within this asset' },
   { value: 'ASSET', label: 'ASSET — Same asset' },
-  { value: 'ID_PREFIX', label: 'ID_PREFIX — Shared string ID prefix' },
+  { value: 'ID_PREFIX', label: 'ID_PREFIX — Shared ID prefix within this asset' },
   { value: 'NONE', label: 'NONE — No related strings' },
 ];
 

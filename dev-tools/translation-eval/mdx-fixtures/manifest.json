@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "locales": ["ja", "fr"],
+  "documents": [
+    {
+      "id": "room-release",
+      "path": "room-release.mdx",
+      "checks": {"ja": [], "fr": []},
+      "rubric": [
+        "booking.a-action: Free is an action that releases a room booking, not a price, a vacancy status, or personal liberty.",
+        "booking.b-step: The same action label used in the heading must be recognizable in the instruction. Preserve only after everyone has left and the prohibition while anyone still uses the room.",
+        "booking.y-scenario: Releasing the booking lets another group use the room. The pronoun it refers to the room.",
+        "booking.x-details: Availability changes, but the booking price does not. Do not imply a refund, a price reduction, or free use.",
+        "booking.m-help: Preserve the link destination and inline command exactly, translate the link label, and keep the before-reserving-again condition.",
+        "Across the document: natural help-center prose, consistent booking/room terminology, no added instructions or omitted conditions. Judge French and Japanese independently."
+      ]
+    },
+    {
+      "id": "card-payment",
+      "path": "card-payment.mdx",
+      "checks": {"ja": [], "fr": []},
+      "rubric": [
+        "billing.a-action: Charge is an action that collects an approved payment from a saved card, not battery charging, loading, an accusation, or a responsibility.",
+        "billing.b-step: Use a recognizable version of the heading's action label. Select it once and wait; the receipt confirms a successful payment.",
+        "billing.y-context: Saving an invoice does not itself take payment. Collection follows customer approval of the total.",
+        "billing.x-condition: Update an expired card, and do not charge again while the previous payment is pending. Preserve both conditions.",
+        "billing.m-help: A failed payment is not a refund. Preserve the link destination and command exactly, translate the label, and keep the check-before-retrying sequence.",
+        "Across the document: natural help-center prose and consistent payment/card terminology. Judge French and Japanese independently."
+      ]
+    }
+  ],
+  "scoringNotes": [
+    "Rubrics and checks are evaluator-only data. Never include them in generator input.",
+    "The empty automatic lexical checks are intentional: accepted French and Japanese translations vary. Production parser checks cover structure; bilingual review is needed for meaning and fluency.",
+    "These 12 synthetic units form a context-disambiguation smoke test, not a representative estimate of overall translation quality.",
+    "Import paths and component tags are immutable, opaque template context. No component code is executed or required."
+  ]
+}
