@@ -117,9 +117,9 @@ public class RepositoryAiTranslationCommand extends Command {
       names = "--related-strings",
       arity = 1,
       description =
-          "Related-string mode. Defaults to the server config when omitted. NONE = none, "
+          "Related-string mode. Defaults to the repository override, or USAGES, when omitted. NONE = none, "
               + "USAGES = same usage context, "
-              + "ID_PREFIX = same key prefix")
+              + "ID_PREFIX = same key prefix, ASSET = same asset extraction")
   String relatedStrings;
 
   @Parameter(
@@ -276,8 +276,6 @@ public class RepositoryAiTranslationCommand extends Command {
       waitForPollable(attachJobId);
     } else {
       ProtoAiTranslateConfigResponse config = repositoryAiTranslateClient.getConfig();
-      String effectiveRelatedStrings =
-          relatedStrings != null ? relatedStrings : config.relatedStringsType();
       String effectiveTranslateType =
           translateType != null ? translateType : config.translateType();
       String effectiveStatusFilter = statusFilter != null ? statusFilter : config.statusFilter();
@@ -311,7 +309,7 @@ public class RepositoryAiTranslationCommand extends Command {
                   useBatch,
                   useModel,
                   promptSuffix,
-                  effectiveRelatedStrings,
+                  relatedStrings,
                   effectiveTranslateType,
                   effectiveStatusFilter,
                   effectiveImportStatus,

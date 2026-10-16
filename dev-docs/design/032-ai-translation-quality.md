@@ -36,6 +36,21 @@ preserves interior and non-breaking spaces, and is idempotent when a target alre
 The separate OpenAI MT engine also uses configured reasoning/verbosity/speed, checks completion,
 rejects unexpected membership and empty output, and preserves its placeholder-encoding path.
 
+### Repository context defaults
+
+AI Translate resolves related-string context in this order: explicit request choice (including
+`NONE`), `l10n.ai-translate.related-strings-type-by-repository[repository-name]`, then `USAGES`.
+The application-property map is empty by default. Manual requests, scheduled automation, and
+automation's **Run now** capture the resolved mode in their queued input and run history. UI and
+CLI defaults inherit server resolution instead of sending an explicit `USAGES` choice.
+
+`ASSET` adds other source strings and comments from the same asset extraction, excluding the current
+string and keeping the existing 10,000-character estimated context budget. `USAGES` and `ID_PREFIX`
+remain scoped to that extraction too. The context mode does not alter screenshot, source-rule, or
+plural-guidance request grouping. Both online and legacy Batch execution use the same resolution.
+See the [configuration reference](../../docs/_docs/refs/configurations.md#ai-translation-context)
+for modes, matching rules, examples, and automation eligibility limits.
+
 ### Locale-specific plural guidance
 
 AI Translate parses source messages before requesting translations. For embedded ICU `plural` and

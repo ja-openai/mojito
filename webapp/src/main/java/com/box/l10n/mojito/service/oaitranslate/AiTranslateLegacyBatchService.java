@@ -116,7 +116,8 @@ class AiTranslateLegacyBatchService {
         new AiTranslateRelatedStringsProvider(
             assetTextUnitRepository,
             AiTranslateRelatedStringsProvider.Type.fromString(
-                aiTranslateInput.relatedStringsType()));
+                aiTranslateConfigurationProperties.resolveRelatedStringsType(
+                    repository.getName(), aiTranslateInput.relatedStringsType())));
 
     for (RepositoryLocale repositoryLocale : repositoryLocalesWithoutRootLocale) {
       try {

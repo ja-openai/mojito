@@ -134,6 +134,47 @@ The default server configuration of {{ site.mojito_green }} to run on port 8080.
 
 	server.port=8080
 
+### AI translation context
+
+AI Translate uses `USAGES` for every repository by default. To override selected repositories,
+add a repository-name map to the webapp's `application.properties` and restart the application.
+For example, these synthetic repository names select two different context modes:
+
+```properties
+l10n.ai-translate.related-strings-type-by-repository[repository-a]=ASSET
+l10n.ai-translate.related-strings-type-by-repository[repository-b]=ID_PREFIX
+```
+
+Names match exactly, including case; use bracket notation to preserve punctuation in repository
+names. No mappings are configured by default. Removing an entry restores `USAGES` for that
+repository. Invalid or blank modes fail configuration binding.
+
+The resolution order is an explicit request choice, then the repository mapping, then `USAGES`.
+An omitted, null, or blank `relatedStringsType` at `POST /api/proto-ai-translate` inherits the
+repository default. Explicit `NONE` disables related-string context even if the repository has an
+override. The AI Translate page starts with **Repository default**, and the CLI inherits it when
+`--related-strings` is omitted. Both can explicitly select `NONE`, `USAGES`, `ID_PREFIX`, or `ASSET`.
+Older clients that always send `USAGES` continue to request it explicitly.
+
+- `USAGES`: other strings sharing source usage paths with the current string.
+- `ID_PREFIX`: other strings whose ID shares the segment before the first dot.
+- `ASSET`: other strings in the same asset extraction, ordered by ID name and then numeric text-unit ID.
+- `NONE`: no related strings.
+
+All context modes stay within the current asset extraction, never another asset or repository,
+and exclude the current string. Context contains source text and comments. The existing budget is
+10,000 characters per source string, counting source text, comments, and an estimated 30 characters
+of JSON overhead per related string. Selection stops before the first entry that would exceed the
+budget; a large asset is therefore represented by a bounded subset. This is an approximate context
+budget, not an exact serialized-byte or token limit.
+
+Scheduled automation and its **Run now** action apply the same repository mapping. The resolved
+mode is captured in the queued task and run history; configuration changes do not rewrite already
+queued tasks. Context mappings do not change automation eligibility, locale exclusions, or source
+limits. In particular, changing this application property does not reset automation's existing
+no-recent-changes check. Context selection does not change provider-request grouping by screenshots,
+source prompt rules, or plural guidance, and also applies to legacy Batch translation.
+
 
 ### Project Request Configuration
 

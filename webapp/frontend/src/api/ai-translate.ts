@@ -8,7 +8,7 @@ export type AiTranslateRequest = {
   useBatch: boolean;
   useModel: string | null;
   promptSuffix: string | null;
-  relatedStringsType: string;
+  relatedStringsType: string | null;
   translateType: string;
   statusFilter: string;
   importStatus: string;

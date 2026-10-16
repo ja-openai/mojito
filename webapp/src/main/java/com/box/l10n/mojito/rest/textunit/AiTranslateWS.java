@@ -60,7 +60,7 @@ public class AiTranslateWS {
     AiTranslateInput aiTranslateInput = toAiTranslateInput(protoAiTranslateRequest);
     PollableFuture<Void> pollableFuture = aiTranslateService.aiTranslateAsync(aiTranslateInput);
     PollableTask pollableTask = pollableFuture.getPollableTask();
-    recordManualRun(protoAiTranslateRequest, pollableTask);
+    recordManualRun(protoAiTranslateRequest, aiTranslateInput.relatedStringsType(), pollableTask);
 
     return new ProtoAiTranslateResponse(pollableTask);
   }
@@ -74,7 +74,8 @@ public class AiTranslateWS {
         protoAiTranslateRequest.useBatch(),
         protoAiTranslateRequest.useModel(),
         protoAiTranslateRequest.promptSuffix(),
-        protoAiTranslateRequest.relatedStringsType(),
+        aiTranslateConfigurationProperties.resolveRelatedStringsType(
+            protoAiTranslateRequest.repositoryName(), protoAiTranslateRequest.relatedStringsType()),
         protoAiTranslateRequest.translateType(),
         protoAiTranslateRequest.statusFilter(),
         protoAiTranslateRequest.importStatus(),
@@ -93,7 +94,9 @@ public class AiTranslateWS {
   }
 
   private void recordManualRun(
-      ProtoAiTranslateRequest protoAiTranslateRequest, PollableTask pollableTask) {
+      ProtoAiTranslateRequest protoAiTranslateRequest,
+      String relatedStringsType,
+      PollableTask pollableTask) {
     Repository repository =
         repositoryRepository.findByName(protoAiTranslateRequest.repositoryName());
     if (repository == null || Boolean.TRUE.equals(repository.getDeleted())) {
@@ -108,8 +111,7 @@ public class AiTranslateWS {
         getModel(protoAiTranslateRequest),
         getValueOrDefault(
             protoAiTranslateRequest.translateType(), AiTranslateDefaults.TRANSLATE_TYPE),
-        getValueOrDefault(
-            protoAiTranslateRequest.relatedStringsType(), AiTranslateDefaults.RELATED_STRINGS_TYPE),
+        relatedStringsType,
         protoAiTranslateRequest.sourceTextMaxCountPerLocale());
   }
 
