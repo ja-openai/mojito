@@ -38,11 +38,16 @@ rejects unexpected membership and empty output, and preserves its placeholder-en
 
 ### Repository context defaults
 
-AI Translate resolves related-string context in this order: explicit request choice (including
-`NONE`), `l10n.ai-translate.related-strings-type-by-repository[repository-name]`, then `USAGES`.
-The application-property map is empty by default. Manual requests, scheduled automation, and
-automation's **Run now** capture the resolved mode in their queued input and run history. UI and
-CLI defaults inherit server resolution instead of sending an explicit `USAGES` choice.
+An explicit request choice (including `NONE`) takes precedence over the saved context mode for
+the repository ID. Repositories without a saved mode use `USAGES`.
+Configure repository overrides in **Settings → System → AI translation
+automation → Translation context by repository**, using the page's shared **Save** action. The
+nullable JSON-text column `ai_translate_automation_config.related_strings_type_by_repository_id_json`
+is added by migration V130. Choices are independent of the automation's repository scope and remain
+saved when that scope changes. Removing a choice restores `USAGES`. Manual requests,
+scheduled automation, and automation's **Run now** capture the resolved mode in their queued input
+and run history. UI and CLI defaults inherit server resolution instead of sending an explicit
+`USAGES` choice.
 
 `ASSET` adds other source strings and comments from the same asset extraction, excluding the current
 string and keeping the existing 10,000-character estimated context budget. `USAGES` and `ID_PREFIX`

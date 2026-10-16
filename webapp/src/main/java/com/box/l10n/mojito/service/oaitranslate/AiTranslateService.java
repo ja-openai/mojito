@@ -146,6 +146,8 @@ public class AiTranslateService {
 
   AiTranslateConfigurationProperties aiTranslateConfigurationProperties;
 
+  private final AiTranslateAutomationConfigService aiTranslateAutomationConfigService;
+
   OpenAIClient openAIClient;
 
   OpenAIClientPool openAIClientPool;
@@ -175,6 +177,7 @@ public class AiTranslateService {
       TextUnitBatchImporterService textUnitBatchImporterService,
       StructuredBlobStorage structuredBlobStorage,
       AiTranslateConfigurationProperties aiTranslateConfigurationProperties,
+      AiTranslateAutomationConfigService aiTranslateAutomationConfigService,
       @Qualifier("AiTranslate") @Autowired(required = false) OpenAIClient openAIClient,
       @Qualifier("AiTranslate") @Autowired(required = false) OpenAIClientPool openAIClientPool,
       @Qualifier("AiTranslate") ObjectMapper objectMapper,
@@ -199,6 +202,7 @@ public class AiTranslateService {
     this.textUnitBatchImporterService = textUnitBatchImporterService;
     this.structuredBlobStorage = structuredBlobStorage;
     this.aiTranslateConfigurationProperties = aiTranslateConfigurationProperties;
+    this.aiTranslateAutomationConfigService = aiTranslateAutomationConfigService;
     this.objectMapper = objectMapper;
     this.openAIClient = openAIClient;
     this.openAIClientPool = openAIClientPool;
@@ -373,7 +377,7 @@ public class AiTranslateService {
         new AiTranslateRelatedStringsProvider(
             assetTextUnitRepository,
             AiTranslateRelatedStringsProvider.Type.fromString(
-                aiTranslateConfigurationProperties.resolveRelatedStringsType(
+                aiTranslateAutomationConfigService.resolveRelatedStringsType(
                     repository.getName(), aiTranslateInput.relatedStringsType())));
     List<ActiveSourcePromptRule> activeSourcePromptRules =
         aiTranslateSourcePromptRuleService.getActiveRules();

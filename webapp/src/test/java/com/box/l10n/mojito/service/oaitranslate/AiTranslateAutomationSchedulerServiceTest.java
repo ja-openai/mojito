@@ -19,6 +19,8 @@ import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.TM;
+import com.box.l10n.mojito.json.ObjectMapper;
+import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService.AiTranslateInput;
 import com.box.l10n.mojito.service.pollableTask.PollableFutureTaskResult;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
@@ -35,8 +37,7 @@ import org.mockito.Mockito;
 
 public class AiTranslateAutomationSchedulerServiceTest {
 
-  private final AiTranslateAutomationConfigService aiTranslateAutomationConfigService =
-      Mockito.mock(AiTranslateAutomationConfigService.class);
+  private AiTranslateAutomationConfigService aiTranslateAutomationConfigService;
   private final AiTranslateConfigurationProperties aiTranslateConfigurationProperties =
       new AiTranslateConfigurationProperties();
   private final AiTranslateService aiTranslateService = Mockito.mock(AiTranslateService.class);
@@ -51,6 +52,13 @@ public class AiTranslateAutomationSchedulerServiceTest {
 
   @Before
   public void setUp() {
+    aiTranslateAutomationConfigService =
+        Mockito.spy(
+            new AiTranslateAutomationConfigService(
+                Mockito.mock(AiTranslateAutomationConfigRepository.class),
+                new ObjectMapper(),
+                repositoryRepository,
+                Mockito.mock(LocaleService.class)));
     aiTranslateAutomationSchedulerService =
         new AiTranslateAutomationSchedulerService(
             aiTranslateAutomationConfigService,
@@ -105,29 +113,40 @@ public class AiTranslateAutomationSchedulerServiceTest {
       boolean requireEnabled,
       Long requestedByUserId,
       AiTranslateRun.TriggerSource expectedTriggerSource) {
-    aiTranslateConfigurationProperties.setRelatedStringsTypeByRepository(
-        Map.of("repository-a", "ASSET", "repository-b", "ID_PREFIX"));
-    when(aiTranslateAutomationConfigService.getConfig()).thenReturn(config(List.of(), List.of()));
+    var snapshot =
+        new AiTranslateAutomationConfigService.Config(
+            true,
+            List.of(),
+            List.of(),
+            25,
+            "0 0 * * * ?",
+            Map.of(),
+            Map.of(1L, "ASSET", 2L, "ID_PREFIX", 4L, "NONE"));
+    when(aiTranslateAutomationConfigService.getConfig()).thenReturn(snapshot);
     when(repositoryRepository.findByDeletedFalseAndHiddenFalseOrderByNameAsc())
         .thenReturn(
             List.of(
                 repository(1L, "repository-a"),
                 repository(2L, "repository-b"),
-                repository(3L, "repository-c")));
+                repository(3L, "repository-c"),
+                repository(4L, "repository-d")));
 
     AiTranslateAutomationSchedulerService.RunResult result =
         aiTranslateAutomationSchedulerService.scheduleConfiguredRepositories(
             triggerSource, requireEnabled, requestedByUserId);
 
-    assertEquals(3, result.scheduledRepositoryCount());
+    assertEquals(4, result.scheduledRepositoryCount());
+    verify(aiTranslateAutomationConfigService).getConfig();
+    verify(aiTranslateAutomationConfigService, times(4))
+        .resolveRelatedStringsType(eq(snapshot), any(Repository.class));
     ArgumentCaptor<AiTranslateInput> inputCaptor = ArgumentCaptor.forClass(AiTranslateInput.class);
-    verify(aiTranslateService, times(3)).aiTranslateAsync(inputCaptor.capture(), anyString());
+    verify(aiTranslateService, times(4)).aiTranslateAsync(inputCaptor.capture(), anyString());
     assertEquals(
-        List.of("ASSET", "ID_PREFIX", "USAGES"),
+        List.of("ASSET", "ID_PREFIX", "USAGES", "NONE"),
         inputCaptor.getAllValues().stream().map(AiTranslateInput::relatedStringsType).toList());
     ArgumentCaptor<Repository> repositoryCaptor = ArgumentCaptor.forClass(Repository.class);
     ArgumentCaptor<String> contextCaptor = ArgumentCaptor.forClass(String.class);
-    verify(aiTranslateRunService, times(3))
+    verify(aiTranslateRunService, times(4))
         .createScheduledRun(
             eq(expectedTriggerSource),
             repositoryCaptor.capture(),

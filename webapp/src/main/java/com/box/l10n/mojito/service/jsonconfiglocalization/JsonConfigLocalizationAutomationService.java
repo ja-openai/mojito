@@ -14,6 +14,7 @@ import com.box.l10n.mojito.service.jsonconfiglocalization.JsonConfigLocalization
 import com.box.l10n.mojito.service.jsonconfiglocalization.JsonConfigLocalizationService.JsonConfigLocalizationInput;
 import com.box.l10n.mojito.service.jsonconfiglocalization.StatsigJsonConfigLocalizationService.StatsigPullInput;
 import com.box.l10n.mojito.service.jsonconfiglocalization.StatsigJsonConfigLocalizationService.StatsigPushResult;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateDefaults;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
@@ -40,6 +41,7 @@ public class JsonConfigLocalizationAutomationService {
   private final StatsigJsonConfigLocalizationService statsigJsonConfigLocalizationService;
   private final JsonConfigLocalizationRunService jsonConfigLocalizationRunService;
   private final AiTranslateConfigurationProperties aiTranslateConfigurationProperties;
+  private final AiTranslateAutomationConfigService aiTranslateAutomationConfigService;
   private final AiTranslateService aiTranslateService;
   private final AiTranslateRunService aiTranslateRunService;
   private final PollableTaskService pollableTaskService;
@@ -53,6 +55,7 @@ public class JsonConfigLocalizationAutomationService {
       StatsigJsonConfigLocalizationService statsigJsonConfigLocalizationService,
       JsonConfigLocalizationRunService jsonConfigLocalizationRunService,
       AiTranslateConfigurationProperties aiTranslateConfigurationProperties,
+      AiTranslateAutomationConfigService aiTranslateAutomationConfigService,
       AiTranslateService aiTranslateService,
       AiTranslateRunService aiTranslateRunService,
       PollableTaskService pollableTaskService,
@@ -64,6 +67,7 @@ public class JsonConfigLocalizationAutomationService {
     this.statsigJsonConfigLocalizationService = statsigJsonConfigLocalizationService;
     this.jsonConfigLocalizationRunService = jsonConfigLocalizationRunService;
     this.aiTranslateConfigurationProperties = aiTranslateConfigurationProperties;
+    this.aiTranslateAutomationConfigService = aiTranslateAutomationConfigService;
     this.aiTranslateService = aiTranslateService;
     this.aiTranslateRunService = aiTranslateRunService;
     this.pollableTaskService = pollableTaskService;
@@ -244,7 +248,7 @@ public class JsonConfigLocalizationAutomationService {
                 () -> new IllegalArgumentException("Repository not found: " + repositoryId));
     int sourceTextMaxCountPerLocale = Math.max(scope.tmTextUnitIds().size(), 1);
     String relatedStringsType =
-        aiTranslateConfigurationProperties.resolveRelatedStringsType(scope.repositoryName(), null);
+        aiTranslateAutomationConfigService.resolveRelatedStringsType(scope.repositoryName(), null);
     AiTranslateInput input =
         new AiTranslateInput(
             scope.repositoryName(),

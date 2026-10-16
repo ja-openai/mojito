@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.AiTranslateRun;
 import com.box.l10n.mojito.entity.JsonConfigLocalizationEntity;
 import com.box.l10n.mojito.entity.JsonConfigLocalizationRunEntity;
@@ -17,6 +18,9 @@ import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.service.jsonconfiglocalization.JsonConfigLocalizationProcessorService.TranslationScope;
 import com.box.l10n.mojito.service.jsonconfiglocalization.JsonConfigLocalizationService.JsonConfigLocalization;
 import com.box.l10n.mojito.service.jsonconfiglocalization.JsonConfigLocalizationService.RepositoryRef;
+import com.box.l10n.mojito.service.locale.LocaleService;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigRepository;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateDefaults;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
@@ -35,20 +39,20 @@ public class JsonConfigLocalizationAutomationServiceTest {
 
   @Test
   public void defaultsToUsagesWhenRepositoryHasNoOverride() throws InterruptedException {
-    assertContextMode(Map.of("repository-b", "ASSET"), "USAGES");
+    assertContextMode(Map.of(99L, "ASSET"), "USAGES");
   }
 
   @Test
   public void propagatesAssetOverrideToTranslationAndRunHistory() throws InterruptedException {
-    assertContextMode(Map.of("repository-a", "ASSET"), "ASSET");
+    assertContextMode(Map.of(2L, "ASSET"), "ASSET");
   }
 
   @Test
   public void preservesNoneOverrideAsOptOut() throws InterruptedException {
-    assertContextMode(Map.of("repository-a", "NONE"), "NONE");
+    assertContextMode(Map.of(2L, "NONE"), "NONE");
   }
 
-  private void assertContextMode(Map<String, String> overrides, String expectedMode)
+  private void assertContextMode(Map<Long, String> savedOverrides, String expectedMode)
       throws InterruptedException {
     JsonConfigLocalizationRepository setupRepository = mock(JsonConfigLocalizationRepository.class);
     JsonConfigLocalizationService setupService = mock(JsonConfigLocalizationService.class);
@@ -60,7 +64,16 @@ public class JsonConfigLocalizationAutomationServiceTest {
     PollableTaskService pollableTaskService = mock(PollableTaskService.class);
     RepositoryRepository repositoryRepository = mock(RepositoryRepository.class);
     AiTranslateConfigurationProperties properties = new AiTranslateConfigurationProperties();
-    properties.setRelatedStringsTypeByRepository(overrides);
+    AiTranslateAutomationConfigRepository configRepository =
+        mock(AiTranslateAutomationConfigRepository.class);
+    ObjectMapper mapper = new ObjectMapper();
+    AiTranslateAutomationConfigEntity automationConfig = new AiTranslateAutomationConfigEntity();
+    automationConfig.setRelatedStringsTypeByRepositoryIdJson(
+        mapper.writeValueAsStringUnchecked(savedOverrides));
+    when(configRepository.findFirstByOrderByIdAsc()).thenReturn(automationConfig);
+    AiTranslateAutomationConfigService automationConfigService =
+        new AiTranslateAutomationConfigService(
+            configRepository, mapper, repositoryRepository, mock(LocaleService.class));
 
     JsonConfigLocalizationEntity entity = new JsonConfigLocalizationEntity();
     entity.setAutomationEnabled(true);
@@ -94,6 +107,7 @@ public class JsonConfigLocalizationAutomationServiceTest {
     repository.setId(2L);
     repository.setName("repository-a");
     when(repositoryRepository.findNoGraphById(2L)).thenReturn(Optional.of(repository));
+    when(repositoryRepository.findByName("repository-a")).thenReturn(repository);
     PollableTask task = new PollableTask();
     task.setId(5L);
     PollableFutureTaskResult<Void> future = new PollableFutureTaskResult<>();
@@ -109,6 +123,7 @@ public class JsonConfigLocalizationAutomationServiceTest {
             mock(StatsigJsonConfigLocalizationService.class),
             setupRunService,
             properties,
+            automationConfigService,
             aiTranslateService,
             aiTranslateRunService,
             pollableTaskService,

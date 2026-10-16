@@ -2,78 +2,14 @@ package com.box.l10n.mojito.service.oaitranslate;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
 
-import java.util.List;
 import java.util.Map;
 import org.junit.Test;
-import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
 public class AiTranslateConfigurationPropertiesTest {
-
-  @Test
-  public void relatedContextDefaultsToUsagesForEveryRepository() {
-    AiTranslateConfigurationProperties properties = new AiTranslateConfigurationProperties();
-
-    assertEquals(Map.of(), properties.getRelatedStringsTypeByRepository());
-    assertEquals("USAGES", properties.resolveRelatedStringsType("repository-a", null));
-    assertEquals("USAGES", properties.resolveRelatedStringsType("repository-b", " "));
-  }
-
-  @Test
-  public void deploymentCanOverrideContextByExactRepositoryName() {
-    AiTranslateConfigurationProperties properties =
-        new Binder(
-                new MapConfigurationPropertySource(
-                    Map.of(
-                        "l10n.ai-translate.related-strings-type-by-repository[repository-a]",
-                            "ASSET",
-                        "l10n.ai-translate.related-strings-type-by-repository[repository-b]",
-                            "id_prefix",
-                        "l10n.ai-translate.related-strings-type-by-repository[Example.C]", "NONE")))
-            .bind("l10n.ai-translate", Bindable.of(AiTranslateConfigurationProperties.class))
-            .get();
-
-    assertEquals("ASSET", properties.resolveRelatedStringsType("repository-a", null));
-    assertEquals("ID_PREFIX", properties.resolveRelatedStringsType("repository-b", null));
-    assertEquals("NONE", properties.resolveRelatedStringsType("Example.C", null));
-    assertEquals("USAGES", properties.resolveRelatedStringsType("example.c", null));
-    assertEquals("USAGES", properties.resolveRelatedStringsType("unmapped", null));
-  }
-
-  @Test
-  public void explicitContextIncludingNoneOverridesRepositoryDefault() {
-    AiTranslateConfigurationProperties properties = new AiTranslateConfigurationProperties();
-    properties.setRelatedStringsTypeByRepository(Map.of("repository-a", "ASSET"));
-
-    for (String type : List.of("NONE", "USAGES", "ID_PREFIX", "ASSET")) {
-      assertEquals(type, properties.resolveRelatedStringsType("repository-a", type));
-    }
-    assertEquals("NONE", properties.resolveRelatedStringsType("repository-a", " none "));
-    assertEquals("ASSET", properties.resolveRelatedStringsType("repository-a", " "));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> properties.resolveRelatedStringsType("repository-a", "UNKNOWN"));
-  }
-
-  @Test
-  public void invalidRepositoryContextConfigurationIsRejected() {
-    for (String type : List.of("UNKNOWN", " ")) {
-      assertThrows(
-          BindException.class,
-          () ->
-              new Binder(
-                      new MapConfigurationPropertySource(
-                          Map.of(
-                              "l10n.ai-translate.related-strings-type-by-repository[repository-a]",
-                              type)))
-                  .bind(
-                      "l10n.ai-translate", Bindable.of(AiTranslateConfigurationProperties.class)));
-    }
-  }
 
   @Test
   public void messageFormatValidationIsDisabledByDefault() {

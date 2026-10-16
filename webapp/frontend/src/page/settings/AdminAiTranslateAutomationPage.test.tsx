@@ -37,6 +37,7 @@ const config: ApiAiTranslateAutomationConfig = {
   repositoryIds: [],
   excludedRepositoryIds: [2],
   excludedLocaleTagsByRepositoryId: { '1': ['fr'], '2': ['ja'] },
+  relatedStringsTypeByRepositoryId: {},
   sourceTextMaxCountPerLocale: 100,
   cronExpression: null,
 };
@@ -66,7 +67,20 @@ async function clearFirstRepositoryExclusions() {
   fireEvent.click(localeButton);
 }
 
-describe('AdminAiTranslateAutomationPage locale exclusions', () => {
+async function addTranslationContext(repositoryName: string, mode: string) {
+  const repositoryButton = screen.getByRole('button', {
+    name: 'Choose repository for translation context',
+  });
+  await waitFor(() => expect(repositoryButton).toBeEnabled());
+  fireEvent.click(repositoryButton);
+  fireEvent.click(screen.getByRole('button', { name: repositoryName }));
+  fireEvent.click(
+    screen.getByRole('button', { name: `Choose translation context for ${repositoryName}` }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${mode} —`) }));
+}
+
+describe('AdminAiTranslateAutomationPage', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.fetchAiTranslateAutomationConfig.mockResolvedValue(config);
@@ -236,5 +250,155 @@ describe('AdminAiTranslateAutomationPage locale exclusions', () => {
     ).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(mocks.updateAiTranslateAutomationConfig).not.toHaveBeenCalled();
+  });
+
+  it('shows the default when the backend omits translation context overrides', async () => {
+    mocks.fetchAiTranslateAutomationConfig.mockResolvedValue({
+      ...config,
+      relatedStringsTypeByRepositoryId: undefined,
+    });
+    renderPage();
+    const repositoryButton = screen.getByRole('button', {
+      name: 'Choose repository for translation context',
+    });
+    await waitFor(() => expect(repositoryButton).toBeEnabled());
+    expect(screen.getByText('No translation context overrides configured.')).toBeInTheDocument();
+    expect(screen.getByText(/The default is USAGES/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('adds ASSET and ID_PREFIX overrides, saves them, and displays them after reload', async () => {
+    const page = renderPage();
+    await addTranslationContext('First repository', 'ASSET');
+    await addTranslationContext('Second repository', 'ID_PREFIX');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Settings saved.');
+    expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
+      { ...config, relatedStringsTypeByRepositoryId: { '1': 'ASSET', '2': 'ID_PREFIX' } },
+      expect.anything(),
+    );
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    page.unmount();
+    renderPage();
+    expect(
+      await screen.findByRole('button', { name: 'Translation context for First repository' }),
+    ).toHaveTextContent('ASSET — Same asset');
+    expect(
+      screen.getByRole('button', { name: 'Translation context for Second repository' }),
+    ).toHaveTextContent('ID_PREFIX — Shared string ID prefix');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('changes a saved override to NONE without changing another repository', async () => {
+    mocks.fetchAiTranslateAutomationConfig.mockResolvedValue({
+      ...config,
+      relatedStringsTypeByRepositoryId: { '1': 'ASSET', '2': 'USAGES' },
+    });
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Translation context for First repository' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'NONE — No related strings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Settings saved.');
+    expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
+      { ...config, relatedStringsTypeByRepositoryId: { '1': 'NONE', '2': 'USAGES' } },
+      expect.anything(),
+    );
+  });
+
+  it('removes an override to restore USAGES and keeps unavailable repository rules', async () => {
+    mocks.fetchAiTranslateAutomationConfig.mockResolvedValue({
+      ...config,
+      relatedStringsTypeByRepositoryId: { '1': 'ASSET', '99': 'NONE' },
+    });
+    renderPage();
+    expect(
+      await screen.findByRole('button', { name: 'Translation context for Repository #99' }),
+    ).toHaveTextContent('NONE — No related strings');
+    expect(
+      screen.getByRole('button', { name: 'Translation context for Repository #99' }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Remove translation context for Repository #99' }),
+    ).toBeEnabled();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove translation context for First repository' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Settings saved.');
+    expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
+      { ...config, relatedStringsTypeByRepositoryId: { '99': 'NONE' } },
+      expect.anything(),
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Translation context for First repository' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('offers all repositories for context and preserves rules when automation scope changes', async () => {
+    mocks.fetchAiTranslateAutomationConfig.mockResolvedValue({
+      ...config,
+      repositoryIds: [1],
+      excludedRepositoryIds: [],
+      relatedStringsTypeByRepositoryId: { '1': 'ASSET' },
+    });
+    renderPage();
+    await addTranslationContext('Second repository', 'NONE');
+    fireEvent.click(
+      screen.getByRole('radio', { name: /All eligible repositories except exclusions/ }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Settings saved.');
+    expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
+      {
+        ...config,
+        excludedRepositoryIds: [],
+        relatedStringsTypeByRepositoryId: { '1': 'ASSET', '2': 'NONE' },
+      },
+      expect.anything(),
+    );
+  });
+
+  it('disables context editing and removal while a save is pending', async () => {
+    let resolveSave!: (next: ApiAiTranslateAutomationConfig) => void;
+    const savePromise = new Promise<ApiAiTranslateAutomationConfig>((resolve) => {
+      resolveSave = resolve;
+    });
+    mocks.updateAiTranslateAutomationConfig.mockReturnValue(savePromise);
+    renderPage();
+    await addTranslationContext('First repository', 'ASSET');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledOnce());
+    for (const name of [
+      'Choose repository for translation context',
+      'Translation context for First repository',
+      'Remove translation context for First repository',
+      'Save',
+      'Run now',
+    ]) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    const savedConfig = { ...config, relatedStringsTypeByRepositoryId: { '1': 'ASSET' } };
+    mocks.fetchAiTranslateAutomationConfig.mockResolvedValue(savedConfig);
+    await act(async () => {
+      resolveSave(savedConfig);
+      await savePromise;
+    });
+    expect(await screen.findByText('Settings saved.')).toBeInTheDocument();
+  });
+
+  it('disables context editing while loading settings and after a load failure', async () => {
+    mocks.fetchAiTranslateAutomationConfig.mockRejectedValue(new Error('Settings unavailable'));
+    renderPage();
+    expect(
+      screen.getByRole('button', { name: 'Choose repository for translation context' }),
+    ).toBeDisabled();
+    await screen.findByText('Settings unavailable');
+    expect(
+      screen.getByRole('button', { name: 'Choose repository for translation context' }),
+    ).toBeDisabled();
   });
 });

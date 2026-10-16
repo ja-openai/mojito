@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.AssetExtraction;
 import com.box.l10n.mojito.entity.AssetTextUnit;
 import com.box.l10n.mojito.entity.Locale;
@@ -26,6 +27,7 @@ import com.box.l10n.mojito.openai.OpenAIClientPool;
 import com.box.l10n.mojito.quartz.QuartzPollableTaskScheduler;
 import com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitRepository;
 import com.box.l10n.mojito.service.blobstorage.StructuredBlobStorage;
+import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskBlobStorage;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
@@ -87,10 +89,11 @@ public class AiTranslateQualityTest {
       current.setAssetTextUnitId(1L);
       current.setAssetExtractionId(10L);
       Fixture fixture = new Fixture("fr", current);
-      fixture.configuration.setRelatedStringsTypeByRepository(
-          repositoryMode == null
-              ? Map.of("another-repository", "NONE")
-              : Map.of("test", repositoryMode));
+      AiTranslateAutomationConfigEntity config = new AiTranslateAutomationConfigEntity();
+      config.setRelatedStringsTypeByRepositoryIdJson(
+          fixture.mapper.writeValueAsStringUnchecked(
+              repositoryMode == null ? Map.of(99L, "NONE") : Map.of(10L, repositoryMode)));
+      when(fixture.automationConfigRepository.findFirstByOrderByIdAsc()).thenReturn(config);
       AssetExtraction extraction = new AssetExtraction();
       extraction.setId(10L);
       when(fixture.service.assetTextUnitRepository.findByAssetExtractionId(10L))
@@ -907,6 +910,9 @@ public class AiTranslateQualityTest {
     final ObjectMapper mapper = new ObjectMapper();
     final AiTranslateConfigurationProperties configuration =
         new AiTranslateConfigurationProperties();
+    final AiTranslateAutomationConfigRepository automationConfigRepository =
+        mock(AiTranslateAutomationConfigRepository.class);
+    final AiTranslateAutomationConfigService automationConfigService;
     final OpenAIClient provider = mock(OpenAIClient.class);
     final OpenAIClientPool pool = mock(OpenAIClientPool.class);
     final AiTranslateTextUnitAttemptService lineage = mock(AiTranslateTextUnitAttemptService.class);
@@ -936,6 +942,9 @@ public class AiTranslateQualityTest {
       repositoryLocale.setRepository(repository);
       RepositoryRepository repositories = mock(RepositoryRepository.class);
       when(repositories.findByName("test")).thenReturn(repository);
+      automationConfigService =
+          new AiTranslateAutomationConfigService(
+              automationConfigRepository, mapper, repositories, mock(LocaleService.class));
       RepositoryService repositoryService = mock(RepositoryService.class);
       when(repositoryService.getRepositoryLocalesWithoutRootLocale(repository))
           .thenReturn(Set.of(repositoryLocale));
@@ -977,6 +986,7 @@ public class AiTranslateQualityTest {
               importer,
               blobs,
               configuration,
+              automationConfigService,
               provider,
               pool,
               mapper,
@@ -1091,6 +1101,7 @@ public class AiTranslateQualityTest {
               service.repositoryService,
               blobs,
               configuration,
+              automationConfigService,
               provider,
               mapper,
               service.assetTextUnitRepository,

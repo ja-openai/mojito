@@ -6,6 +6,7 @@ import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
@@ -79,8 +80,144 @@ public class AiTranslateAutomationConfigServiceTest {
   @Test
   public void defaultsToNoLocaleExclusionsForMissingAndExistingConfig() {
     assertEquals(Map.of(), service.getConfig().excludedLocaleTagsByRepositoryId());
+    assertEquals(Map.of(), service.getConfig().relatedStringsTypeByRepositoryId());
     when(repository.findFirstByOrderByIdAsc()).thenReturn(new AiTranslateAutomationConfigEntity());
     assertEquals(Map.of(), service.getConfig().excludedLocaleTagsByRepositoryId());
+    assertEquals(Map.of(), service.getConfig().relatedStringsTypeByRepositoryId());
+  }
+
+  @Test
+  public void normalizesAndPersistsRepositoryContextModes() {
+    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
+    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
+    addRepository(7L);
+    addRepository(8L);
+    addRepository(9L);
+    addRepository(10L);
+
+    var updated =
+        service.updateConfig(
+            contextConfig(Map.of(7L, " asset ", 8L, "id_prefix", 9L, " usages ", 10L, "none")));
+
+    assertEquals(
+        Map.of(7L, "ASSET", 8L, "ID_PREFIX", 9L, "USAGES", 10L, "NONE"),
+        updated.relatedStringsTypeByRepositoryId());
+    assertEquals(
+        "{\"7\":\"ASSET\",\"8\":\"ID_PREFIX\",\"9\":\"USAGES\",\"10\":\"NONE\"}",
+        entity.getRelatedStringsTypeByRepositoryIdJson());
+    assertEquals(
+        updated.relatedStringsTypeByRepositoryId(),
+        service.getConfig().relatedStringsTypeByRepositoryId());
+    verify(repository).save(entity);
+  }
+
+  @Test
+  public void omittedContextMapPreservesSavedRulesAndEmptyMapClearsThem() {
+    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
+    entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
+    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
+
+    assertEquals(
+        Map.of(7L, "ASSET"),
+        service.updateConfig(config(Map.of())).relatedStringsTypeByRepositoryId());
+    assertEquals("{\"7\":\"ASSET\"}", entity.getRelatedStringsTypeByRepositoryIdJson());
+    assertEquals(
+        Map.of(), service.updateConfig(contextConfig(Map.of())).relatedStringsTypeByRepositoryId());
+    assertEquals("{}", entity.getRelatedStringsTypeByRepositoryIdJson());
+  }
+
+  @Test
+  public void unchangedUnavailableRepositoryContextCanBePreservedOrRemoved() {
+    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
+    entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
+    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
+    Map<Long, String> saved = Map.of(7L, "ASSET");
+
+    assertEquals(
+        saved, service.updateConfig(contextConfig(saved)).relatedStringsTypeByRepositoryId());
+    Repository deleted = addRepository(7L);
+    deleted.setDeleted(true);
+    assertEquals(
+        saved, service.updateConfig(contextConfig(saved)).relatedStringsTypeByRepositoryId());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.updateConfig(contextConfig(Map.of(7L, "NONE"))));
+    assertEquals(
+        Map.of(), service.updateConfig(contextConfig(Map.of())).relatedStringsTypeByRepositoryId());
+  }
+
+  @Test
+  public void rejectsContextRulesForUnknownDeletedOrNullRepositoryIds() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.updateConfig(contextConfig(Map.of(7L, "ASSET"))));
+    Repository deleted = addRepository(7L);
+    deleted.setDeleted(true);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.updateConfig(contextConfig(Map.of(7L, "ASSET"))));
+    Map<Long, String> nullId = new HashMap<>();
+    nullId.put(null, "ASSET");
+    assertThrows(IllegalArgumentException.class, () -> service.updateConfig(contextConfig(nullId)));
+    verify(repository, never()).save(any());
+  }
+
+  @Test
+  public void rejectsInvalidContextModesWithoutChangingSavedConfiguration() {
+    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
+    entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
+    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
+    addRepository(7L);
+
+    for (String invalid : Arrays.asList("unknown", " ", "", null)) {
+      Map<Long, String> invalidRule = new HashMap<>();
+      invalidRule.put(7L, invalid);
+      assertThrows(
+          IllegalArgumentException.class, () -> service.updateConfig(contextConfig(invalidRule)));
+    }
+
+    assertEquals("{\"7\":\"ASSET\"}", entity.getRelatedStringsTypeByRepositoryIdJson());
+    verify(repository, never()).save(any());
+  }
+
+  @Test
+  public void resolvesSavedContextByRepositoryWithoutLeakingAcrossRepositories() {
+    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
+    entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
+    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
+    Repository first = addRepository(7L);
+    first.setName("repository-a");
+    Repository second = addRepository(8L);
+    second.setName("repository-b");
+    when(repositories.findByName(first.getName())).thenReturn(first);
+    when(repositories.findByName(second.getName())).thenReturn(second);
+
+    assertEquals("ASSET", service.resolveRelatedStringsType("repository-a", null));
+    assertEquals("ASSET", service.resolveRelatedStringsType("repository-a", " "));
+    assertEquals("USAGES", service.resolveRelatedStringsType("repository-b", null));
+    assertEquals("USAGES", service.resolveRelatedStringsType("unknown-repository", null));
+    assertEquals("NONE", service.resolveRelatedStringsType("repository-a", " none "));
+    assertEquals("USAGES", service.resolveRelatedStringsType("repository-a", "USAGES"));
+  }
+
+  @Test
+  public void explicitContextDoesNotLoadRepositoryOrSavedConfiguration() {
+    assertEquals("NONE", service.resolveRelatedStringsType("repository-a", " none "));
+    assertEquals("USAGES", service.resolveRelatedStringsType("repository-a", "USAGES"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.resolveRelatedStringsType("repository-a", "unknown"));
+    verifyNoInteractions(repository, repositories);
+  }
+
+  @Test
+  public void resolvesRepositoryContextFromTheSchedulerSnapshotWithoutReloadingIt() {
+    Repository selected = new Repository();
+    selected.setId(7L);
+    var snapshot = contextConfig(Map.of(7L, "ASSET"));
+    assertEquals("ASSET", service.resolveRelatedStringsType(snapshot, selected));
+    assertEquals("USAGES", service.resolveRelatedStringsType(contextConfig(Map.of()), selected));
+    verifyNoInteractions(repository, repositories);
   }
 
   @Test
@@ -228,5 +365,10 @@ public class AiTranslateAutomationConfigServiceTest {
       Map<Long, List<String>> localeExclusions) {
     return new AiTranslateAutomationConfigService.Config(
         true, List.of(), List.of(), 100, null, localeExclusions);
+  }
+
+  private AiTranslateAutomationConfigService.Config contextConfig(Map<Long, String> contextModes) {
+    return new AiTranslateAutomationConfigService.Config(
+        true, List.of(), List.of(), 100, null, Map.of(), contextModes);
   }
 }

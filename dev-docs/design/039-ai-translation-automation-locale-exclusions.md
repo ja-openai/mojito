@@ -52,10 +52,35 @@ Writes validate repository IDs and canonicalize locale tags against Mojito's loc
 An empty map clears all locale rules. Omitting the field preserves saved rules for compatibility
 with existing clients. The schema migration must be applied with the backend release.
 
+## Repository translation context
+
+The same page also manages **Translation context by repository** with `USAGES`, `ASSET`, `ID_PREFIX`,
+and `NONE` choices. These defaults apply to direct requests that inherit the repository default,
+JSON-config localization automation, scheduled runs, and **Run now**. An explicit request choice
+takes precedence. Context choices apply independently of the automation scope, and changing that
+scope preserves them. Removing a choice restores `USAGES`. Saving triggers the eligibility
+reconsideration described above. Already queued tasks keep their captured mode.
+
+Migration `V130__AI_Translate_Repository_Context.sql` adds
+`related_strings_type_by_repository_id_json` to `ai_translate_automation_config`. This follows the
+existing JSON-text storage pattern, with repository IDs as keys and context modes as values. The
+same settings API exposes `relatedStringsTypeByRepositoryId`:
+
+```json
+{ "relatedStringsTypeByRepositoryId": { "42": "ASSET", "43": "ID_PREFIX" } }
+```
+
+New choices require a current repository and a supported mode. Unchanged choices for unavailable
+repositories remain saved and visible by ID. Omitting the field preserves saved choices; an empty
+map clears them. See [AI translation quality](032-ai-translation-quality.md#repository-context-defaults)
+for resolution order and context boundaries.
+
 ## Validation
 
 Database-independent service and scheduler tests cover normalization, per-repository scope,
 exact-locale matching, all-locales-excluded handling, settings changes, and old-client updates.
-Frontend behavior tests cover repository selection, saved exclusions, clearing, and the shared
-save flow. Local browser verification uses fixture data; applying the migration and exercising a
+Frontend behavior tests cover repository selection, saved exclusions and context choices, clearing,
+and the shared save flow. An isolated HSQL test executes V130 and verifies that context JSON survives
+JPA commit and reload while preserving existing settings. The local settings page and context menu
+are also checked in the browser. Applying the migration to a deployed database and exercising a
 deployed automation remain release-time checks.

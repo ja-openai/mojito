@@ -20,6 +20,9 @@ public class AiTranslateAutomationConfigEntity extends AuditableEntity {
   @Column(name = "excluded_locale_tags_by_repository_id_json", length = Integer.MAX_VALUE)
   private String excludedLocaleTagsByRepositoryIdJson;
 
+  @Column(name = "related_strings_type_by_repository_id_json", length = Integer.MAX_VALUE)
+  private String relatedStringsTypeByRepositoryIdJson;
+
   @Column(name = "source_text_max_count_per_locale", nullable = false)
   private int sourceTextMaxCountPerLocale = 100;
 
@@ -56,6 +59,14 @@ public class AiTranslateAutomationConfigEntity extends AuditableEntity {
 
   public void setExcludedLocaleTagsByRepositoryIdJson(String excludedLocaleTagsByRepositoryIdJson) {
     this.excludedLocaleTagsByRepositoryIdJson = excludedLocaleTagsByRepositoryIdJson;
+  }
+
+  public String getRelatedStringsTypeByRepositoryIdJson() {
+    return relatedStringsTypeByRepositoryIdJson;
+  }
+
+  public void setRelatedStringsTypeByRepositoryIdJson(String relatedStringsTypeByRepositoryIdJson) {
+    this.relatedStringsTypeByRepositoryIdJson = relatedStringsTypeByRepositoryIdJson;
   }
 
   public int getSourceTextMaxCountPerLocale() {

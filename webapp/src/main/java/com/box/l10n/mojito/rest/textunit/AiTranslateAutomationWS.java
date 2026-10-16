@@ -52,7 +52,8 @@ public class AiTranslateAutomationWS {
         config.excludedRepositoryIds(),
         config.sourceTextMaxCountPerLocale(),
         config.cronExpression(),
-        config.excludedLocaleTagsByRepositoryId());
+        config.excludedLocaleTagsByRepositoryId(),
+        config.relatedStringsTypeByRepositoryId());
   }
 
   @RequestMapping(method = RequestMethod.PUT, value = "/api/ai-translate/automation")
@@ -69,7 +70,8 @@ public class AiTranslateAutomationWS {
                   request.excludedRepositoryIds(),
                   request.sourceTextMaxCountPerLocale(),
                   request.cronExpression(),
-                  request.excludedLocaleTagsByRepositoryId()));
+                  request.excludedLocaleTagsByRepositoryId(),
+                  request.relatedStringsTypeByRepositoryId()));
     } catch (IllegalArgumentException ex) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
@@ -80,7 +82,8 @@ public class AiTranslateAutomationWS {
         updated.excludedRepositoryIds(),
         updated.sourceTextMaxCountPerLocale(),
         updated.cronExpression(),
-        updated.excludedLocaleTagsByRepositoryId());
+        updated.excludedLocaleTagsByRepositoryId(),
+        updated.relatedStringsTypeByRepositoryId());
   }
 
   @RequestMapping(method = RequestMethod.POST, value = "/api/ai-translate/automation/run")
@@ -176,7 +179,8 @@ public class AiTranslateAutomationWS {
       List<Long> excludedRepositoryIds,
       int sourceTextMaxCountPerLocale,
       String cronExpression,
-      Map<Long, List<String>> excludedLocaleTagsByRepositoryId) {}
+      Map<Long, List<String>> excludedLocaleTagsByRepositoryId,
+      Map<Long, String> relatedStringsTypeByRepositoryId) {}
 
   public record AutomationConfigResponse(
       boolean enabled,
@@ -184,7 +188,8 @@ public class AiTranslateAutomationWS {
       List<Long> excludedRepositoryIds,
       int sourceTextMaxCountPerLocale,
       String cronExpression,
-      Map<Long, List<String>> excludedLocaleTagsByRepositoryId) {}
+      Map<Long, List<String>> excludedLocaleTagsByRepositoryId,
+      Map<Long, String> relatedStringsTypeByRepositoryId) {}
 
   public record RunAutomationResponse(int scheduledRepositoryCount) {}
 
