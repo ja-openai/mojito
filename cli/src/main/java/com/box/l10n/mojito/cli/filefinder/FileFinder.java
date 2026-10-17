@@ -6,7 +6,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -256,7 +258,7 @@ public class FileFinder {
 
     List<FileMatch> filteredTargetMatchCandidates = new ArrayList<>();
 
-    List<String> sourceFilenames = getSourceFilenames(sourceMatchCandidates);
+    Set<String> sourceFilenames = getSourceFilenames(sourceMatchCandidates);
 
     for (FileMatch targetMatchCandidate : targetMatchCandidates) {
       if (sourceFilenames.contains(targetMatchCandidate.getSourcePath())) {
@@ -283,7 +285,7 @@ public class FileFinder {
 
     List<FileMatch> filteredSourceMatchCandidates = new ArrayList<>();
 
-    List<Path> targetPaths = getPaths(targetMatchCandidates);
+    Set<Path> targetPaths = getPaths(targetMatchCandidates);
 
     for (FileMatch sourceMatchCandidate : sourceMatchCandidates) {
       if (!targetPaths.contains(sourceMatchCandidate.getPath())) {
@@ -300,9 +302,9 @@ public class FileFinder {
    * @param fileMatches
    * @return source filenames
    */
-  private List<String> getSourceFilenames(List<FileMatch> fileMatches) {
+  private Set<String> getSourceFilenames(List<FileMatch> fileMatches) {
 
-    List<String> sourceFilenames = new ArrayList<>();
+    Set<String> sourceFilenames = new HashSet<>();
 
     for (FileMatch fileMatch : fileMatches) {
       sourceFilenames.add(fileMatch.getSourcePath());
@@ -312,13 +314,13 @@ public class FileFinder {
   }
 
   /**
-   * Gets list of {@link Path}s for a list of {@link FileMatch}s.
+   * Gets a set of {@link Path}s for a list of {@link FileMatch}s.
    *
    * @param fileMatches
    * @return
    */
-  private List<Path> getPaths(List<FileMatch> fileMatches) {
-    List<Path> paths = new ArrayList<>();
+  private Set<Path> getPaths(List<FileMatch> fileMatches) {
+    Set<Path> paths = new HashSet<>();
 
     for (FileMatch fileMatch : fileMatches) {
       paths.add(fileMatch.getPath());
