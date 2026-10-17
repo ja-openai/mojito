@@ -56,7 +56,7 @@ public class MultiBranchStateService {
         .orElseGet(
             () -> {
               logger.debug("No MultiBranchState for asset extraction id: {}", assetExtractionId);
-              return getAndSaveInitialMultiBranchStateFromDatabase(assetExtractionId, version);
+              return getAndSaveInitialMultiBranchStateFromDatabase(assetExtractionId);
             });
   }
 
@@ -72,10 +72,9 @@ public class MultiBranchStateService {
         multiBranchState, assetExtractionId, version);
   }
 
-  MultiBranchState getAndSaveInitialMultiBranchStateFromDatabase(
-      long assetExtractionId, long version) {
+  MultiBranchState getAndSaveInitialMultiBranchStateFromDatabase(long assetExtractionId) {
     MultiBranchState multiBranchStateForAssetExtractionId =
-        getInitialMultiBranchStateFromDatabase(assetExtractionId, version);
+        getInitialMultiBranchStateFromDatabase(assetExtractionId);
     logger.debug("Save the initial state for asset extraction id: {}", assetExtractionId);
     multiBranchStateBlobStorage.putMultiBranchStateForAssetExtractionId(
         multiBranchStateForAssetExtractionId, assetExtractionId, 0);
@@ -92,11 +91,10 @@ public class MultiBranchStateService {
    * new implementation. In other words, if not a migrated repository, this code is not needed.
    *
    * @param assetExtractionId
-   * @param version
    * @return
    */
   @Timed("MultiBranchStateService.getInitialMultiBranchStateFromDatabase")
-  MultiBranchState getInitialMultiBranchStateFromDatabase(long assetExtractionId, long version) {
+  MultiBranchState getInitialMultiBranchStateFromDatabase(long assetExtractionId) {
 
     logger.debug("Get initial MultiBranchState for asset extraction id: {}", assetExtractionId);
     List<AssetTextUnit> assetTextUnits =
