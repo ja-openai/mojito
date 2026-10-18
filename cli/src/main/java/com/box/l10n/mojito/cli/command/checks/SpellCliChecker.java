@@ -11,11 +11,9 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayDeque;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
@@ -222,14 +220,12 @@ public class SpellCliChecker extends AbstractCliChecker {
 
   private Map<String, List<String>> spellCheckSourceString(List<String> words) {
     Map<String, List<String>> failureMap = new HashMap<>();
-    Set<String> checked = new HashSet<>();
     for (String word : words) {
-      if (!checked.contains(word) && !hunspell.spell(word)) {
+      if (!failureMap.containsKey(word) && !hunspell.spell(word)) {
         List<String> suggestions = hunspell.suggest(word);
         logger.debug(
             "{} is spelt incorrectly. Suggested correct spellings are {}", word, suggestions);
         failureMap.put(word, suggestions);
-        checked.add(word);
       }
     }
     return failureMap;
