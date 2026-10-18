@@ -343,7 +343,7 @@ public class BranchNotificationService {
     return DigestUtils.md5Hex(joined);
   }
 
-  List<String> getSourceStrings(Branch branch, List<TextUnitDTO> textUnitDTOsForBranch) {
+  List<String> getSourceStrings(List<TextUnitDTO> textUnitDTOsForBranch) {
 
     return textUnitDTOsForBranch.stream()
         .filter(
@@ -361,7 +361,7 @@ public class BranchNotificationService {
 
     List<TextUnitDTO> textUnitDTOsForBranch =
         branchStatisticService.getTextUnitDTOsForBranch(branch);
-    List<String> sourceStrings = getSourceStrings(branch, textUnitDTOsForBranch);
+    List<String> sourceStrings = getSourceStrings(textUnitDTOsForBranch);
 
     branchNotificationInfo.setSourceStrings(sourceStrings);
     branchNotificationInfo.setContentMd5(computeMD5(textUnitDTOsForBranch));
