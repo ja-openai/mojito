@@ -4,7 +4,6 @@ import static com.box.l10n.mojito.service.blobstorage.StructuredBlobStorage.Pref
 
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.service.blobstorage.Retention;
-import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.google.common.collect.ImmutableList;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,10 +40,6 @@ public class TextUnitDTOsSmileCacheBlobStorage extends TextUnitDTOsCacheBlobStor
     byte[] bytes = objectMapper.writeValueAsBytes(textUnitDTOsCacheBlobStorageJson);
     structuredBlobStorage.putBytes(
         TEXT_UNIT_DTOS_CACHE, getName(assetId, localeId), bytes, Retention.PERMANENT);
-  }
-
-  ImmutableList<TextUnitDTO> convertToListOrEmptyList(byte[] s) {
-    return ImmutableList.copyOf(convertToCacheEntryOrEmpty(s).getTextUnitDTOs());
   }
 
   TextUnitDTOsCacheBlobStorageJson convertToCacheEntryOrEmpty(byte[] s) {

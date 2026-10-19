@@ -110,10 +110,6 @@ class TextUnitDTOsCacheBlobStorage {
     return "json";
   }
 
-  ImmutableList<TextUnitDTO> convertToListOrEmptyList(String s) {
-    return ImmutableList.copyOf(convertToCacheEntryOrEmpty(s).getTextUnitDTOs());
-  }
-
   TextUnitDTOsCacheBlobStorageJson convertToCacheEntryOrEmpty(String s) {
     try {
       return objectMapper.readValueUnchecked(s, TextUnitDTOsCacheBlobStorageJson.class);
