@@ -22,8 +22,8 @@ public class SingleBracesRegexPlaceholderDescriptionChecker
       String placeholder =
           source
               .substring(placeHolderMatcher.start(), placeHolderMatcher.end())
-              .replaceAll("\\{", "")
-              .replaceAll("\\}", "");
+              .replace("{", "")
+              .replace("}", "");
       if (!previousPlaceholders.contains(placeholder)) {
         placeholderNames.add(placeholder);
         previousPlaceholders.add(placeholder);
