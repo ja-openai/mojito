@@ -93,9 +93,11 @@ public class TextUnitDTOsCacheBlobStorageTest extends ServiceTestBase {
   }
 
   @Test
-  public void convertToListOrEmptyList() {
-    ImmutableList<TextUnitDTO> textUnitDTOS =
-        textUnitDTOsCacheBlobStorage.convertToListOrEmptyList("some bad content for testing");
+  public void convertToCacheEntryOrEmpty() {
+    List<TextUnitDTO> textUnitDTOS =
+        textUnitDTOsCacheBlobStorage
+            .convertToCacheEntryOrEmpty("some bad content for testing")
+            .getTextUnitDTOs();
     assertEquals(ImmutableList.of(), textUnitDTOS);
   }
 
