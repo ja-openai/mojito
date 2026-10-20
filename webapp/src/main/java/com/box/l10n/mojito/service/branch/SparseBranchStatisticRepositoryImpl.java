@@ -38,7 +38,7 @@ public class SparseBranchStatisticRepositoryImpl implements SparseBranchStatisti
       }
     }
 
-    Long count = getTotalCount(specification, criteriaBuilder, idQuery, root);
+    Long count = getTotalCount(criteriaBuilder, idQuery, root);
     if (count == 0 || pageable.getOffset() >= count) {
       return Page.empty();
     }
@@ -48,10 +48,7 @@ public class SparseBranchStatisticRepositoryImpl implements SparseBranchStatisti
   }
 
   private Long getTotalCount(
-      Specification<BranchStatistic> specification,
-      CriteriaBuilder criteriaBuilder,
-      CriteriaQuery<Long> idQuery,
-      Root<BranchStatistic> root) {
+      CriteriaBuilder criteriaBuilder, CriteriaQuery<Long> idQuery, Root<BranchStatistic> root) {
     idQuery.select(criteriaBuilder.count(root));
     return entityManager.createQuery(idQuery).getSingleResult();
   }
