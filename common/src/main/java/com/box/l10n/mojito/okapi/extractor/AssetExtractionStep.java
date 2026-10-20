@@ -44,9 +44,7 @@ class AssetExtractionStep extends AbstractMd5ComputationStep {
     Event eventToReturn = super.handleTextUnit(event);
 
     if (textUnit.isTranslatable()) {
-      if (!assetTextUnitMD5s.contains(md5)) {
-        assetTextUnitMD5s.add(md5);
-
+      if (assetTextUnitMD5s.add(md5)) {
         PluralFormAnnotation annotation = textUnit.getAnnotation(PluralFormAnnotation.class);
         String pluralForm = null;
         String pluralFormOther = null;
@@ -77,8 +75,7 @@ class AssetExtractionStep extends AbstractMd5ComputationStep {
   protected Event handleDocumentPart(Event event) {
     event = super.handleDocumentPart(event);
 
-    if (documentPartPropertyAnnotation != null && !assetTextUnitMD5s.contains(md5)) {
-      assetTextUnitMD5s.add(md5);
+    if (documentPartPropertyAnnotation != null && assetTextUnitMD5s.add(md5)) {
       AssetExtractorTextUnit assetExtractorTextUnit = new AssetExtractorTextUnit();
       assetExtractorTextUnit.setName(name);
       assetExtractorTextUnit.setSource(source);
