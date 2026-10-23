@@ -31,8 +31,8 @@ public class XcodeXliffSkeletonWriter extends XLIFFSkeletonWriter {
       int end = tuString.indexOf("\"", start);
 
       String tuIdString = tuString.substring(start, end);
-      tuIdString = tuIdString.replaceAll(">", "&gt;");
-      tuIdString = tuIdString.replaceAll("\n", "&#10;");
+      tuIdString = tuIdString.replace(">", "&gt;");
+      tuIdString = tuIdString.replace("\n", "&#10;");
 
       StringBuilder encoded = new StringBuilder();
       encoded.append(tuString.substring(0, start));
