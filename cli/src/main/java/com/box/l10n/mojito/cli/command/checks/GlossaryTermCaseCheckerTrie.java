@@ -24,10 +24,7 @@ public class GlossaryTermCaseCheckerTrie {
     Node currentNode = rootNode;
     for (String word : words) {
       word = word.toLowerCase();
-      if (!currentNode.children.containsKey(word)) {
-        currentNode.children.put(word, new Node());
-      }
-      currentNode = currentNode.children.get(word);
+      currentNode = currentNode.children.computeIfAbsent(word, ignored -> new Node());
     }
     currentNode.glossaryTerms.add(term);
   }
