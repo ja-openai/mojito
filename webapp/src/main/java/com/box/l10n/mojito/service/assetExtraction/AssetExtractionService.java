@@ -100,7 +100,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.retry.RetryContext;
 import org.springframework.retry.annotation.Retryable;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Service;
@@ -406,7 +405,7 @@ public class AssetExtractionService {
       AssetContentMd5s assetContentMd5s)
       throws DataIntegrityViolationException {
 
-    removeAssetTextUnits(assetExtraction, modifications.removed());
+    removeAssetTextUnits(modifications.removed());
     updateAssetTextUnits(assetExtraction, modifications.updated());
 
     ImmutableList<BranchStateTextUnit> createAssetTextUnits =
@@ -733,9 +732,7 @@ public class AssetExtractionService {
     return new Modifications(added, removed, updated);
   }
 
-  void removeAssetTextUnits(
-      AssetExtraction assetExtraction,
-      ImmutableSet<BranchStateTextUnit> branchStateTextUnitsToRemove) {
+  void removeAssetTextUnits(ImmutableSet<BranchStateTextUnit> branchStateTextUnitsToRemove) {
     ImmutableList<Long> assetTextUnitIdsToRemove =
         branchStateTextUnitsToRemove.stream()
             .map(BranchStateTextUnit::getAssetTextUnitId)
@@ -1561,8 +1558,7 @@ public class AssetExtractionService {
 
           Modifications modifications =
               getModifications(lastSuccessfulMultiBranchState, withBranchRemoved);
-          deleteAssetBranchInTx(
-              asset, modifications, withBranchRemoved, assetExtractionByBranch, context);
+          deleteAssetBranchInTx(asset, modifications, withBranchRemoved, assetExtractionByBranch);
           return null;
         });
   }
@@ -1572,8 +1568,7 @@ public class AssetExtractionService {
       Asset asset,
       Modifications modifications,
       MultiBranchState withBranchRemoved,
-      AssetExtractionByBranch assetExtractionByBranch,
-      RetryContext context) {
+      AssetExtractionByBranch assetExtractionByBranch) {
     updateAssetExtractionWithStateInTx(
         asset.getLastSuccessfulAssetExtraction(),
         withBranchRemoved,
