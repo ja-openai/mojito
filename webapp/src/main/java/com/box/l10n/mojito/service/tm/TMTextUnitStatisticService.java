@@ -194,7 +194,7 @@ public class TMTextUnitStatisticService {
     List<TextUnitDTO> foundTextUnitDTOsByNameAndContent =
         textUnitDTOsByName.get(textUnitStatistic.getName());
 
-    if (foundTextUnitDTOsByNameAndContent != null && foundTextUnitDTOsByNameAndContent.size() > 0) {
+    if (foundTextUnitDTOsByNameAndContent != null) {
       return ImmutableList.copyOf(foundTextUnitDTOsByNameAndContent);
     }
 
