@@ -48,9 +48,8 @@ public class SimpleRegexPlaceholderDescriptionChecker extends AbstractPlaceholde
           source
               .substring(placeHolderMatcher.start(), placeHolderMatcher.end())
               .replaceAll("\\[\\d+\\]", "");
-      if (!previousPlaceholders.contains(placeholder)) {
+      if (previousPlaceholders.add(placeholder)) {
         placeholderNames.add(placeholder);
-        previousPlaceholders.add(placeholder);
       }
     }
     return placeholderNames;
