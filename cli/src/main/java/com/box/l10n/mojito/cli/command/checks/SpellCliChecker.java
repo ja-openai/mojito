@@ -9,7 +9,6 @@ import dumonts.hunspell.Hunspell;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -175,25 +174,25 @@ public class SpellCliChecker extends AbstractCliChecker {
   }
 
   private int getEndOfPlaceholderIndex(String str, int startIndex) {
-    ArrayDeque<Character> stack = new ArrayDeque<>();
+    int depth = 0;
     int indexCount = startIndex;
     for (Character c : str.substring(startIndex).toCharArray()) {
       if (c.equals('{')) {
-        stack.push(c);
+        depth++;
         indexCount++;
         continue;
       } else if (c.equals('}')) {
-        if (stack.isEmpty()) {
+        if (depth == 0) {
           throw new CommandException("Invalid number of opening brackets in string.");
         }
-        stack.pop();
-        if (stack.isEmpty()) {
+        depth--;
+        if (depth == 0) {
           return indexCount;
         }
       }
       indexCount++;
     }
-    if (!stack.isEmpty()) {
+    if (depth != 0) {
       throw new CommandException("Invalid number of closing brackets in string.");
     }
     return -1;
