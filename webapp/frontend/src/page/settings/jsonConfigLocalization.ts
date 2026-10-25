@@ -1752,25 +1752,7 @@ function shouldAppendItemId(schemaText: string, profile: StatsigSourceConfigProf
     return true;
   }
 
-  if (!schemaText.trim()) {
-    return false;
-  }
-
-  try {
-    const schema = parseJsonRecord(schemaText, 'schema');
-    const collectionSchema = getSchemaProperties(schema)[profile.collectionKey];
-    const itemSchema = isJsonRecord(collectionSchema) ? collectionSchema.items : undefined;
-    if (!isJsonRecord(itemSchema)) {
-      return false;
-    }
-    const itemProperties = getSchemaProperties(itemSchema);
-    if (itemProperties[profile.itemIdField]) {
-      return true;
-    }
-    return false;
-  } catch {
-    return false;
-  }
+  return schemaDefinesItemField(schemaText, profile.collectionKey, profile.itemIdField);
 }
 
 function nextStatsigItemId(collection: JsonValue[], itemIdField: string): string {
