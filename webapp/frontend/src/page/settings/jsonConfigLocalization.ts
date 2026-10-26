@@ -1467,12 +1467,7 @@ function writableFormatJsMessageMaps(
     ];
   }
 
-  const matches = getJsonRecordMatchesAtPath(sourceConfig, profile.collectionKey);
-  if (!matches.length) {
-    throw new Error(
-      `Config must contain at least one FormatJS message map object at "${profile.collectionKey}".`,
-    );
-  }
+  const matches = getFormatJsMessageMaps(sourceConfig, profile);
   if (matches.length > 1) {
     warnings.push(
       `Message map key "${profile.collectionKey}" matched ${matches.length} maps; new entries use "${matches[0].path}".`,
