@@ -13,6 +13,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.StringJoiner;
 
 /**
  * Class to manage source and target directories used by {@link Command} and provides utilities to
@@ -176,22 +177,11 @@ public class CommandDirectories {
    * @return the glob pattern
    */
   String buildGlobPatternForFileWithExtensions(String... extensions) {
-    StringBuilder extensionsPattern = new StringBuilder("glob:**.{");
-
-    boolean first = true;
+    StringJoiner extensionsPattern = new StringJoiner(",", "glob:**.{", "}");
 
     for (String extension : extensions) {
-
-      if (!first) {
-        extensionsPattern.append(",");
-      } else {
-        first = false;
-      }
-
-      extensionsPattern.append(extension.toLowerCase()).append(",").append(extension.toUpperCase());
+      extensionsPattern.add(extension.toLowerCase()).add(extension.toUpperCase());
     }
-
-    extensionsPattern.append("}");
 
     return extensionsPattern.toString();
   }
