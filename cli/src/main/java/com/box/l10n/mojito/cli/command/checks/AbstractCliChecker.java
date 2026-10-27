@@ -122,7 +122,7 @@ public abstract class AbstractCliChecker {
   protected List<AssetExtractorTextUnit> getAddedTextUnitsExcludingInconsistentComments(
       List<AssetExtractionDiff> assetExtractionDiffs) {
     return assetExtractionDiffs.stream()
-        .map(
+        .flatMap(
             assetExtractionDiff -> {
               Map<String, AssetExtractorTextUnit> mapNameAndContentToRemovedTextUnit =
                   assetExtractionDiff.getRemovedTextunits().stream()
@@ -155,10 +155,8 @@ public abstract class AbstractCliChecker {
                         }
 
                         return shouldIncludeTextUnit;
-                      })
-                  .collect(toList());
+                      });
             })
-        .flatMap(List::stream)
         .collect(toList());
   }
 
