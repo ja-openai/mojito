@@ -4,7 +4,6 @@ import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.SlaIncident;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.sla.email.SlaCheckerEmailService;
-import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
 import com.box.l10n.mojito.utils.DateTimeUtils;
 import java.time.ZonedDateTime;
 import java.util.LinkedHashSet;
@@ -22,8 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class SlaCheckerService {
 
   static Logger logger = LoggerFactory.getLogger(SlaCheckerService.class);
-
-  @Autowired TextUnitSearcher textUnitSearcher;
 
   @Autowired RepositoryRepository repositoryRepository;
 
