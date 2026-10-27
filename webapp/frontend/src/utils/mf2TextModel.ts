@@ -38,18 +38,13 @@ export function getLiteralSourcePlaceholderNames(source: string | null | undefin
 }
 
 function getUniquePlaceholderNames(source: string, pattern: RegExp) {
-  const names: string[] = [];
-  const seen = new Set<string>();
+  const names = new Set<string>();
 
   for (const match of source.matchAll(pattern)) {
-    const name = match[1];
-    if (!seen.has(name)) {
-      seen.add(name);
-      names.push(name);
-    }
+    names.add(match[1]);
   }
 
-  return names;
+  return Array.from(names);
 }
 
 export function getTargetPlaceholderNames(target: string) {
