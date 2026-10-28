@@ -26,7 +26,3 @@ export function isPrimaryActionShortcut(event: KeyEvent, nav: Navigator | null =
   }
   return isMacPlatform(nav) ? event.metaKey : event.ctrlKey;
 }
-
-export function getPrimaryShortcutAriaLabel(nav: Navigator | null = getNavigator()) {
-  return isMacPlatform(nav) ? 'Command plus Enter' : 'Control plus Enter';
-}
