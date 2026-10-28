@@ -10,7 +10,6 @@ import net.sf.okapi.common.resource.DocumentPart;
 import net.sf.okapi.common.resource.ITextUnit;
 import net.sf.okapi.common.resource.Property;
 import net.sf.okapi.common.resource.RawDocument;
-import net.sf.okapi.filters.html.Parameters;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -122,7 +121,6 @@ public class HtmlFilter extends net.sf.okapi.filters.html.HtmlFilter {
 
   void applyFilterOptions(RawDocument input) {
     FilterOptions filterOptions = input.getAnnotation(FilterOptions.class);
-    Parameters parameters = this.getParameters();
     logger.debug("Override with filter options");
     if (filterOptions != null) {
       // mojito options
