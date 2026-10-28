@@ -593,11 +593,6 @@ const createNonTransientError = (message: string) => {
   return error;
 };
 
-export const fetchReviewProjects = async (): Promise<ApiReviewProjectSummary[]> => {
-  const res = await searchReviewProjects({});
-  return res.reviewProjects ?? [];
-};
-
 export const createReviewProjectRequest = async (
   payload: ReviewProjectCreateRequest,
 ): Promise<ReviewProjectCreateResponse> => {
