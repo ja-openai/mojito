@@ -57,7 +57,7 @@ public class ExtractUsagesFromTextUnitComments {
    */
   void removeUsagesFromTextUnitComment(TextUnit textUnit) {
     String comment = textUnitUtils.getNote(textUnit);
-    Matcher matcher = COMPILED_USAGES_PATTERN.matcher(textUnitUtils.getNote(textUnit));
+    Matcher matcher = COMPILED_USAGES_PATTERN.matcher(comment);
 
     if (matcher.find()) {
       textUnitUtils.setNote(textUnit, comment.replace(matcher.group(0), ""));
