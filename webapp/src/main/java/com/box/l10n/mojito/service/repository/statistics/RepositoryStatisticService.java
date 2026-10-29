@@ -10,15 +10,11 @@ import com.box.l10n.mojito.entity.RepositoryLocaleStatistic;
 import com.box.l10n.mojito.entity.RepositoryStatistic;
 import com.box.l10n.mojito.service.WordCountService;
 import com.box.l10n.mojito.service.asset.AssetRepository;
-import com.box.l10n.mojito.service.assetExtraction.MultiBranchStateBlobStorage;
 import com.box.l10n.mojito.service.branch.BranchStatisticService;
-import com.box.l10n.mojito.service.locale.LocaleRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
-import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.repository.RepositoryService;
 import com.box.l10n.mojito.service.sla.DropScheduleService;
-import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitAndWordCount;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
@@ -31,7 +27,6 @@ import com.google.common.collect.ImmutableList;
 import com.ibm.icu.util.ULocale;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import jakarta.persistence.EntityManager;
 import java.time.ZonedDateTime;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -61,23 +56,13 @@ public class RepositoryStatisticService {
 
   @Autowired RepositoryLocaleStatisticRepository repositoryLocaleStatisticRepository;
 
-  @Autowired LocaleRepository localeRepository;
-
-  @Autowired RepositoryLocaleRepository repositoryLocaleRepository;
-
   @Autowired RepositoryService repositoryService;
 
-  @Autowired EntityManager entityManager;
-
   @Autowired TextUnitSearcher textUnitSearcher;
-
-  @Autowired TMTextUnitRepository tmTextUnitRepository;
 
   @Autowired DropScheduleService dropScheduleService;
 
   @Autowired BranchStatisticService branchStatisticService;
-
-  @Autowired MultiBranchStateBlobStorage multiBranchStateBlobStorage;
 
   @Autowired AssetRepository assetRepository;
 
