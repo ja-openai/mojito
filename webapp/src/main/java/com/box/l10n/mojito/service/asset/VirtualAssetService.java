@@ -22,15 +22,12 @@ import com.box.l10n.mojito.service.assetExtraction.AssetExtractionService;
 import com.box.l10n.mojito.service.assetExtraction.AssetTextUnitToTMTextUnitRepository;
 import com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitDTO;
 import com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitRepository;
-import com.box.l10n.mojito.service.leveraging.LeveragerByContentForSourceLeveraging;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.pluralform.PluralFormService;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
-import com.box.l10n.mojito.service.repository.RepositoryService;
 import com.box.l10n.mojito.service.tm.TMService;
-import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
 import com.box.l10n.mojito.service.tm.TranslatorWithInheritance;
 import com.box.l10n.mojito.service.tm.importer.BulkImportLineageService;
 import com.box.l10n.mojito.service.tm.importer.TextUnitBatchImporterService;
@@ -77,10 +74,6 @@ public class VirtualAssetService {
 
   @Autowired AssetExtractionRepository assetExtractionRepository;
 
-  @Autowired LeveragerByContentForSourceLeveraging leveragerByContentForSourceLeveraging;
-
-  @Autowired TMTextUnitRepository tmTextUnitRepository;
-
   @Autowired TMService tmService;
 
   @Autowired RepositoryRepository repositoryRepository;
@@ -94,8 +87,6 @@ public class VirtualAssetService {
   @Autowired TextUnitBatchImporterService textUnitBatchImporterService;
 
   @Autowired VirtualTextUnitBatchUpdaterService virtualTextUnitBatchUpdaterService;
-
-  @Autowired RepositoryService repositoryService;
 
   @Autowired LocaleService localeService;
 
