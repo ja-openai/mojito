@@ -1,4 +1,3 @@
-import { normalizePollableTaskErrorMessage } from '../utils/pollableTask';
 import { isTransientHttpError, poll } from '../utils/poller';
 
 const GLOSSARY_SUGGESTION_SEARCH_POLL_TIMEOUT_MS = 120_000;
@@ -201,35 +200,6 @@ export type ApiBatchUpdateGlossaryTermsResponse = {
   updatedTermCount: number;
 };
 
-export type ApiExtractGlossaryTermsRequest = {
-  repositoryIds: number[];
-  limit?: number | null;
-  minOccurrences?: number | null;
-  scanLimit?: number | null;
-};
-
-export type ApiExtractedGlossaryCandidate = {
-  term: string;
-  occurrenceCount: number;
-  repositoryCount: number;
-  repositories: string[];
-  sampleSources: string[];
-  suggestedTermType: string;
-  suggestedProvenance: string;
-  existingInGlossary: boolean;
-  confidence: number;
-  definition?: string | null;
-  rationale?: string | null;
-  suggestedPartOfSpeech?: string | null;
-  suggestedEnforcement?: string | null;
-  suggestedDoNotTranslate: boolean;
-  extractionMethod?: string | null;
-};
-
-export type ApiExtractGlossaryTermsResponse = {
-  candidates: ApiExtractedGlossaryCandidate[];
-};
-
 export type ApiGlossaryTermIndexOccurrence = {
   id?: number | null;
   repositoryId?: number | null;
@@ -364,13 +334,6 @@ export type ApiSeedGlossaryTermIndexCandidatesResponse = {
   }>;
 };
 
-export type ApiGenerateGlossaryTermIndexCandidatesRequest = {
-  search?: string | null;
-  extractionMethod?: string | null;
-  minOccurrences?: number | null;
-  limit?: number | null;
-};
-
 export type ApiImportGlossaryTermIndexCandidatesRequest = {
   format?: string | null;
   content: string;
@@ -405,23 +368,6 @@ export type ApiAcceptGlossaryTermIndexSuggestionRequest = {
   confidence?: number | null;
   rationale?: string | null;
   evidence?: ApiUpsertGlossaryTermRequest['evidence'];
-};
-
-type PollableTaskResponse = {
-  id: number;
-  isAllFinished?: boolean;
-  allFinished?: boolean;
-  errorMessage?: string | null;
-};
-
-export type ApiPollableTask = {
-  id: number;
-  isAllFinished: boolean;
-  errorMessage?: string | null;
-};
-
-export type ApiStartGlossaryExtractionResponse = {
-  pollableTask: PollableTaskResponse;
 };
 
 export type ApiGlossaryTranslationProposal = {
@@ -745,50 +691,6 @@ export async function seedGlossaryTermIndexCandidates(
   return (await response.json()) as ApiSeedGlossaryTermIndexCandidatesResponse;
 }
 
-export async function generateGlossaryTermIndexCandidates(
-  glossaryId: number,
-  request: ApiGenerateGlossaryTermIndexCandidatesRequest,
-): Promise<ApiSeedGlossaryTermIndexCandidatesResponse> {
-  const response = await fetch(`/api/glossaries/${glossaryId}/term-index-candidates/generate`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    credentials: 'same-origin',
-    body: JSON.stringify(request),
-  });
-
-  if (!response.ok) {
-    const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to generate glossary term index suggestions');
-  }
-
-  const payload = (await response.json()) as ApiStartGlossaryExtractionResponse;
-  const task = normalizePollableTask(payload.pollableTask);
-  const completedTask = await waitForGlossaryExtractionTask(task.id, 600_000);
-  if (completedTask.errorMessage) {
-    throw new Error(normalizePollableTaskErrorMessage(completedTask.errorMessage));
-  }
-  return fetchGlossaryTermIndexCandidateGenerationOutput(task.id);
-}
-
-async function fetchGlossaryTermIndexCandidateGenerationOutput(
-  pollableTaskId: number,
-): Promise<ApiSeedGlossaryTermIndexCandidatesResponse> {
-  const response = await fetch(`/api/pollableTasks/${pollableTaskId}/output`, {
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-  });
-
-  if (!response.ok) {
-    const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to load generated glossary term index suggestions');
-  }
-
-  return (await response.json()) as ApiSeedGlossaryTermIndexCandidatesResponse;
-}
-
 export async function importGlossaryTermIndexCandidates(
   glossaryId: number,
   request: ApiImportGlossaryTermIndexCandidatesRequest,
@@ -1046,100 +948,6 @@ export async function batchUpdateGlossaryTerms(
   }
 
   return (await response.json()) as ApiBatchUpdateGlossaryTermsResponse;
-}
-
-export async function extractGlossaryTerms(
-  glossaryId: number,
-  request: ApiExtractGlossaryTermsRequest,
-): Promise<ApiExtractGlossaryTermsResponse> {
-  const startResponse = await startGlossaryTermExtraction(glossaryId, request);
-  const completedTask = await waitForGlossaryExtractionTask(startResponse.id);
-  if (completedTask.errorMessage) {
-    throw new Error(normalizePollableTaskErrorMessage(completedTask.errorMessage));
-  }
-  return fetchGlossaryExtractionOutput(startResponse.id);
-}
-
-export async function startGlossaryTermExtraction(
-  glossaryId: number,
-  request: ApiExtractGlossaryTermsRequest,
-): Promise<ApiPollableTask> {
-  const response = await fetch(`/api/glossaries/${glossaryId}/extract`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    credentials: 'same-origin',
-    body: JSON.stringify(request),
-  });
-
-  if (!response.ok) {
-    const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to extract glossary candidates');
-  }
-
-  const payload = (await response.json()) as ApiStartGlossaryExtractionResponse;
-  return normalizePollableTask(payload.pollableTask);
-}
-
-export async function fetchGlossaryExtractionTask(
-  pollableTaskId: number,
-): Promise<ApiPollableTask> {
-  const response = await fetch(`/api/pollableTasks/${pollableTaskId}`, {
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-  });
-
-  if (!response.ok) {
-    const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to poll glossary extraction status');
-  }
-
-  const payload = (await response.json()) as PollableTaskResponse;
-  return normalizePollableTask(payload);
-}
-
-export async function waitForGlossaryExtractionTask(
-  pollableTaskId: number,
-  timeoutMs = 180_000,
-): Promise<ApiPollableTask> {
-  return poll(() => fetchGlossaryExtractionTask(pollableTaskId), {
-    intervalMs: 1000,
-    maxIntervalMs: 8000,
-    timeoutMs,
-    timeoutMessage: 'Timed out while waiting for glossary extraction',
-    isTransientError: isTransientHttpError,
-    shouldStop: (task) => task.isAllFinished,
-  });
-}
-
-export async function fetchGlossaryExtractionOutput(
-  pollableTaskId: number,
-): Promise<ApiExtractGlossaryTermsResponse> {
-  const response = await fetch(`/api/pollableTasks/${pollableTaskId}/output`, {
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-  });
-
-  if (!response.ok) {
-    const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to load glossary extraction output');
-  }
-
-  return (await response.json()) as ApiExtractGlossaryTermsResponse;
-}
-
-function normalizePollableTask(task: PollableTaskResponse): ApiPollableTask {
-  const rawMessage = task.errorMessage;
-  const normalizedMessage =
-    typeof rawMessage === 'string' ? rawMessage : rawMessage ? JSON.stringify(rawMessage) : null;
-
-  return {
-    id: task.id,
-    isAllFinished: task.isAllFinished ?? task.allFinished ?? false,
-    errorMessage: normalizedMessage,
-  };
 }
 
 export async function deleteGlossary(glossaryId: number): Promise<void> {
