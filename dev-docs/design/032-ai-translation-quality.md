@@ -50,10 +50,17 @@ scheduled automation, and automation's **Run now** capture the resolved mode in 
 and run history. UI and CLI defaults inherit server resolution instead of sending an explicit
 `USAGES` choice.
 
-`ASSET` adds other source strings and comments from the same asset extraction, excluding the current
-string and keeping the existing 10,000-character estimated context budget. `USAGES` and `ID_PREFIX`
-remain scoped to that extraction too. The context mode does not alter screenshot, source-rule, or
-plural-guidance request grouping. Both online and legacy Batch execution use the same resolution.
+For online `TARGET_ONLY_NEW`, `ASSET` uses shared, aligned source/target context when a retained MDX
+asset template can be matched to the selected units in the current branch. It groups compatible
+selected units, preserves current template order, and bounds each serialized document request.
+Unselected units remain reference material and never enter the importer. See
+[document translation](040-ai-document-translation.md) for selection, position provenance, limits,
+and unsupported cases. Screenshot, source-rule, and plural-guidance boundaries still split requests.
+
+Other assets and legacy Batch retain source-only `ASSET` context: other strings/comments from the
+merged asset extraction, sorted by name then ID and retaining a prefix within an estimated 10,000
+characters. That fallback is not document order or proximity selection. `USAGES` and `ID_PREFIX`
+remain unchanged. Both online and legacy Batch execution use the same mode resolution.
 See the [configuration reference](../../docs/_docs/refs/configurations.md#ai-translation-context)
 for modes, matching rules, examples, and automation eligibility limits.
 

@@ -58,6 +58,161 @@ import reactor.util.retry.Retry;
 public class AiTranslateQualityTest {
 
   @Test
+  public void initialDocumentTranslationGroupsWithoutScreenshotsAndMapsOnlySelectedIds() {
+    TextUnitDTO first = documentTextUnit(10L, "Welcome", null);
+    TextUnitDTO inserted = documentTextUnit(90L, "New paragraph", null);
+    TextUnitDTO last = documentTextUnit(20L, "Continue", null);
+    Fixture fixture = new Fixture("fr", last, first, inserted);
+    documentContext(
+        fixture,
+        List.of(
+            documentUnit(first, 0, "heading:1"),
+            documentUnit(inserted, 1, "paragraph:0"),
+            documentUnit(last, 2, "paragraph:0")));
+    fixture.respondWith(
+        request ->
+            response(
+                "completed",
+                """
+        {"targets":[{"tmTextUnitId":20,"target":"Continuer"},
+                    {"tmTextUnitId":90,"target":"Nouveau paragraphe"},
+                    {"tmTextUnitId":10,"target":"Bienvenue"}]}
+        """));
+
+    fixture.run(AiTranslateType.TARGET_ONLY_NEW, "ASSET");
+
+    assertThat(fixture.requests).hasSize(1);
+    JsonNode input = fixture.input(fixture.requests.getFirst());
+    assertThat(input.path("selectedTextUnitIds"))
+        .extracting(JsonNode::asLong)
+        .containsExactly(10L, 90L, 20L);
+    assertThat(input.at("/document/units"))
+        .extracting(n -> n.path("source").asText())
+        .containsExactly("Welcome", "New paragraph", "Continue");
+    assertThat(input.has("textUnitsToTranslate")).isFalse();
+    assertThat(first.getTarget()).isEqualTo("Bienvenue");
+    assertThat(inserted.getTarget()).isEqualTo("Nouveau paragraphe");
+    assertThat(last.getTarget()).isEqualTo("Continuer");
+    assertThat(fixture.imported).hasSize(3);
+    verify(fixture.service.assetTextUnitRepository, never())
+        .findByAssetExtractionId(any(Long.class));
+  }
+
+  @Test
+  public void incrementalDocumentKeepsEditedNeighborsAsReferenceAndRejectsExtraOutput() {
+    for (boolean extraNeighbor : List.of(false, true)) {
+      TextUnitDTO selected = documentTextUnit(90L, "A new step", null);
+      TextUnitDTO neighbor = documentTextUnit(10L, "Welcome", "Bienvenue chez vous");
+      Fixture fixture = new Fixture("fr", selected);
+      documentContext(
+          fixture,
+          List.of(
+              documentUnit(neighbor, 0, "heading:1"), documentUnit(selected, 1, "paragraph:0")));
+      fixture.respondWith(
+          request ->
+              response(
+                  "completed",
+                  extraNeighbor
+                      ? "{\"targets\":[{\"tmTextUnitId\":90,\"target\":\"Une nouvelle étape\"},{\"tmTextUnitId\":10,\"target\":\"Salut\"}]}"
+                      : "{\"targets\":[{\"tmTextUnitId\":90,\"target\":\"Une nouvelle étape\"}]}"));
+
+      fixture.run(AiTranslateType.TARGET_ONLY_NEW, "ASSET");
+
+      JsonNode input = fixture.input(fixture.requests.getFirst());
+      assertThat(input.path("selectedTextUnitIds"))
+          .extracting(JsonNode::asLong)
+          .containsExactly(90L);
+      assertThat(input.at("/document/units/0/existingTarget/content").asText())
+          .isEqualTo("Bienvenue chez vous");
+      assertThat(neighbor.getTarget()).isEqualTo("Bienvenue chez vous");
+      assertThat(fixture.imported).hasSize(extraNeighbor ? 0 : 1);
+      assertThat(selected.getTarget()).isEqualTo(extraNeighbor ? null : "Une nouvelle étape");
+    }
+  }
+
+  @Test
+  public void oversizedLaterDocumentSelectionFailsBeforeSubmittingEarlierGroup() {
+    TextUnitDTO first = documentTextUnit(10L, "Welcome", null);
+    TextUnitDTO oversized = documentTextUnit(20L, "Large text ".repeat(4000), null);
+    first.setComment("s:00000000-0000-0000-0000-000000000001");
+    oversized.setComment("s:00000000-0000-0000-0000-000000000002");
+    Fixture fixture = new Fixture("fr", first, oversized);
+    documentContext(
+        fixture,
+        List.of(documentUnit(first, 0, "heading:1"), documentUnit(oversized, 1, "paragraph:0")));
+    fixture.respondWithSourcesAsTargets();
+
+    assertThatThrownBy(() -> fixture.run(AiTranslateType.TARGET_ONLY_NEW, "ASSET"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("exceeds the request size limit");
+    assertThat(fixture.requests).isEmpty();
+    assertThat(fixture.imported).isEmpty();
+  }
+
+  @Test
+  public void documentRepairNarrowsSelectionAndRetainsSharedContext() {
+    TextUnitDTO first = documentTextUnit(10L, "Welcome", null);
+    TextUnitDTO second = documentTextUnit(20L, "Continue", null);
+    Fixture fixture = new Fixture("fr", first, second);
+    documentContext(
+        fixture,
+        List.of(documentUnit(first, 0, "heading:1"), documentUnit(second, 1, "paragraph:0")));
+    fixture.respondWith(
+        request ->
+            response(
+                "completed",
+                """
+        {"targets":[{"tmTextUnitId":10,"target":"Bienvenue"},{"tmTextUnitId":20,"target":"Continuer"}]}
+        """));
+    fixture.run(AiTranslateType.TARGET_ONLY_NEW, "ASSET");
+    ResponsesRequest original = fixture.requests.getFirst();
+    var evaluation = AiTranslateCandidateValidation.evaluate(first, "Bienvenue", "fr");
+    ResponsesRequest repair =
+        fixture.service.buildRepairRequest(
+            original, AiTranslateType.TARGET_ONLY_NEW, first, "Bienvenue", evaluation);
+    assertThat(fixture.input(repair).path("selectedTextUnitIds"))
+        .extracting(JsonNode::asLong)
+        .containsExactly(10L);
+    assertThat(fixture.input(repair).path("document"))
+        .isEqualTo(fixture.input(original).path("document"));
+  }
+
+  private static TextUnitDTO documentTextUnit(long id, String source, String target) {
+    TextUnitDTO unit = textUnit(id, source);
+    unit.setComment(null);
+    unit.setTarget(target);
+    unit.setAssetId(50L);
+    unit.setBranchId(5L);
+    unit.setAssetExtractionId(500L);
+    unit.setAssetPath("guide.mdx");
+    return unit;
+  }
+
+  private static AiTranslateDocumentContextProvider.Unit documentUnit(
+      TextUnitDTO unit, int position, String structure) {
+    return new AiTranslateDocumentContextProvider.Unit(
+        unit.getTmTextUnitId(),
+        position,
+        structure,
+        unit.getSource(),
+        unit.getComment(),
+        unit.getTarget(),
+        unit.getTarget() == null ? "missing" : "current",
+        null);
+  }
+
+  private static void documentContext(
+      Fixture fixture, List<AiTranslateDocumentContextProvider.Unit> units) {
+    var provider = mock(AiTranslateDocumentContextProvider.class);
+    fixture.service.documentContextProvider = provider;
+    when(provider.load(any(), any(), any()))
+        .thenReturn(
+            java.util.Optional.of(
+                new AiTranslateDocumentContextProvider.Snapshot(
+                    50L, 501L, "MDX_BLOCKS", units, units.size(), true, 5L, "source-revision")));
+  }
+
+  @Test
   public void omittedContextDefaultsToUsagesInNoBatchAndLegacyBatchPayloads() {
     assertContextPayload(null, null, List.of("Cancel"));
   }

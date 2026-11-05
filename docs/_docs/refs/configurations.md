@@ -170,11 +170,21 @@ Older clients that always send `USAGES` continue to request it explicitly.
 
 - `USAGES`: other strings sharing source usage paths with the current string.
 - `ID_PREFIX`: other strings whose ID shares the segment before the first dot.
-- `ASSET`: other strings in the same asset extraction, ordered by ID name and then numeric text-unit ID.
+- `ASSET`: shared current-branch document context for supported MDX requests; otherwise source-only asset context ordered by name and then numeric ID.
 - `NONE`: no related strings.
 
-All context modes stay within the current asset extraction, never another asset or repository,
-and exclude the current string. Context contains source text and comments. The existing budget is
+Online `TARGET_ONLY_NEW` requests using `ASSET` can group selected units from a retained MDX asset
+with matching current-branch source content and targets. The request contains one aligned list in
+current template order and explicit selected IDs. Only those IDs may be translated or imported.
+Small documents supply all extracted units; larger documents prioritize nearby blocks and headings,
+mark omissions, and split selections within a 32,768-byte serialized JSON limit and 64 selected
+units per request. These are input limits, not model-token or output guarantees. Missing/unsupported
+templates use the source-only fallback below. Imported modules are separate assets; this does not
+provide a composed page snapshot. Screenshot, source-rule, and plural-guidance boundaries can
+still split a document into multiple requests.
+
+Source-only context modes stay within the merged asset extraction, never another asset or repository,
+and exclude the current string. Context contains source text and comments. Their existing budget is
 10,000 characters per source string, counting source text, comments, and an estimated 30 characters
 of JSON overhead per related string. Selection stops before the first entry that would exceed the
 budget; a large asset is therefore represented by a bounded subset. This is an approximate context
@@ -185,8 +195,8 @@ mode is captured in the queued task and run history; configuration changes do no
 queued tasks. Saving the page makes included repositories eligible for reconsideration, like other
 automation settings saves. Changing only the deployment mapping does not reset the existing
 no-recent-changes check. Context choices do not add repositories to automation or change locale
-exclusions or source limits. Context selection does not change provider-request grouping by screenshots,
-source prompt rules, or plural guidance, and also applies to legacy Batch translation.
+exclusions or source limits. Legacy Batch retains its source-only context and request grouping;
+combining selected MDX units in one online request is independent of provider Batch submission.
 
 
 ### Project Request Configuration

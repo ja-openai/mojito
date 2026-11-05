@@ -95,6 +95,8 @@ public class AiTranslateService {
 
   @Autowired AiTranslateBatchRepairService batchRepairService;
 
+  @Autowired AiTranslateDocumentContextProvider documentContextProvider;
+
   static final String METADATA__TEXT_UNIT_DTOS__BLOB_ID = "textUnitDTOs";
   static final Integer MAX_COMPLETION_TOKENS = null;
   static final String METRIC_PREFIX = "AiTranslateService";
@@ -332,6 +334,108 @@ public class AiTranslateService {
     return groups;
   }
 
+  private record ReadyNoBatchRequest(
+      ResponsesRequest request,
+      TextUnitsByScreenshot group,
+      List<TextUnitDTOWithVariantComments> selected,
+      int sourceCharCount) {}
+
+  private record DocumentKey(Long assetId, Long branchId) {}
+
+  private record PreparedNoBatchRequest(Object input, List<PreparedNoBatchTextUnit> textUnits) {}
+
+  private Map<Long, AiTranslateDocumentContextProvider.Snapshot> loadDocumentContexts(
+      List<TextUnitDTOWithVariantComments> selected, Long repositoryId, Long localeId) {
+    Map<Long, AiTranslateDocumentContextProvider.Snapshot> contexts = new HashMap<>();
+    if (documentContextProvider == null) {
+      return contexts;
+    }
+    Map<DocumentKey, Optional<AiTranslateDocumentContextProvider.Snapshot>> snapshots =
+        new HashMap<>();
+    for (var selectedUnit : selected) {
+      TextUnitDTO unit = selectedUnit.textUnitDTO();
+      var snapshot =
+          snapshots.computeIfAbsent(
+              new DocumentKey(unit.getAssetId(), unit.getBranchId()),
+              ignored -> documentContextProvider.load(unit, repositoryId, localeId));
+      snapshot
+          .filter(
+              document ->
+                  document.units().stream()
+                      .anyMatch(
+                          reference ->
+                              Objects.equals(reference.tmTextUnitId(), unit.getTmTextUnitId())
+                                  && Objects.equals(reference.source(), unit.getSource())
+                                  && Objects.equals(reference.target(), unit.getTarget())))
+          .ifPresent(document -> contexts.put(unit.getTmTextUnitId(), document));
+    }
+    return contexts;
+  }
+
+  static Map<String, TextUnitsByScreenshot> groupTextUnitsForTranslation(
+      List<TextUnitDTOWithVariantComments> selected,
+      Map<Long, AiTranslateDocumentContextProvider.Snapshot> documents) {
+    Map<String, TextUnitsByScreenshot> result = new LinkedHashMap<>();
+    for (var screenshotGroup : groupTextUnitsByScreenshot(selected).values()) {
+      for (var selectedUnit : screenshotGroup.textUnitDTOWithVariantCommentsList()) {
+        var document = documents.get(selectedUnit.textUnitDTO().getTmTextUnitId());
+        String groupId =
+            document == null
+                ? "screenshot:" + screenshotGroup.groupId()
+                : "document:"
+                    + document.assetId()
+                    + ":"
+                    + document.branchId()
+                    + ":"
+                    + document.sourceRevision()
+                    + ":"
+                    + screenshotGroup.screenshotUUID();
+        result
+            .computeIfAbsent(
+                groupId,
+                ignored ->
+                    new TextUnitsByScreenshot(
+                        groupId, screenshotGroup.screenshotUUID(), new ArrayList<>()))
+            .textUnitDTOWithVariantCommentsList()
+            .add(selectedUnit);
+      }
+    }
+    return result;
+  }
+
+  private List<PreparedNoBatchRequest> prepareNoBatchRequests(
+      String locale,
+      List<PreparedNoBatchTextUnit> selected,
+      Map<Long, AiTranslateDocumentContextProvider.Snapshot> documents,
+      AiTranslateType type) {
+    if (selected.isEmpty()) {
+      return List.of();
+    }
+    var document = documents.get(selected.getFirst().textUnit().tmTextUnitId());
+    if (document != null) {
+      Map<Long, PreparedNoBatchTextUnit> byId =
+          selected.stream()
+              .collect(toMap(unit -> unit.textUnit().tmTextUnitId(), Function.identity()));
+      return new AiTranslateDocumentRequest(objectMapper)
+              .build(
+                  locale,
+                  document,
+                  selected.stream().map(PreparedNoBatchTextUnit::textUnit).toList())
+              .stream()
+              .map(
+                  input ->
+                      new PreparedNoBatchRequest(
+                          input, input.selectedTextUnitIds().stream().map(byId::get).toList()))
+              .toList();
+    }
+    var input =
+        new CompletionMultiTextUnitInput(
+            locale, selected.stream().map(PreparedNoBatchTextUnit::textUnit).toList());
+    return List.of(
+        new PreparedNoBatchRequest(
+            type.supportsMultipleTextUnits() ? input : CompletionInput.from(input), selected));
+  }
+
   public AiTranslateRunTotals aiTranslate(
       AiTranslateInput aiTranslateInput, PollableTask currentTask) throws AiTranslateException {
     String mode = aiTranslateInput.useBatch() ? MODE_BATCH : MODE_NO_BATCH;
@@ -373,12 +477,12 @@ public class AiTranslateService {
     Set<RepositoryLocale> filteredRepositoryLocales =
         getFilteredRepositoryLocales(aiTranslateInput, repository);
 
+    AiTranslateRelatedStringsProvider.Type relatedStringsType =
+        AiTranslateRelatedStringsProvider.Type.fromString(
+            aiTranslateAutomationConfigService.resolveRelatedStringsType(
+                repository.getName(), aiTranslateInput.relatedStringsType()));
     AiTranslateRelatedStringsProvider relatedStringsProvider =
-        new AiTranslateRelatedStringsProvider(
-            assetTextUnitRepository,
-            AiTranslateRelatedStringsProvider.Type.fromString(
-                aiTranslateAutomationConfigService.resolveRelatedStringsType(
-                    repository.getName(), aiTranslateInput.relatedStringsType())));
+        new AiTranslateRelatedStringsProvider(assetTextUnitRepository, relatedStringsType);
     List<ActiveSourcePromptRule> activeSourcePromptRules =
         aiTranslateSourcePromptRuleService.getActiveRules();
 
@@ -455,8 +559,19 @@ public class AiTranslateService {
         List<TextUnitsByScreenshotWithResponsesResponse>
             textUnitsByScreenshotWithResponsesResponseList = new ArrayList<>();
 
+        List<ReadyNoBatchRequest> readyRequests = new ArrayList<>();
+        Map<Long, AiTranslateDocumentContextProvider.Snapshot> documentContexts =
+            relatedStringsType == AiTranslateRelatedStringsProvider.Type.ASSET
+                    && aiTranslateType.supportsMultipleTextUnits()
+                ? loadDocumentContexts(
+                    textUnitDTOWithVariantCommentsList,
+                    repository.getId(),
+                    repositoryLocale.getLocale().getId())
+                : Map.of();
+
         for (TextUnitsByScreenshot textUnitsByScreenshot :
-            groupTextUnitsByScreenshot(textUnitDTOWithVariantCommentsList).values()) {
+            groupTextUnitsForTranslation(textUnitDTOWithVariantCommentsList, documentContexts)
+                .values()) {
 
           Map<SourcePromptRuleBucket, List<PreparedNoBatchTextUnit>> textUnitsByPromptRuleBucket =
               new LinkedHashMap<>();
@@ -517,141 +632,148 @@ public class AiTranslateService {
                             glossaryTermsOrSkip.terms().stream()
                                 .map(AiTranslateService::convertGlossaryTermForMulti)
                                 .toList(),
-                            relatedStringsProvider.getRelatedStrings(textUnitDTO))));
+                            documentContexts.containsKey(textUnitDTO.getTmTextUnitId())
+                                ? List.of()
+                                : relatedStringsProvider.getRelatedStrings(textUnitDTO))));
           }
 
           for (Map.Entry<SourcePromptRuleBucket, List<PreparedNoBatchTextUnit>> bucketEntry :
               textUnitsByPromptRuleBucket.entrySet()) {
             SourcePromptRuleBucket sourcePromptRuleBucket = bucketEntry.getKey();
-            List<PreparedNoBatchTextUnit> preparedTextUnits = bucketEntry.getValue();
-            if (preparedTextUnits.isEmpty()) {
-              continue;
+            for (PreparedNoBatchRequest preparedRequest :
+                prepareNoBatchRequests(
+                    bcp47Tag, bucketEntry.getValue(), documentContexts, aiTranslateType)) {
+              List<PreparedNoBatchTextUnit> preparedTextUnits = preparedRequest.textUnits();
+              List<TextUnitDTOWithVariantComments> requestedTextUnitDTOWithVariantComments =
+                  new ArrayList<>();
+              int requestSourceCharCount = 0;
+              for (PreparedNoBatchTextUnit preparedTextUnit : preparedTextUnits) {
+                TextUnitDTO textUnitDTO =
+                    preparedTextUnit.textUnitDTOWithVariantComments().textUnitDTO();
+                requestSourceCharCount += safeLength(textUnitDTO.getSource());
+                requestedTextUnitDTOWithVariantComments.add(
+                    preparedTextUnit.textUnitDTOWithVariantComments());
+              }
+
+              String inputAsJsonString =
+                  objectMapper.writeValueAsStringUnchecked(preparedRequest.input());
+
+              String prompt =
+                  getPrompt(
+                      aiTranslateType.getPrompt(),
+                      AiTranslateLocalePromptSuffixService.combinePromptSuffixes(
+                          localePromptSuffix,
+                          sourcePromptRuleBucket.promptSuffix(),
+                          sourcePromptRuleBucket.pluralPromptSuffix(),
+                          aiTranslateInput.promptSuffix()));
+
+              ResponsesRequest.Builder requestBuilder =
+                  ResponsesRequest.builder()
+                      .model(model)
+                      .instructions(prompt)
+                      .reasoningEffort(getReasoningEffort(aiTranslateInput))
+                      .serviceTier(
+                          aiTranslateConfigurationProperties.getResponses().getServiceTier())
+                      .textVerbosity(getTextVerbosity(aiTranslateInput))
+                      .addUserText(inputAsJsonString)
+                      .addJsonSchema(aiTranslateType.getOutputJsonSchemaClass());
+
+              if (!sourcePromptRuleBucket.ruleIds().isEmpty()) {
+                logger.debug(
+                    "AI Translate request bucket includes source prompt rules: {}",
+                    sourcePromptRuleBucket.ruleNames());
+              }
+
+              Optional.ofNullable(textUnitsByScreenshot.screenshotUUID())
+                  .flatMap(aiTranslateScreenshotService::getImageBytes)
+                  .map(ImageBytes::toDataUrl)
+                  .ifPresent(requestBuilder::addUserImageUrl);
+
+              ResponsesRequest responsesRequest = requestBuilder.build();
+              readyRequests.add(
+                  new ReadyNoBatchRequest(
+                      responsesRequest, textUnitsByScreenshot,
+                      requestedTextUnitDTOWithVariantComments, requestSourceCharCount));
             }
-
-            CompletionMultiTextUnitInput.Builder builder =
-                CompletionMultiTextUnitInput.builder(bcp47Tag);
-            List<TextUnitDTOWithVariantComments> requestedTextUnitDTOWithVariantComments =
-                new ArrayList<>();
-            int requestSourceCharCount = 0;
-            for (PreparedNoBatchTextUnit preparedTextUnit : preparedTextUnits) {
-              TextUnitDTO textUnitDTO =
-                  preparedTextUnit.textUnitDTOWithVariantComments().textUnitDTO();
-              requestSourceCharCount += safeLength(textUnitDTO.getSource());
-              requestedTextUnitDTOWithVariantComments.add(
-                  preparedTextUnit.textUnitDTOWithVariantComments());
-              builder.addTextUnit(preparedTextUnit.textUnit());
-            }
-            int requestTextUnitCount = requestedTextUnitDTOWithVariantComments.size();
-
-            CompletionMultiTextUnitInput completionMultiTextUnitInput = builder.build();
-
-            String inputAsJsonString =
-                objectMapper.writeValueAsStringUnchecked(
-                    aiTranslateType.supportsMultipleTextUnits()
-                        ? completionMultiTextUnitInput
-                        : CompletionInput.from(completionMultiTextUnitInput));
-
-            String prompt =
-                getPrompt(
-                    aiTranslateType.getPrompt(),
-                    AiTranslateLocalePromptSuffixService.combinePromptSuffixes(
-                        localePromptSuffix,
-                        sourcePromptRuleBucket.promptSuffix(),
-                        sourcePromptRuleBucket.pluralPromptSuffix(),
-                        aiTranslateInput.promptSuffix()));
-
-            ResponsesRequest.Builder requestBuilder =
-                ResponsesRequest.builder()
-                    .model(model)
-                    .instructions(prompt)
-                    .reasoningEffort(getReasoningEffort(aiTranslateInput))
-                    .serviceTier(aiTranslateConfigurationProperties.getResponses().getServiceTier())
-                    .textVerbosity(getTextVerbosity(aiTranslateInput))
-                    .addUserText(inputAsJsonString)
-                    .addJsonSchema(aiTranslateType.getOutputJsonSchemaClass());
-
-            if (!sourcePromptRuleBucket.ruleIds().isEmpty()) {
-              logger.debug(
-                  "AI Translate request bucket includes source prompt rules: {}",
-                  sourcePromptRuleBucket.ruleNames());
-            }
-
-            boolean hasScreenshot = textUnitsByScreenshot.screenshotUUID() != null;
-            Optional.ofNullable(textUnitsByScreenshot.screenshotUUID())
-                .flatMap(aiTranslateScreenshotService::getImageBytes)
-                .map(ImageBytes::toDataUrl)
-                .ifPresent(requestBuilder::addUserImageUrl);
-
-            ResponsesRequest responsesRequest = requestBuilder.build();
-            String lineageRequestGroupId =
-                createNoBatchLineageAttempts(
-                    currentTask.getId(),
-                    repositoryLocale.getLocale().getId(),
-                    aiTranslateType.name(),
-                    model,
-                    responsesRequest,
-                    requestedTextUnitDTOWithVariantComments.stream()
-                        .map(TextUnitDTOWithVariantComments::textUnitDTO)
-                        .toList());
-            Tags requestTags =
-                metricTags(
-                    MODE_NO_BATCH,
-                    repository.getName(),
-                    model,
-                    bcp47Tag,
-                    Boolean.toString(hasScreenshot));
-
-            int timeout =
-                resolveNoBatchTimeoutSeconds(
-                    aiTranslateInput.timeoutSeconds(),
-                    requestTextUnitCount,
-                    requestSourceCharCount,
-                    hasScreenshot,
-                    getReasoningEffort(aiTranslateInput));
-
-            incrementCounter(
-                metricName("groupedRequestTextUnits"), requestTags, requestTextUnitCount);
-            incrementCounter(
-                metricName("groupedRequestSourceChars"), requestTags, requestSourceCharCount);
-            incrementCounter(metricName("groupedRequestTimeoutSeconds"), requestTags, timeout);
-
-            Stopwatch stopwatchForRequest = Stopwatch.createStarted();
-            noBatchRequestsInFlight.incrementAndGet();
-
-            CompletableFuture<ResponsesResponse> responsesResponseCompletableFuture =
-                openAIClientPool
-                    .submit(
-                        openAIClient ->
-                            openAIClient.getResponses(
-                                responsesRequest, Duration.ofSeconds(timeout)))
-                    .whenComplete(
-                        (response, throwable) -> {
-                          try {
-                            meterRegistry
-                                .timer(
-                                    metricName("requestDuration"),
-                                    requestTags.and("result", getRequestResultTag(throwable)))
-                                .record(stopwatchForRequest.elapsed());
-                            incrementProviderFailureCounter(requestTags, throwable);
-                          } finally {
-                            noBatchRequestsInFlight.decrementAndGet();
-                          }
-                        });
-
-            incrementCounter(metricName("groupedRequests"), requestTags);
-            groupedRequestCount++;
-
-            TextUnitsByScreenshotWithResponsesResponse textUnitsByScreenshotWithResponsesResponse =
-                new TextUnitsByScreenshotWithResponsesResponse(
-                    responsesRequest,
-                    lineageRequestGroupId,
-                    textUnitsByScreenshot,
-                    requestedTextUnitDTOWithVariantComments,
-                    timeout,
-                    responsesResponseCompletableFuture);
-            textUnitsByScreenshotWithResponsesResponseList.add(
-                textUnitsByScreenshotWithResponsesResponse);
           }
+        }
+
+        // Validate every document request before submitting any provider work for this locale.
+        for (ReadyNoBatchRequest ready : readyRequests) {
+          ResponsesRequest responsesRequest = ready.request();
+          TextUnitsByScreenshot textUnitsByScreenshot = ready.group();
+          List<TextUnitDTOWithVariantComments> requestedTextUnitDTOWithVariantComments =
+              ready.selected();
+          int requestTextUnitCount = requestedTextUnitDTOWithVariantComments.size();
+          int requestSourceCharCount = ready.sourceCharCount();
+          boolean hasScreenshot = textUnitsByScreenshot.screenshotUUID() != null;
+          String lineageRequestGroupId =
+              createNoBatchLineageAttempts(
+                  currentTask.getId(),
+                  repositoryLocale.getLocale().getId(),
+                  aiTranslateType.name(),
+                  model,
+                  responsesRequest,
+                  requestedTextUnitDTOWithVariantComments.stream()
+                      .map(TextUnitDTOWithVariantComments::textUnitDTO)
+                      .toList());
+          Tags requestTags =
+              metricTags(
+                  MODE_NO_BATCH,
+                  repository.getName(),
+                  model,
+                  bcp47Tag,
+                  Boolean.toString(hasScreenshot));
+
+          int timeout =
+              resolveNoBatchTimeoutSeconds(
+                  aiTranslateInput.timeoutSeconds(),
+                  requestTextUnitCount,
+                  requestSourceCharCount,
+                  hasScreenshot,
+                  getReasoningEffort(aiTranslateInput));
+
+          incrementCounter(
+              metricName("groupedRequestTextUnits"), requestTags, requestTextUnitCount);
+          incrementCounter(
+              metricName("groupedRequestSourceChars"), requestTags, requestSourceCharCount);
+          incrementCounter(metricName("groupedRequestTimeoutSeconds"), requestTags, timeout);
+
+          Stopwatch stopwatchForRequest = Stopwatch.createStarted();
+          noBatchRequestsInFlight.incrementAndGet();
+
+          CompletableFuture<ResponsesResponse> responsesResponseCompletableFuture =
+              openAIClientPool
+                  .submit(
+                      openAIClient ->
+                          openAIClient.getResponses(responsesRequest, Duration.ofSeconds(timeout)))
+                  .whenComplete(
+                      (response, throwable) -> {
+                        try {
+                          meterRegistry
+                              .timer(
+                                  metricName("requestDuration"),
+                                  requestTags.and("result", getRequestResultTag(throwable)))
+                              .record(stopwatchForRequest.elapsed());
+                          incrementProviderFailureCounter(requestTags, throwable);
+                        } finally {
+                          noBatchRequestsInFlight.decrementAndGet();
+                        }
+                      });
+
+          incrementCounter(metricName("groupedRequests"), requestTags);
+          groupedRequestCount++;
+
+          TextUnitsByScreenshotWithResponsesResponse textUnitsByScreenshotWithResponsesResponse =
+              new TextUnitsByScreenshotWithResponsesResponse(
+                  responsesRequest,
+                  lineageRequestGroupId,
+                  textUnitsByScreenshot,
+                  requestedTextUnitDTOWithVariantComments,
+                  timeout,
+                  responsesResponseCompletableFuture);
+          textUnitsByScreenshotWithResponsesResponseList.add(
+              textUnitsByScreenshotWithResponsesResponse);
         }
 
         List<CompletableFuture<ResponsesResponse>> repairResponses = new ArrayList<>();
@@ -1471,16 +1593,31 @@ public class AiTranslateService {
       TranslationIntegrityEvaluation evaluation) {
     List<ResponsesRequest.InputMessage> inputs = new ArrayList<>(original.input());
     if (type.supportsMultipleTextUnits()) {
-      CompletionMultiTextUnitInput input =
-          objectMapper.readValueUnchecked(
-              ((ResponsesRequest.InputMessage.Text) inputs.getFirst().content().getFirst()).text(),
-              CompletionMultiTextUnitInput.class);
-      List<TextUnit> requested =
-          input.textUnitsToTranslate().stream()
-              .filter(t -> t.tmTextUnitId().equals(unit.getTmTextUnitId()))
-              .toList();
-      if (requested.size() != 1) {
-        throw new IllegalArgumentException("Repair requires exactly one original text unit");
+      String originalJson =
+          ((ResponsesRequest.InputMessage.Text) inputs.getFirst().content().getFirst()).text();
+      Object repairInput;
+      if (objectMapper
+          .readValueUnchecked(originalJson, com.fasterxml.jackson.databind.JsonNode.class)
+          .has("document")) {
+        var input =
+            objectMapper.readValueUnchecked(originalJson, AiTranslateDocumentRequest.Input.class);
+        if (!input.selectedTextUnitIds().contains(unit.getTmTextUnitId())) {
+          throw new IllegalArgumentException("Repair requires an originally selected text unit");
+        }
+        repairInput =
+            new AiTranslateDocumentRequest.Input(
+                input.locale(), List.of(unit.getTmTextUnitId()), input.document());
+      } else {
+        CompletionMultiTextUnitInput input =
+            objectMapper.readValueUnchecked(originalJson, CompletionMultiTextUnitInput.class);
+        List<TextUnit> requested =
+            input.textUnitsToTranslate().stream()
+                .filter(t -> t.tmTextUnitId().equals(unit.getTmTextUnitId()))
+                .toList();
+        if (requested.size() != 1) {
+          throw new IllegalArgumentException("Repair requires exactly one original text unit");
+        }
+        repairInput = new CompletionMultiTextUnitInput(input.locale(), requested);
       }
       inputs.set(
           0,
@@ -1488,8 +1625,7 @@ public class AiTranslateService {
               "user",
               List.of(
                   new ResponsesRequest.InputMessage.Text(
-                      objectMapper.writeValueAsStringUnchecked(
-                          new CompletionMultiTextUnitInput(input.locale(), requested))))));
+                      objectMapper.writeValueAsStringUnchecked(repairInput)))));
     }
     inputs.add(
         new ResponsesRequest.InputMessage(
