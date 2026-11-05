@@ -6,6 +6,7 @@ import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import com.box.l10n.mojito.okapi.TextUnitUtils;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.assetExtraction.AssetTextUnitToTMTextUnitRepository;
+import com.box.l10n.mojito.service.assetExtraction.AssetTextUnitToTMTextUnitRepository.UsedMapping;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantDTO;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
@@ -19,6 +20,7 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Streams;
 import io.micrometer.core.annotation.Timed;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -152,9 +154,6 @@ public class TextUnitDTOsCacheService {
     ImmutableList<TMTextUnitCurrentVariantDTO> currentTranslations =
         getCurrentTranslationsOfAllTextUnits(assetId, localeId);
     ImmutableList<Long> idsOfAllTextUnits = getIdsOfAllTextUnits(assetId);
-    ImmutableSet<Long> idsOfUsedTextUnits = getIdsOfUsedTextUnits(asset);
-    ImmutableSet<Long> tmTextUnitIdsOfDoNotTranslateTextUnits =
-        getTmTextUnitIdsOfDoNotTranslateUnits(asset);
 
     ImmutableMap<Long, TextUnitDTO> toUpdateByTmTextUnitIds =
         toUpdate.stream()
@@ -165,9 +164,7 @@ public class TextUnitDTOsCacheService {
         Streams.concat(
                 getTmTextUnitIdsForNewTranslations(currentTranslations, toUpdateByTmTextUnitIds),
                 getTmTextUnitIdsOfMissingTextUnits(idsOfAllTextUnits, toUpdateByTmTextUnitIds),
-                getTmTextUnitIdsForChangedUsedStatus(idsOfUsedTextUnits, toUpdate),
-                getTmTextUnitIdsForChangedTranslateStatus(
-                    tmTextUnitIdsOfDoNotTranslateTextUnits, toUpdate))
+                getTmTextUnitIdsForChangedMappings(asset, toUpdate))
             .collect(ImmutableSet.toImmutableSet());
 
     logger.debug(
@@ -342,13 +339,38 @@ public class TextUnitDTOsCacheService {
         .collect(ImmutableMap.toImmutableMap(TextUnitDTO::getTmTextUnitId, Function.identity()));
   }
 
-  Stream<Long> getTmTextUnitIdsForChangedUsedStatus(
-      Set<Long> idsOfUsedTextUnits, ImmutableList<TextUnitDTO> textUnitDTOsToUpdate) {
+  private Stream<Long> getTmTextUnitIdsForChangedMappings(
+      Asset asset, ImmutableList<TextUnitDTO> textUnitDTOsToUpdate) {
+    AssetExtraction extraction = asset.getLastSuccessfulAssetExtraction();
+    Set<UsedMapping> mappings =
+        extraction == null
+            ? Set.of()
+            : assetTextUnitToTMTextUnitRepository.findUsedMappingsByAssetExtractionId(
+                extraction.getId());
+    Set<Long> usedIds = new HashSet<>();
+    Set<Long> doNotTranslateIds = new HashSet<>();
+    for (UsedMapping mapping : mappings) {
+      usedIds.add(mapping.tmTextUnitId());
+      if (mapping.doNotTranslate()) {
+        doNotTranslateIds.add(mapping.tmTextUnitId());
+      }
+    }
     return textUnitDTOsToUpdate.stream()
         .filter(
             t -> {
-              boolean newUsed = idsOfUsedTextUnits.contains(t.getTmTextUnitId());
-              return newUsed != t.isUsed();
+              Long id = t.getTmTextUnitId();
+              if (usedIds.contains(id) != t.isUsed()
+                  || doNotTranslateIds.contains(id) != t.isDoNotTranslate()) {
+                return true;
+              }
+              return Boolean.TRUE.equals(asset.getVirtual())
+                  && t.isUsed()
+                  && !mappings.contains(
+                      new UsedMapping(
+                          id,
+                          t.getAssetTextUnitId(),
+                          t.getContextPosition(),
+                          t.isDoNotTranslate()));
             })
         .map(TextUnitDTO::getTmTextUnitId);
   }
@@ -375,46 +397,10 @@ public class TextUnitDTOsCacheService {
         .map(TMTextUnitCurrentVariantDTO::getTmTextUnitId);
   }
 
-  Stream<Long> getTmTextUnitIdsForChangedTranslateStatus(
-      ImmutableSet<Long> idsOfDoNotTranslateTextUnits,
-      ImmutableList<TextUnitDTO> textUnitDTOsToUpdate) {
-    return textUnitDTOsToUpdate.stream()
-        .filter(
-            t -> {
-              boolean newDoNotTranslate =
-                  idsOfDoNotTranslateTextUnits.contains(t.getTmTextUnitId());
-              return newDoNotTranslate != t.isDoNotTranslate();
-            })
-        .map(TextUnitDTO::getTmTextUnitId);
-  }
-
   Asset getAssetById(Long assetId) {
     return assetRepository
         .findById(assetId)
         .orElseThrow(() -> new IllegalArgumentException("Asset missing for given id: " + assetId));
-  }
-
-  ImmutableSet<Long> getIdsOfUsedTextUnits(Asset asset) {
-    ImmutableSet<Long> ids = ImmutableSet.of();
-    if (asset.getLastSuccessfulAssetExtraction() != null) {
-      ids =
-          ImmutableSet.copyOf(
-              assetTextUnitToTMTextUnitRepository.findTmTextUnitIdsByAssetExtractionId(
-                  asset.getLastSuccessfulAssetExtraction().getId()));
-    }
-    return ids;
-  }
-
-  ImmutableSet<Long> getTmTextUnitIdsOfDoNotTranslateUnits(Asset asset) {
-    ImmutableSet<Long> idsOfDoNotTranslateTextUnits = ImmutableSet.of();
-    if (asset.getLastSuccessfulAssetExtraction() != null) {
-      idsOfDoNotTranslateTextUnits =
-          ImmutableSet.copyOf(
-              assetTextUnitToTMTextUnitRepository
-                  .getTmTextUnitIdsOfDoNotTranslateUnitsByAssetExtractionId(
-                      asset.getLastSuccessfulAssetExtraction().getId()));
-    }
-    return idsOfDoNotTranslateTextUnits;
   }
 
   /**

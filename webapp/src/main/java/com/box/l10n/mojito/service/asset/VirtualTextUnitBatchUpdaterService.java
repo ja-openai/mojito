@@ -24,13 +24,13 @@ import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
 import com.box.l10n.mojito.service.tm.textunitdtocache.TextUnitDTOsCacheService;
 import com.box.l10n.mojito.service.tm.textunitdtocache.UpdateType;
-import com.google.common.base.MoreObjects;
 import com.google.common.collect.Iterables;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -152,14 +152,14 @@ public class VirtualTextUnitBatchUpdaterService {
       boolean replace) {
 
     HashMap<TMTextUnit, VirtualAssetTextUnit> addedTmTextUnits = new HashMap<>();
+    boolean metadataChanged = false;
 
     for (Map.Entry<String, VirtualAssetTextUnit> entry : md5ToVirtualTextUnits.entrySet()) {
       String md5 = entry.getKey();
       VirtualAssetTextUnit virtualAssetTextUnit = entry.getValue();
       PluralForm pluralForm =
           pluralFormService.findByPluralFormString(virtualAssetTextUnit.getPluralForm());
-      boolean doNotTranslate =
-          MoreObjects.firstNonNull(virtualAssetTextUnit.getDoNotTranslate(), false);
+      boolean doNotTranslate = Boolean.TRUE.equals(virtualAssetTextUnit.getDoNotTranslate());
 
       TextUnitDTO exactMatch = md5ToTextUnitDTOs.get(md5);
 
@@ -167,17 +167,17 @@ public class VirtualTextUnitBatchUpdaterService {
         logger.debug("Found exact match for: {}", virtualAssetTextUnit.getName());
 
         if (exactMatch.isUsed()) {
-
-          if (exactMatch.isDoNotTranslate() == doNotTranslate) {
-            logger.debug("Exact match is used and no change to doNotTranslate, nothing to do");
+          Integer position = virtualAssetTextUnit.getContextPosition();
+          if (exactMatch.isDoNotTranslate() != doNotTranslate
+              || !Objects.equals(exactMatch.getContextPosition(), position)) {
+            logger.debug(
+                "Exact match is used but doNotTranslate or contextPosition changed, update AssetTextUnit");
+            assetTextUnitRepository.updateVirtualMetadata(
+                exactMatch.getAssetTextUnitId(), position, doNotTranslate, ZonedDateTime.now());
+            metadataChanged = true;
           } else {
-            logger.debug("Exact match is used but doNotTranslate changed, update AssetTextUnit");
-            AssetTextUnit assetTextUnit =
-                assetTextUnitRepository.findById(exactMatch.getAssetTextUnitId()).orElse(null);
-            assetTextUnit.setDoNotTranslate(doNotTranslate);
-            assetTextUnitRepository.save(assetTextUnit);
-
-            repositoryStatisticsJobScheduler.schedule(asset.getRepository().getId());
+            logger.debug(
+                "Exact match is used and no change to doNotTranslate or contextPosition, nothing to do");
           }
         } else {
           logger.debug(
@@ -215,6 +215,9 @@ public class VirtualTextUnitBatchUpdaterService {
       }
     }
 
+    if (metadataChanged) {
+      repositoryStatisticsJobScheduler.schedule(asset.getRepository().getId());
+    }
     return addedTmTextUnits;
   }
 
@@ -288,7 +291,8 @@ public class VirtualTextUnitBatchUpdaterService {
             virtualAssetTextUnit.getPluralFormOther(),
             doNotTranslate,
             null,
-            null);
+            null,
+            virtualAssetTextUnit.getContextPosition());
 
     logger.debug("Map asset text unit to textunit");
     AssetTextUnitToTMTextUnit assetTextUnitToTMTextUnit = new AssetTextUnitToTMTextUnit();

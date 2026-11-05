@@ -190,6 +190,20 @@ exclusions or source limits. Legacy Batch retains its source-only context and re
 combining selected MDX units in one online request is independent of provider Batch submission.
 
 
+### Explicit virtual-asset context order
+
+Virtual text-unit source updates accept an optional `contextPosition` integer. Supply nonnegative
+positions for every unit when the asset has a meaningful reading order. Positions are independent
+of translation identity. Omitting the field or sending `null` clears the position of a submitted
+unit, including when editing its source. Supply its current position to keep it.
+An incremental update (`POST`) leaves units outside the request and their positions intact.
+A full replacement (`PUT`) removes units outside the request. Input-array order and database IDs
+never establish reading order.
+The source and localized virtual-asset reads return the saved position.
+Migration `V131__Asset_Text_Unit_Context_Position.sql` adds nullable storage without inventing
+positions for existing assets.
+
+
 ### Project Request Configuration
 
 The project request configuration is for the offline translation requests.  These settings define where {{ site.mojito_green }} stores xliff files.

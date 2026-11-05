@@ -1693,6 +1693,31 @@ public class AssetExtractionService {
       boolean doNotTranslate,
       Set<String> usages,
       Branch branch) {
+    return createAssetTextUnit(
+        assetExtractionId,
+        name,
+        content,
+        comment,
+        pluralForm,
+        pluralFormOther,
+        doNotTranslate,
+        usages,
+        branch,
+        null);
+  }
+
+  @Transactional
+  public AssetTextUnit createAssetTextUnit(
+      Long assetExtractionId,
+      String name,
+      String content,
+      String comment,
+      PluralForm pluralForm,
+      String pluralFormOther,
+      boolean doNotTranslate,
+      Set<String> usages,
+      Branch branch,
+      Integer contextPosition) {
 
     logger.debug(
         "Adding AssetTextUnit for assetExtractionId: {}\nname: {}\ncontent: {}\ncomment: {}\n",
@@ -1713,6 +1738,7 @@ public class AssetExtractionService {
     assetTextUnit.setDoNotTranslate(doNotTranslate);
     assetTextUnit.setUsages(usages);
     assetTextUnit.setBranch(branch);
+    assetTextUnit.setContextPosition(contextPosition);
 
     assetTextUnitRepository.save(assetTextUnit);
 

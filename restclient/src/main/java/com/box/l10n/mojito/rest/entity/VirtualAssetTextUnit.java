@@ -14,6 +14,16 @@ public class VirtualAssetTextUnit {
 
   Boolean doNotTranslate;
 
+  private Integer contextPosition;
+
+  public Integer getContextPosition() {
+    return contextPosition;
+  }
+
+  public void setContextPosition(Integer contextPosition) {
+    this.contextPosition = contextPosition;
+  }
+
   public String getName() {
     return name;
   }

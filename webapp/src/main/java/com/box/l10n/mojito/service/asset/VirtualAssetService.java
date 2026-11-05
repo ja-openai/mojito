@@ -205,7 +205,8 @@ public class VirtualAssetService {
             assetTextUnitRoot.get(AssetTextUnit_.pluralForm).get(PluralForm_.id),
             assetTextUnitRoot.get(AssetTextUnit_.pluralFormOther),
             assetTextUnitRoot.get(AssetTextUnit_.md5),
-            assetTextUnitRoot.get(AssetTextUnit_.doNotTranslate)));
+            assetTextUnitRoot.get(AssetTextUnit_.doNotTranslate),
+            assetTextUnitRoot.get(AssetTextUnit_.contextPosition)));
 
     query.where(predicates.toArray(new Predicate[predicates.size()]));
     query.orderBy(criteriaBuilder.asc(assetTextUnitRoot.get(AssetTextUnit_.name)));
@@ -455,6 +456,7 @@ public class VirtualAssetService {
     }
     virtualAssetTextUnit.setPluralFormOther(assetTextUnitDTO.getPluralFormOther());
     virtualAssetTextUnit.setDoNotTranslate(assetTextUnitDTO.isDoNotTranslate());
+    virtualAssetTextUnit.setContextPosition(assetTextUnitDTO.getContextPosition());
 
     return virtualAssetTextUnit;
   }

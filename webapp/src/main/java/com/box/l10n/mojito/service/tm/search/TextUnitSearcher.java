@@ -81,6 +81,7 @@ public class TextUnitSearcher {
   private static final String ASSET_TEXT_UNIT_ID = "assetTextUnitId";
   private static final String TM_TEXT_UNIT_CREATED_DATE = "tmTextUnitCreatedDate";
   private static final String DO_NOT_TRANSLATE = "doNotTranslate";
+  private static final String CONTEXT_POSITION = "contextPosition";
   private static final String BRANCH_ID = "branchId";
   private static final String USAGES = "usages";
   private static final String TEXT_UNIT_COUNT = "textUnitCount";
@@ -261,6 +262,7 @@ public class TextUnitSearcher {
     add(selections, groupBy, context.assetTextUnit.get("id"), ASSET_TEXT_UNIT_ID);
     add(selections, groupBy, context.textUnit.get("createdDate"), TM_TEXT_UNIT_CREATED_DATE);
     add(selections, groupBy, context.assetTextUnit.get("doNotTranslate"), DO_NOT_TRANSLATE);
+    add(selections, groupBy, context.assetTextUnit.get("contextPosition"), CONTEXT_POSITION);
     add(selections, groupBy, context.assetTextUnit.get("branch").get("id"), BRANCH_ID);
 
     if (usesAssetTextUnitUsages) {
@@ -770,6 +772,7 @@ public class TextUnitSearcher {
     dto.setAssetTextUnitId(tuple.get(ASSET_TEXT_UNIT_ID, Long.class));
     dto.setTmTextUnitCreatedDate(tuple.get(TM_TEXT_UNIT_CREATED_DATE, ZonedDateTime.class));
     dto.setDoNotTranslate(Boolean.TRUE.equals(tuple.get(DO_NOT_TRANSLATE)));
+    dto.setContextPosition(tuple.get(CONTEXT_POSITION, Integer.class));
     dto.setBranchId(tuple.get(BRANCH_ID, Long.class));
 
     if (mapAssetTextUnitUsages) {

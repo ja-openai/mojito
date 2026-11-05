@@ -1,5 +1,7 @@
 package com.box.l10n.mojito.service.asset;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -11,14 +13,20 @@ import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import com.box.l10n.mojito.okapi.InheritanceMode;
+import com.box.l10n.mojito.rest.client.PollableTaskClient;
+import com.box.l10n.mojito.rest.entity.PollableTask;
 import com.box.l10n.mojito.service.assetExtraction.ServiceTestBase;
 import com.box.l10n.mojito.service.pluralform.PluralFormService;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.repository.RepositoryService;
+import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
+import com.box.l10n.mojito.service.tm.textunitdtocache.TextUnitDTOsCacheService;
+import com.box.l10n.mojito.service.tm.textunitdtocache.UpdateType;
 import com.box.l10n.mojito.test.TestIdWatcher;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.junit.Assert;
 import org.junit.Rule;
 import org.junit.Test;
@@ -35,6 +43,8 @@ public class VirtualAssetServiceTest extends ServiceTestBase {
 
   @Autowired VirtualAssetService virtualAssetService;
 
+  @Autowired PollableTaskClient pollableTaskClient;
+
   @Autowired AssetRepository assetRepository;
 
   @Autowired RepositoryService repositoryService;
@@ -42,6 +52,8 @@ public class VirtualAssetServiceTest extends ServiceTestBase {
   @Autowired AssetService assetService;
 
   @Autowired PluralFormService pluralFormService;
+
+  @Autowired TextUnitDTOsCacheService textUnitDTOsCacheService;
 
   @Rule public TestIdWatcher testIdWatcher = new TestIdWatcher();
 
@@ -129,6 +141,55 @@ public class VirtualAssetServiceTest extends ServiceTestBase {
     assertEquals("other", textUnits.get(i).getPluralForm());
     assertEquals("name_plural_other", textUnits.get(i).getPluralFormOther());
     assertFalse(textUnits.get(i).getDoNotTranslate());
+  }
+
+  @Test
+  public void partialUpdatesClearOnlySubmittedPositions() throws Exception {
+    Repository repository =
+        repositoryService.createRepository(testIdWatcher.getEntityName("partialPositions"));
+    VirtualAsset asset = new VirtualAsset();
+    asset.setRepositoryId(repository.getId());
+    asset.setPath("default");
+    long assetId = virtualAssetService.createOrUpdateVirtualAsset(asset).getId();
+
+    String path = "/api/virtualAssets/" + assetId + "/textUnits";
+    PollableTask seed =
+        authenticatedRestTemplate.postForObject(
+            path,
+            List.of(
+                Map.of("name", "title", "content", "Title", "contextPosition", 0),
+                Map.of("name", "body", "content", "Body", "contextPosition", 1)),
+            PollableTask.class);
+    pollableTaskClient.waitForPollableTask(seed.getId(), 5000L);
+    assertThat(authenticatedRestTemplate.getForObjectAsList(path, VirtualAssetTextUnit[].class))
+        .extracting(VirtualAssetTextUnit::getName, VirtualAssetTextUnit::getContextPosition)
+        .containsExactlyInAnyOrder(tuple("title", 0), tuple("body", 1));
+
+    PollableTask partial =
+        authenticatedRestTemplate.postForObject(
+            path, List.of(Map.of("name", "title", "content", "Title")), PollableTask.class);
+    pollableTaskClient.waitForPollableTask(partial.getId(), 5000L);
+    assertThat(authenticatedRestTemplate.getForObjectAsList(path, VirtualAssetTextUnit[].class))
+        .extracting(VirtualAssetTextUnit::getName, VirtualAssetTextUnit::getContextPosition)
+        .containsExactlyInAnyOrder(tuple("title", null), tuple("body", 1));
+
+    assertThat(
+            textUnitDTOsCacheService.getTextUnitDTOsForAssetAndLocale(
+                assetId, repository.getSourceLocale().getId(), true, UpdateType.ALWAYS))
+        .extracting(TextUnitDTO::getName, TextUnitDTO::getContextPosition)
+        .containsExactlyInAnyOrder(tuple("title", null), tuple("body", 1));
+
+    PollableTask replacement =
+        authenticatedRestTemplate.putForObject(
+            path,
+            List.of(
+                Map.of("name", "title", "content", "Title", "contextPosition", 4),
+                Map.of("name", "body", "content", "Revised body")),
+            PollableTask.class);
+    pollableTaskClient.waitForPollableTask(replacement.getId(), 5000L);
+    assertThat(authenticatedRestTemplate.getForObjectAsList(path, VirtualAssetTextUnit[].class))
+        .extracting(VirtualAssetTextUnit::getContent, VirtualAssetTextUnit::getContextPosition)
+        .containsExactlyInAnyOrder(tuple("Title", 4), tuple("Revised body", null));
   }
 
   @Test

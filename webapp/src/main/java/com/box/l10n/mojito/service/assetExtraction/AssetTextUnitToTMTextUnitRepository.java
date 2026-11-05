@@ -50,21 +50,17 @@ public interface AssetTextUnitToTMTextUnitRepository
       """)
   List<Long> findByBranchName(String branchName);
 
-  @Query(
-      """
-      select atuttu.tmTextUnit.id
-      from AssetTextUnitToTMTextUnit atuttu
-      where atuttu.assetExtraction.id = ?1
-      """)
-  Set<Long> findTmTextUnitIdsByAssetExtractionId(Long assetExtractionId);
+  record UsedMapping(
+      Long tmTextUnitId, Long assetTextUnitId, Integer contextPosition, boolean doNotTranslate) {}
 
   @Query(
       """
-      select atuttu.tmTextUnit.id
-      from AssetTextUnitToTMTextUnit atuttu
-      where atuttu.assetExtraction.id = ?1 and atuttu.assetTextUnit.doNotTranslate = true
+      select new com.box.l10n.mojito.service.assetExtraction.AssetTextUnitToTMTextUnitRepository$UsedMapping(
+        m.tmTextUnit.id, m.assetTextUnit.id, m.assetTextUnit.contextPosition, m.assetTextUnit.doNotTranslate)
+      from AssetTextUnitToTMTextUnit m
+      where m.assetExtraction.id = ?1
       """)
-  Set<Long> getTmTextUnitIdsOfDoNotTranslateUnitsByAssetExtractionId(Long assetExtractionId);
+  Set<UsedMapping> findUsedMappingsByAssetExtractionId(Long assetExtractionId);
 
   @Query(
       """

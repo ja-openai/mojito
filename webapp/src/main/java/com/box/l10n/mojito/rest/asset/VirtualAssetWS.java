@@ -13,12 +13,14 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * @author jaurambault
@@ -43,6 +45,7 @@ public class VirtualAssetWS {
       @RequestBody List<VirtualAssetTextUnit> virtualAssetTextUnits)
       throws VirtualAssetRequiredException {
 
+    validateContextPositions(virtualAssetTextUnits);
     PollableFuture<Void> addTextUnits =
         virtualAssetService.addTextUnits(assetId, virtualAssetTextUnits);
     return addTextUnits.getPollableTask();
@@ -54,9 +57,20 @@ public class VirtualAssetWS {
       @RequestBody List<VirtualAssetTextUnit> virtualAssetTextUnits)
       throws VirtualAssetRequiredException {
 
+    validateContextPositions(virtualAssetTextUnits);
     PollableFuture<Void> replaceTextUnitsTask =
         virtualAssetService.replaceTextUnits(assetId, virtualAssetTextUnits);
     return replaceTextUnitsTask.getPollableTask();
+  }
+
+  private void validateContextPositions(List<VirtualAssetTextUnit> textUnits) {
+    for (VirtualAssetTextUnit textUnit : textUnits) {
+      Integer position = textUnit.getContextPosition();
+      if (position != null && position < 0) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "contextPosition must be nonnegative");
+      }
+    }
   }
 
   @RequestMapping(value = "/api/virtualAssets/{assetId}/textUnits", method = RequestMethod.DELETE)

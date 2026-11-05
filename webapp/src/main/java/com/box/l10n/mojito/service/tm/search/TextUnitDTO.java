@@ -37,6 +37,7 @@ public class TextUnitDTO {
   private String assetTextUnitUsages;
   private ZonedDateTime tmTextUnitCreatedDate;
   private boolean doNotTranslate;
+  private Integer contextPosition;
   private Long branchId;
   // The actor who created the current variant; an import actor may differ from its author.
   private String translationCreatedByUsername;
@@ -269,6 +270,14 @@ public class TextUnitDTO {
 
   public void setDoNotTranslate(boolean doNotTranslate) {
     this.doNotTranslate = doNotTranslate;
+  }
+
+  public Integer getContextPosition() {
+    return contextPosition;
+  }
+
+  public void setContextPosition(Integer contextPosition) {
+    this.contextPosition = contextPosition;
   }
 
   public Long getBranchId() {

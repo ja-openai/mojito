@@ -2,11 +2,13 @@ package com.box.l10n.mojito.service.assetTextUnit;
 
 import com.box.l10n.mojito.entity.AssetExtraction;
 import com.box.l10n.mojito.entity.AssetTextUnit;
+import java.time.ZonedDateTime;
 import java.util.List;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.EntityGraph.EntityGraphType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,17 @@ import org.springframework.transaction.annotation.Transactional;
 @RepositoryRestResource(exported = false)
 public interface AssetTextUnitRepository
     extends JpaRepository<AssetTextUnit, Long>, JpaSpecificationExecutor<AssetTextUnit> {
+
+  @Modifying
+  @Transactional
+  @Query(
+      """
+      update AssetTextUnit atu
+      set atu.contextPosition = ?2, atu.doNotTranslate = ?3, atu.lastModifiedDate = ?4
+      where atu.id = ?1
+      """)
+  void updateVirtualMetadata(
+      Long id, Integer contextPosition, boolean doNotTranslate, ZonedDateTime lastModifiedDate);
 
   @EntityGraph(value = "AssetTextUnit.legacy", type = EntityGraphType.FETCH)
   List<AssetTextUnit> findByAssetExtraction(AssetExtraction assetExtraction);
