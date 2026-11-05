@@ -63,6 +63,135 @@ import reactor.util.retry.Retry;
 public class AiTranslateQualityTest {
 
   @Test
+  public void virtualAssetUsesSharedBilingualContextWithoutRawTemplateOrBranch() {
+    TextUnitDTO selected = documentTextUnit(99L, "New item", null);
+    selected.setBranchId(null);
+    selected.setAssetPath("virtual-copy");
+    Fixture fixture = new Fixture("fr", selected);
+    var provider = mock(AiTranslateDocumentContextProvider.class);
+    fixture.service.documentContextProvider = provider;
+    when(provider.load(any(), any(), any(), any()))
+        .thenReturn(
+            java.util.Optional.of(
+                new AiTranslateDocumentContextProvider.Snapshot(
+                    50L,
+                    500L,
+                    "UNKNOWN",
+                    List.of(
+                        new AiTranslateDocumentContextProvider.Unit(
+                            1L,
+                            -1,
+                            null,
+                            "Welcome",
+                            null,
+                            "Bienvenue chez vous",
+                            "current",
+                            null,
+                            List.of(),
+                            false),
+                        documentUnit(selected, -1, null)),
+                    2,
+                    true,
+                    null,
+                    null)));
+    fixture.respondWith(
+        request ->
+            response(
+                "completed",
+                "{\"targets\":[{\"tmTextUnitId\":99,\"target\":\"Nouvel élément\"}]}"));
+
+    fixture.run(AiTranslateType.TARGET_ONLY_DOCUMENT_V1, "ASSET");
+
+    assertThat(fixture.requests).hasSize(1);
+    JsonNode input = fixture.input(fixture.requests.getFirst());
+    assertThat(input.at("/document/coverage").asText()).isEqualTo("complete");
+    assertThat(input.at("/document/order").asText()).isEqualTo("UNKNOWN");
+    assertThat(input.at("/document/units/0/existingTarget/content").asText())
+        .isEqualTo("Bienvenue chez vous");
+    assertThat(fixture.imported).hasSize(1);
+    assertThat(selected.getTarget()).isEqualTo("Nouvel élément");
+    verify(fixture.service.assetTextUnitRepository, never())
+        .findByAssetExtractionId(any(Long.class));
+  }
+
+  @Test
+  public void unavailableAssetContextDoesNotUseLegacySourcePrefix() {
+    TextUnitDTO selected = documentTextUnit(99L, "New item", null);
+    Fixture fixture = new Fixture("fr", selected);
+    var provider = mock(AiTranslateDocumentContextProvider.class);
+    fixture.service.documentContextProvider = provider;
+    when(provider.load(any(), any(), any(), any())).thenReturn(java.util.Optional.empty());
+    fixture.respondWith(
+        request ->
+            response(
+                "completed",
+                "{\"targets\":[{\"tmTextUnitId\":99,\"target\":\"Nouvel élément\"}]}"));
+
+    fixture.run(AiTranslateType.TARGET_ONLY_DOCUMENT_V1, "ASSET");
+
+    JsonNode input = fixture.input(fixture.requests.getFirst());
+    assertThat(input.at("/document/coverage").asText()).isEqualTo("unavailable");
+    assertThat(input.at("/document/totalUnitCount").asInt()).isEqualTo(-1);
+    assertThat(input.at("/document/units")).hasSize(1);
+    assertThat(fixture.imported).hasSize(1);
+    verify(fixture.service.assetTextUnitRepository, never())
+        .findByAssetExtractionId(any(Long.class));
+  }
+
+  @Test
+  public void genericGroupingKeepsDifferentExtractionsSeparateWithoutSourceHash() {
+    TextUnitDTO first = documentTextUnit(1L, "First", null);
+    TextUnitDTO second = documentTextUnit(2L, "Second", null);
+    var groups =
+        AiTranslateService.groupTextUnitsForTranslation(
+            List.of(
+                new AiTranslateService.TextUnitDTOWithVariantComments(first, Set.of()),
+                new AiTranslateService.TextUnitDTOWithVariantComments(second, Set.of())),
+            Map.of(
+                1L,
+                new AiTranslateDocumentContextProvider.Snapshot(
+                    50L,
+                    500L,
+                    "UNKNOWN",
+                    List.of(documentUnit(first, -1, null)),
+                    1,
+                    true,
+                    null,
+                    null),
+                2L,
+                new AiTranslateDocumentContextProvider.Snapshot(
+                    50L,
+                    501L,
+                    "UNKNOWN",
+                    List.of(documentUnit(second, -1, null)),
+                    1,
+                    true,
+                    null,
+                    null)));
+    assertThat(groups).hasSize(2);
+    var mixedAvailability =
+        AiTranslateService.groupTextUnitsForTranslation(
+            List.of(
+                new AiTranslateService.TextUnitDTOWithVariantComments(first, Set.of()),
+                new AiTranslateService.TextUnitDTOWithVariantComments(second, Set.of())),
+            Map.of(
+                1L,
+                new AiTranslateDocumentContextProvider.Snapshot(
+                    50L,
+                    500L,
+                    "UNKNOWN",
+                    List.of(documentUnit(first, -1, null)),
+                    1,
+                    true,
+                    null,
+                    null),
+                2L,
+                new AiTranslateDocumentContextProvider.Snapshot(
+                    50L, 500L, "UNKNOWN", List.of(), -1, false, null, null)));
+    assertThat(mixedAvailability).hasSize(2);
+  }
+
+  @Test
   public void staleFirstSelectionDoesNotHideCurrentDocumentForNextSelection() {
     TextUnitDTO removed = documentTextUnit(1L, "Removed", null);
     removed.setAssetTextUnitId(101L);
@@ -81,16 +210,14 @@ public class AiTranslateQualityTest {
                         50L, 5L, 501L, revision, "guide.mdx"),
                     List.of(
                         new AiTranslateDocumentContextQueries.Row(
-                            2L, "current", "Current", null, "Current", null, null, null, null)))));
+                            2L, "current", "Current", null, "Current", null, null, null, null,
+                            null)),
+                    Map.of())));
     fixture.service.documentContextProvider =
         new AiTranslateDocumentContextProvider(queries, blobs);
     fixture.respondWith(
         request -> {
-          var json = fixture.input(request);
-          long id =
-              json.has("document")
-                  ? json.at("/selectedTextUnitIds/0").asLong()
-                  : json.at("/textUnitsToTranslate/0/tmTextUnitId").asLong();
+          long id = fixture.input(request).at("/selectedTextUnitIds/0").asLong();
           return response(
               "completed",
               "{\"targets\":[{\"tmTextUnitId\":" + id + ",\"target\":\"Traduction\"}]}");
@@ -101,7 +228,7 @@ public class AiTranslateQualityTest {
     assertThat(fixture.requests)
         .extracting(fixture::input)
         .extracting(input -> input.at("/document/coverage").asText())
-        .containsExactly("", "complete");
+        .containsExactly("unavailable", "complete");
     verify(queries).load(10L, 50L, 5L, 20L);
   }
 
@@ -287,6 +414,7 @@ public class AiTranslateQualityTest {
         unit.getTarget(),
         unit.getTarget() == null ? "missing" : "current",
         null,
+        List.of(),
         false);
   }
 

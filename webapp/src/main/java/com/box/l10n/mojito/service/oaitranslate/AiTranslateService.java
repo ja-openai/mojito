@@ -349,8 +349,6 @@ public class AiTranslateService {
         new HashMap<>();
     for (var selectedUnit : selected) {
       TextUnitDTO unit = selectedUnit.textUnitDTO();
-      if (unit.getAssetPath() == null
-          || !unit.getAssetPath().toLowerCase(java.util.Locale.ROOT).endsWith(".mdx")) continue;
       var snapshot =
           snapshots.computeIfAbsent(
               new DocumentKey(unit.getAssetId(), unit.getBranchId()),
@@ -366,7 +364,20 @@ public class AiTranslateService {
                               Objects.equals(reference.tmTextUnitId(), unit.getTmTextUnitId())
                                   && Objects.equals(reference.source(), unit.getSource())
                                   && Objects.equals(reference.target(), unit.getTarget())))
-          .ifPresent(document -> contexts.put(unit.getTmTextUnitId(), document));
+          .ifPresentOrElse(
+              document -> contexts.put(unit.getTmTextUnitId(), document),
+              () ->
+                  contexts.put(
+                      unit.getTmTextUnitId(),
+                      new AiTranslateDocumentContextProvider.Snapshot(
+                          unit.getAssetId(),
+                          unit.getAssetExtractionId(),
+                          "UNKNOWN",
+                          List.of(),
+                          -1,
+                          false,
+                          unit.getBranchId(),
+                          null)));
     }
     return contexts;
   }
@@ -390,7 +401,11 @@ public class AiTranslateService {
                     + ":"
                     + document.branchId()
                     + ":"
+                    + document.assetExtractionId()
+                    + ":"
                     + document.sourceRevision()
+                    + ":"
+                    + document.complete()
                     + ":"
                     + screenshotGroup.screenshotUUID();
         result

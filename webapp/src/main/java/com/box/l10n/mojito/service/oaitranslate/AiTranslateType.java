@@ -82,7 +82,9 @@ public enum AiTranslateType {
         In a document request, translate only the IDs in "selectedTextUnitIds". Look up each ID in
         "document.units". Other units supply bilingual context for terminology and agreement. Keep
         each translation within its own source text, even when adjacent units form a sentence.
-        Read MDX blocks by position. The structure identifies headings and other blocks.
+        MDX_BLOCKS and EXPLICIT_ASSET establish reading order by position. SOURCE_USAGES lists
+        occurrences within individual files. UNKNOWN supplies no reading order: IDs and array order
+        do not establish adjacency.
         Positions describe this revision. Gaps and partial coverage can hide intervening text.
         Unavailable coverage supplies only the requested text. A stale target belongs to an earlier
         source, identified by "previousSource" when available. An unknown target state gives no

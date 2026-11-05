@@ -1,5 +1,7 @@
 package com.box.l10n.mojito.service.oaitranslate;
 
+import com.box.l10n.mojito.entity.Asset;
+import com.box.l10n.mojito.entity.AssetExtraction;
 import com.box.l10n.mojito.entity.AssetExtractionByBranch;
 import com.box.l10n.mojito.entity.AssetExtractionByBranch_;
 import com.box.l10n.mojito.entity.AssetExtraction_;
@@ -24,7 +26,11 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.hibernate.Session;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
@@ -36,9 +42,11 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Reads one current branch extraction and its aligned targets without loading entity graphs. */
+/** Reads current asset membership, aligned targets and usage locations without entity graphs. */
 @Repository
 public class AiTranslateDocumentContextQueries {
+  static final int MAX_USAGES = 10_000;
+
   private final EntityManager entityManager;
 
   public AiTranslateDocumentContextQueries(EntityManager entityManager) {
@@ -62,9 +70,25 @@ public class AiTranslateDocumentContextQueries {
         || rowSize.characters() > AiTranslateDocumentContextProvider.MAX_CHARACTERS) {
       return Optional.empty();
     }
+    // Merged extraction usages cannot be attributed to a single branch.
+    Size usageSize = branchId == null ? new Size(0, 0) : usageSize(cb, repositoryId, document);
+    if (usageSize.count() > MAX_USAGES
+        || usageSize.characters() + rowSize.characters()
+            > AiTranslateDocumentContextProvider.MAX_CHARACTERS) {
+      return Optional.empty();
+    }
     List<Row> rows = loadRows(cb, repositoryId, document, localeId);
     if (rows.size() != rowSize.count()) return Optional.empty();
-    return Optional.of(new Data(document, List.copyOf(rows)));
+    if (branchId == null) return Optional.of(new Data(document, rows, Map.of()));
+    List<Usage> locations = loadUsages(cb, repositoryId, document);
+    if (locations.size() != usageSize.count()) return Optional.empty();
+    Map<Long, List<String>> usages = new LinkedHashMap<>();
+    for (Usage usage : locations) {
+      usages
+          .computeIfAbsent(usage.textUnitId(), ignored -> new ArrayList<>())
+          .add(usage.location());
+    }
+    return Optional.of(new Data(document, rows, usages));
   }
 
   private record Members(JpaFrom<?, AssetTextUnit> assetUnit, JpaFrom<?, TMTextUnit> textUnit) {}
@@ -82,7 +106,9 @@ public class AiTranslateDocumentContextQueries {
     var revision = extraction.get(AssetExtraction_.contentMd5);
     query.where(
         cb.equal(extraction.get(AssetExtraction_.id), document.assetExtractionId()),
-        cb.equal(revision, document.sourceRevision()),
+        document.sourceRevision() == null
+            ? revision.isNull()
+            : cb.equal(revision, document.sourceRevision()),
         cb.equal(asset.get(Asset_.id), document.assetId()),
         cb.equal(asset.get(Asset_.repository).get(Repository_.id), repositoryId),
         cb.equal(assetUnit.get(AssetTextUnit_.assetExtraction), extraction),
@@ -137,6 +163,16 @@ public class AiTranslateDocumentContextQueries {
     return entityManager.createQuery(query).getSingleResult();
   }
 
+  private Size usageSize(HibernateCriteriaBuilder cb, Long repositoryId, Metadata document) {
+    var query = cb.createQuery(Size.class);
+    var members = joinMembers(cb, query, repositoryId, document);
+    var location = members.assetUnit().join(AssetTextUnit_.usages);
+    query.select(
+        cb.construct(
+            Size.class, cb.count(location), cb.coalesce(cb.sumAsLong(cb.length(location)), 0L)));
+    return entityManager.createQuery(query).getSingleResult();
+  }
+
   private List<Row> loadRows(
       HibernateCriteriaBuilder cb, Long repositoryId, Metadata document, Long localeId) {
     var query = cb.createQuery(Row.class);
@@ -157,7 +193,8 @@ public class AiTranslateDocumentContextQueries {
                 targets.variant().get(TMTextUnitVariant_.content),
                 targets.variant().get(TMTextUnitVariant_.status),
                 targets.variant().get(TMTextUnitVariant_.includedInLocalizedFile),
-                targets.previousSource()))
+                targets.previousSource(),
+                assetUnit.get(AssetTextUnit_.contextPosition)))
         .orderBy(cb.asc(id));
     return entityManager
         .createQuery(query)
@@ -165,13 +202,43 @@ public class AiTranslateDocumentContextQueries {
         .getResultList();
   }
 
+  private record Usage(Long textUnitId, String location) {}
+
+  private List<Usage> loadUsages(
+      HibernateCriteriaBuilder cb, Long repositoryId, Metadata document) {
+    var query = cb.createQuery(Usage.class);
+    var members = joinMembers(cb, query, repositoryId, document);
+    var id = members.textUnit().get(TMTextUnit_.id);
+    var location = members.assetUnit().join(AssetTextUnit_.usages);
+    query.select(cb.construct(Usage.class, id, location)).orderBy(cb.asc(id), cb.asc(location));
+    return entityManager.createQuery(query).setMaxResults(MAX_USAGES + 1).getResultList();
+  }
+
   private List<Metadata> loadMetadata(
       HibernateCriteriaBuilder cb, Long repositoryId, Long assetId, Long branchId, Long localeId) {
     var query = cb.createQuery(Metadata.class);
-    var mapping = query.from(AssetExtractionByBranch.class);
-    var asset = mapping.join(AssetExtractionByBranch_.asset);
-    var extraction = mapping.join(AssetExtractionByBranch_.assetExtraction);
-    var branch = mapping.join(AssetExtractionByBranch_.branch);
+    List<Predicate> filters = new ArrayList<>();
+    Path<Asset> asset;
+    Path<AssetExtraction> extraction;
+    Expression<Long> selectedBranchId;
+
+    if (branchId == null) {
+      var currentAsset = query.from(Asset.class);
+      asset = currentAsset;
+      extraction = currentAsset.join(Asset_.lastSuccessfulAssetExtraction);
+      selectedBranchId = cb.nullLiteral(Long.class);
+    } else {
+      var mapping = query.from(AssetExtractionByBranch.class);
+      asset = mapping.join(AssetExtractionByBranch_.asset);
+      extraction = mapping.join(AssetExtractionByBranch_.assetExtraction);
+      var branch = mapping.join(AssetExtractionByBranch_.branch);
+      selectedBranchId = branch.get(Branch_.id);
+      filters.add(cb.equal(selectedBranchId, branchId));
+      filters.add(cb.equal(branch.get(Branch_.repository), asset.get(Asset_.repository)));
+      filters.add(cb.equal(branch.get(Branch_.deleted), cb.literal(false)));
+      filters.add(cb.equal(mapping.get(AssetExtractionByBranch_.deleted), cb.literal(false)));
+    }
+
     var repository = asset.get(Asset_.repository);
     var locales = query.subquery(Long.class);
     var locale = locales.from(RepositoryLocale.class);
@@ -181,28 +248,21 @@ public class AiTranslateDocumentContextQueries {
             cb.equal(locale.get(RepositoryLocale_.repository).get(Repository_.id), repositoryId),
             cb.equal(locale.get(RepositoryLocale_.locale).get(Locale_.id), localeId));
 
+    filters.add(cb.equal(repository.get(Repository_.id), repositoryId));
+    filters.add(cb.equal(asset.get(Asset_.id), assetId));
+    filters.add(cb.equal(asset.get(Asset_.deleted), cb.literal(false)));
+    filters.add(cb.equal(extraction.get(AssetExtraction_.asset), asset));
+    filters.add(cb.exists(locales));
     query
         .select(
             cb.construct(
                 Metadata.class,
                 asset.get(Asset_.id),
-                branch.get(Branch_.id),
+                selectedBranchId,
                 extraction.get(AssetExtraction_.id),
                 extraction.get(AssetExtraction_.contentMd5),
                 asset.get(Asset_.path)))
-        .where(
-            cb.equal(repository.get(Repository_.id), repositoryId),
-            cb.equal(asset.get(Asset_.id), assetId),
-            cb.equal(branch.get(Branch_.id), branchId),
-            cb.equal(branch.get(Branch_.repository), repository),
-            cb.equal(mapping.get(AssetExtractionByBranch_.deleted), cb.literal(false)),
-            cb.equal(branch.get(Branch_.deleted), cb.literal(false)),
-            cb.equal(asset.get(Asset_.deleted), cb.literal(false)),
-            cb.equal(extraction.get(AssetExtraction_.asset), asset),
-            extraction.get(AssetExtraction_.contentMd5).isNotNull(),
-            extraction.get(AssetExtraction_.filterOptionsMd5).isNotNull(),
-            cb.like(cb.lower(asset.get(Asset_.path)), "%.mdx"),
-            cb.exists(locales));
+        .where(filters.toArray(Predicate[]::new));
     return entityManager.createQuery(query).setMaxResults(2).getResultList();
   }
 
@@ -222,7 +282,16 @@ public class AiTranslateDocumentContextQueries {
       String target,
       TMTextUnitVariant.Status status,
       Boolean includedInLocalizedFile,
-      String previousSource) {}
+      String previousSource,
+      Integer contextPosition) {}
 
-  public record Data(Metadata metadata, List<Row> rows) {}
+  public record Data(
+      Metadata metadata, List<Row> rows, Map<Long, List<String>> usagesByTextUnitId) {
+    public Data {
+      rows = List.copyOf(rows);
+      Map<Long, List<String>> copied = new LinkedHashMap<>();
+      usagesByTextUnitId.forEach((id, locations) -> copied.put(id, List.copyOf(locations)));
+      usagesByTextUnitId = Map.copyOf(copied);
+    }
+  }
 }

@@ -158,22 +158,28 @@ Older clients that always send `USAGES` continue to request it explicitly.
 
 - `USAGES`: other strings sharing source usage paths with the current string.
 - `ID_PREFIX`: other strings whose ID shares the segment before the first dot.
-- `ASSET`: shared current-branch document context for supported MDX requests; otherwise source-only asset context ordered by name and then numeric ID.
+- `ASSET`: online document mode can share aligned source and target strings from an ordinary or virtual asset. Text-unit mode, legacy Batch and single-output modes use source-only context.
 - `NONE`: no related strings.
 
 Choose **Text units (v1)** (`TARGET_ONLY_NEW`) for the original translation prompt and text-unit
 JSON. **Document context (v1)** (`TARGET_ONLY_DOCUMENT_V1`) uses a document-aware prompt. Choose
 the mode in AI Translate or pass its identifier to `--translate-type` on the CLI.
 
-Online `TARGET_ONLY_DOCUMENT_V1` requests using `ASSET` can group selected units from a retained MDX asset
-with matching current-branch source content and targets. The request contains one aligned list in
-current template order and explicit selected IDs. Only those IDs may be translated or imported.
-Small documents supply all extracted units; larger documents prioritize nearby blocks and headings,
-mark omissions, and split selections within a 32,768-byte serialized JSON limit and 64 selected
-units per request. These are input limits, not model-token or output guarantees. Missing/unsupported
-templates use the source-only fallback below. Imported modules are separate assets; this does not
-provide a composed page snapshot. Screenshot, source-rule, and plural-guidance boundaries can
-still split a document into multiple requests.
+Online `TARGET_ONLY_DOCUMENT_V1` requests using `ASSET` group selected units from the same asset and
+current extraction, with aligned current target translations. Ordinary assets use the selected
+branch; branchless and virtual assets use their current asset extraction. No raw file or specific
+format is required. Only the selected IDs may be translated or imported.
+
+Small assets supply all source/target units, even when no reading order is known. Verified MDX
+templates and complete unique `contextPosition` values supply asset order. Current branch usage
+references supply separate source-file scopes and line/column positions. If full context exceeds
+the 32,768-byte serialized JSON limit, requests prioritize shared files and nearby positioned
+units, or selected text alone when no relevant location is available. Missing inventory is marked
+`unavailable`, with unknown counts of `-1`; partial context identifies omitted unit counts. No
+alphabetical prefix is substituted as document context. At most 64 selected units share a request.
+These limits apply to input JSON, not the complete model context or generated output. Screenshot,
+source-rule and plural-guidance boundaries can still split requests. Imported modules remain
+separate assets.
 
 Source-only context modes stay within the merged asset extraction, never another asset or repository,
 and exclude the current string. Context contains source text and comments. Their existing budget is
@@ -187,7 +193,7 @@ mode is captured in the queued task and run history; configuration changes do no
 queued tasks. Saving the page makes included repositories eligible for reconsideration, like other
 automation settings saves. Context choices do not add repositories to automation or change locale
 exclusions or source limits. Legacy Batch retains its source-only context and request grouping;
-combining selected MDX units in one online request is independent of provider Batch submission.
+combining selected asset units in one online request is independent of provider Batch submission.
 
 
 ### Explicit virtual-asset context order
@@ -199,7 +205,8 @@ unit, including when editing its source. Supply its current position to keep it.
 An incremental update (`POST`) leaves units outside the request and their positions intact.
 A full replacement (`PUT`) removes units outside the request. Input-array order and database IDs
 never establish reading order.
-The source and localized virtual-asset reads return the saved position.
+The source and localized virtual-asset reads return the saved position. A complete set of unique
+positions can guide shared translation context; missing or duplicate positions mean order is unknown.
 Migration `V131__Asset_Text_Unit_Context_Position.sql` adds nullable storage without inventing
 positions for existing assets.
 

@@ -67,7 +67,8 @@ final class AiTranslateDocumentRequest {
       TextUnit.ExistingTarget existingTarget,
       String targetState,
       String previousSource,
-      List<TextUnit.GlossaryTerm> glossaryTerms) {}
+      List<TextUnit.GlossaryTerm> glossaryTerms,
+      List<AiTranslateDocumentContextProvider.Occurrence> occurrences) {}
 
   List<CompletionDocumentInput> build(String locale, Snapshot snapshot, List<TextUnit> selected) {
     Objects.requireNonNull(locale, "locale");
@@ -118,6 +119,7 @@ final class AiTranslateDocumentRequest {
                     : selectedUnit.existingTarget().content(),
                 selectedUnit.existingTarget() == null ? "missing" : "unknown",
                 null,
+                List.of(),
                 selectedUnit.existingTarget() != null
                     && selectedUnit.existingTarget().hasBrokenPlaceholders()));
       }
@@ -160,8 +162,19 @@ final class AiTranslateDocumentRequest {
     }
     Set<Long> included = new HashSet<>(selectedIds);
     // Stable identity is not a location. An unordered large scope has no defensible neighborhood.
-    if (!scope.ordered()) {
-      return input(locale, scope, selectedIds, included);
+    List<Long> candidates;
+    if (scope.ordered()) {
+      candidates = contextCandidates(scope, selectedIds);
+    } else {
+      Set<String> paths = selectedPaths(scope, selectedIds);
+      Set<Long> sameFiles = new HashSet<>(included);
+      scope.contextById().values().stream()
+          .filter(unit -> unit.occurrences().stream().anyMatch(o -> paths.contains(o.scope())))
+          .map(AiTranslateDocumentContextProvider.Unit::tmTextUnitId)
+          .forEach(sameFiles::add);
+      CompletionDocumentInput scoped = input(locale, scope, selectedIds, sameFiles);
+      if (fits(scoped)) return scoped;
+      candidates = usageCandidates(scope, selectedIds, paths);
     }
     // Compact JSON array elements are separated by a single comma. The envelope changes
     // with the omitted count and coverage, so size it for the next accepted element.
@@ -169,7 +182,7 @@ final class AiTranslateDocumentRequest {
         size(input(locale, scope, selectedIds, included))
             - size(input(locale, scope, selectedIds, List.of(), included.size()));
     int budget = unitBudget(locale, scope, selectedIds, included.size() + 1);
-    for (Long id : contextCandidates(scope, selectedIds)) {
+    for (Long id : candidates) {
       int bytes =
           referenceBytes.computeIfAbsent(
               id, key -> size(convert(scope.contextById().get(key), null)));
@@ -215,6 +228,61 @@ final class AiTranslateDocumentRequest {
     return List.copyOf(candidates);
   }
 
+  private static Set<String> selectedPaths(Scope scope, List<Long> selectedIds) {
+    Set<String> paths = new HashSet<>();
+    selectedIds.forEach(
+        id ->
+            scope
+                .contextById()
+                .get(id)
+                .occurrences()
+                .forEach(occurrence -> paths.add(occurrence.scope())));
+    return paths;
+  }
+
+  private record Located(Long id, AiTranslateDocumentContextProvider.Occurrence occurrence) {}
+
+  private List<Long> usageCandidates(Scope scope, List<Long> selectedIds, Set<String> paths) {
+    List<List<Located>> files = new ArrayList<>();
+    List<List<Integer>> anchorsByFile = new ArrayList<>();
+    for (String path : paths.stream().sorted().toList()) {
+      List<Located> locations =
+          scope.contextById().values().stream()
+              .flatMap(
+                  unit ->
+                      unit.occurrences().stream()
+                          .filter(o -> path.equals(o.scope()) && o.line() != null)
+                          .map(o -> new Located(unit.tmTextUnitId(), o)))
+              .sorted(
+                  Comparator.comparing((Located l) -> l.occurrence().line())
+                      .thenComparing(
+                          l -> l.occurrence().column(),
+                          Comparator.nullsFirst(Comparator.naturalOrder()))
+                      .thenComparing(Located::id))
+              .toList();
+      List<Integer> anchors = new ArrayList<>();
+      for (int i = 0; i < locations.size(); i++) {
+        if (selectedIds.contains(locations.get(i).id())) anchors.add(i);
+      }
+      files.add(locations);
+      anchorsByFile.add(anchors);
+    }
+    Set<Long> candidates = new LinkedHashSet<>();
+    int largest = files.stream().mapToInt(List::size).max().orElse(0);
+    for (int radius = 1; radius < largest; radius++) {
+      for (int file = 0; file < files.size(); file++) {
+        List<Located> locations = files.get(file);
+        for (int anchor : anchorsByFile.get(file)) {
+          if (anchor - radius >= 0) candidates.add(locations.get(anchor - radius).id());
+          if (anchor + radius < locations.size())
+            candidates.add(locations.get(anchor + radius).id());
+        }
+      }
+    }
+    candidates.removeAll(selectedIds);
+    return List.copyOf(candidates);
+  }
+
   private static int headingDepth(String structure) {
     if (structure != null && structure.length() == 9 && structure.startsWith("heading:")) {
       int depth = structure.charAt(8) - '0';
@@ -243,6 +311,7 @@ final class AiTranslateDocumentRequest {
     List<Unit> units =
         scope.contextById().values().stream()
             .filter(unit -> included.contains(unit.tmTextUnitId()))
+            .sorted(contextOrder(scope, selectedIds))
             .map(
                 unit ->
                     convert(
@@ -257,8 +326,11 @@ final class AiTranslateDocumentRequest {
   private CompletionDocumentInput input(
       String locale, Scope scope, List<Long> selectedIds, List<Unit> units, int includedCount) {
     Snapshot snapshot = scope.snapshot();
-    int totalUnits = Math.max(snapshot.totalUnitCount(), scope.contextById().size());
-    int omittedUnits = totalUnits - includedCount;
+    int totalUnits =
+        snapshot.totalUnitCount() < 0
+            ? -1
+            : Math.max(snapshot.totalUnitCount(), scope.contextById().size());
+    int omittedUnits = totalUnits < 0 ? -1 : totalUnits - includedCount;
     boolean complete = snapshot.complete() && !scope.missingSelected() && omittedUnits == 0;
     return new CompletionDocumentInput(
         locale,
@@ -269,10 +341,32 @@ final class AiTranslateDocumentRequest {
             snapshot.assetExtractionId(),
             snapshot.sourceRevision(),
             scope.missingSelected() ? "UNKNOWN" : snapshot.order(),
-            complete ? "complete" : "partial",
+            totalUnits < 0 ? "unavailable" : complete ? "complete" : "partial",
             totalUnits,
             omittedUnits,
             units));
+  }
+
+  private Comparator<AiTranslateDocumentContextProvider.Unit> contextOrder(
+      Scope scope, List<Long> selectedIds) {
+    if (scope.ordered())
+      return Comparator.comparingInt(AiTranslateDocumentContextProvider.Unit::position);
+    Set<String> paths = selectedPaths(scope, selectedIds);
+    Comparator<AiTranslateDocumentContextProvider.Occurrence> locations =
+        Comparator.comparing(AiTranslateDocumentContextProvider.Occurrence::scope)
+            .thenComparing(
+                AiTranslateDocumentContextProvider.Occurrence::line,
+                Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(
+                AiTranslateDocumentContextProvider.Occurrence::column,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+    return Comparator.comparing(
+        unit ->
+            unit.occurrences().stream()
+                .filter(o -> paths.isEmpty() || paths.contains(o.scope()))
+                .min(locations)
+                .orElse(null),
+        Comparator.nullsLast(locations));
   }
 
   private static Unit convert(AiTranslateDocumentContextProvider.Unit context, TextUnit selected) {
@@ -289,7 +383,8 @@ final class AiTranslateDocumentRequest {
                   context.target(), null, context.hasBrokenPlaceholders(), null),
           context.targetState(),
           context.previousSource(),
-          List.of());
+          List.of(),
+          context.occurrences());
     }
     String target = selected.existingTarget() == null ? null : selected.existingTarget().content();
     boolean sameTarget = Objects.equals(target, context.target());
@@ -302,7 +397,8 @@ final class AiTranslateDocumentRequest {
         selected.existingTarget(),
         target == null ? "missing" : sameTarget ? context.targetState() : "unknown",
         sameTarget ? context.previousSource() : null,
-        selected.glossaryTerms());
+        selected.glossaryTerms(),
+        context.occurrences());
   }
 
   private boolean fits(CompletionDocumentInput input) {
@@ -319,7 +415,7 @@ final class AiTranslateDocumentRequest {
       Map<Long, TextUnit> selectedById,
       boolean missingSelected) {
     boolean ordered() {
-      return !missingSelected && "MDX_BLOCKS".equals(snapshot.order());
+      return !missingSelected && Set.of("MDX_BLOCKS", "EXPLICIT_ASSET").contains(snapshot.order());
     }
   }
 }
