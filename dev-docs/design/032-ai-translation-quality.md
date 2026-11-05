@@ -1,5 +1,12 @@
 # AI Translation and Review Quality
 
+The [contextual translation redesign](041-contextual-ai-translation.md) proposes
+a shared evidence contract for generation, review and replay, including product
+scopes across resource bundles, PR feedback and concurrent updates. Its
+[audited synthetic pilot](../investigations/2026-11-05-translation-context-pilot.md)
+motivates experiments; it does not establish production superiority or change
+the implemented contracts below.
+
 ## Intended outcome
 
 Generate faithful, natural translations with the available source and terminology context. Reject

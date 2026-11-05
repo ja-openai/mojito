@@ -78,3 +78,12 @@ The `/api/monitoring/search-index/**` endpoints inherit Mojito's existing admin-
 security rule. Managed staging/production provisioning must include the four required analysis
 plugins. Authenticated remote access, incremental synchronization, deletion propagation, and
 embedding generation remain follow-up work.
+
+For translation-quality retrieval, use indexed results as candidate identities
+and load current aligned targets from Mojito before generating translations.
+Indexed `isCurrent` and stored target text alone cannot establish current approval,
+membership or source alignment. The
+[semantic retrieval investigation](../investigations/2026-11-05-semantic-translation-retrieval.md)
+compares this index as a lexical control with hosted semantic search and describes
+source-only indexing, target hydration, update/delete lifecycle and conflict checks.
+The reserved vector field is not an implemented semantic retrieval path.

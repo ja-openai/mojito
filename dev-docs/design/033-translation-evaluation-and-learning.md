@@ -12,6 +12,13 @@ a proposal; the pilot does not establish production linguistic gains or full gen
 
 ## Recommendation
 
+November 5 update: the [context-quality pilot](../investigations/2026-11-05-translation-context-pilot.md)
+adds an audited diagnostic comparison of evidence, grouping, prompts, review and
+representations. It remains synthetic and lacks human adjudication or production
+replay. The [integrated architecture](041-contextual-ai-translation.md) turns those
+findings into shared snapshot, size/lifecycle, PR-feedback and retrieval experiments
+without claiming a production winner.
+
 Build the evaluation workflow inside Mojito, with an independently runnable experiment worker.
 Mojito should own reviewed examples, product context, terminology, candidate configurations,
 human comparisons, and release decisions. Reuse tools for execution and optimization rather than
@@ -293,10 +300,13 @@ that more glossary entries always improve product translation.
 
 ### 4. Context optimization
 
-Begin with existing `NONE`, `USAGES`, `ID_PREFIX`, and `ASSET` related-string options. Compare source only,
-source plus description, targeted neighboring strings, screenshots, and combinations under fixed
-budgets. Test retrieval ranking, freshness, relevant target examples, ordering, and context size
-independently before testing interactions with prompt/glossary changes.
+Compare existing `NONE`, `USAGES`, `ID_PREFIX`, and `ASSET` context options while
+distinguishing execution paths. Online `TARGET_ONLY_NEW` now has shared bilingual
+`ASSET` context for ordinary and virtual assets; legacy Batch and single-output
+modes retain source-only context. Establish a full bilingual document baseline
+when the complete request fits the model, then compare relevant neighborhoods,
+screenshots and retrieved examples. Test retrieval ranking, freshness, ordering
+and context size independently before combining prompt/glossary changes.
 
 For example, a short label such as “Archive” needs its role and action semantics. If a screenshot
 or description resolves the ambiguity, preserve that evidence and test other similarly ambiguous
@@ -311,12 +321,31 @@ generator context independently and combine local error judgments with document-
 [MetaDocEval, 2026](https://aclanthology.org/2026.eamt-1.19/).
 
 For document assets, keep storage granularity, context selection, representation, request grouping,
-and instructions separate. Mojito can retain stable text units while supplying ordered blocks or
-the exact original source as context and generating several units together. `ASSET` currently
-selects bounded source/comment peers in name order; it does not pass the original document or
-make generation document-wide. The [MDX investigation](../investigations/2026-10-16-mdx-translation-quality.md)
-and [runnable Japanese/French pilot](../../dev-tools/translation-eval/MDX-README.md) compare these
-choices using production MDX parsing and reconstruction. They do not add production context modes.
+and instructions separate. The [current document contract](040-ai-document-translation.md)
+supplies aligned units, explicit selection and known order without requiring a
+specific format. Its application bounds are not a measured quality optimum.
+The dated [MDX investigation](../investigations/2026-10-16-mdx-translation-quality.md)
+and [Japanese/French pilot](../../dev-tools/translation-eval/MDX-README.md) compare
+earlier choices using production parsing and reconstruction; they do not establish
+full production generation parity or retrieval quality.
+
+The [semantic retrieval investigation](../investigations/2026-11-05-semantic-translation-retrieval.md)
+defines document-only, document plus lexical examples, and document plus semantic
+examples as controlled arms. Preserve identical base context and policy; freeze
+the retrieval corpus and exclude held-out answers and near duplicates. For references
+from a mutable candidate index, IDs must be hydrated and validated against current Mojito
+source/target state before generation. Target edits need no source re-embedding.
+Test stale/deleted hits, eligibility changes and generation-time races separately
+from blinded linguistic quality. App-controlled search, custom model-driven search
+and hosted File Search are distinct integration experiments, with no measured
+winner yet.
+
+Also compare isolated per-run bilingual snapshots and exact-manifest reuse, plus
+periodic baselines with a searchable layer of saved changes. The latter must
+resolve edits/deletions and current approval before context reaches the model,
+and preserve changes newer than each consolidation checkpoint. Test whether a
+recent confirmed correction improves subsequent related translations before
+reindexing; this feedback through context is distinct from model-weight adaptation.
 
 Repository optimization should eventually resolve a versioned localization profile from the
 database: shared audience, terminology, locale and context policy, with separate Translate and

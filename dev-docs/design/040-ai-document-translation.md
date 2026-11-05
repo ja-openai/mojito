@@ -1,5 +1,12 @@
 # Document context for AI translation
 
+This note describes the implemented shared asset-context contract and its limits.
+The broader [translation architecture](041-contextual-ai-translation.md) covers
+document/product scopes, resource bundles, PR evidence, shared review snapshots,
+update correctness and quality gates. Its
+[synthetic pilot](../investigations/2026-11-05-translation-context-pilot.md) tests
+context hypotheses, not production quality or safe routing thresholds.
+
 ## Intended behavior and implementation boundary
 
 Translate the selected passages of a short page as part of one coherent document.
@@ -186,9 +193,36 @@ provides semantic and keyword retrieval over configured vector stores. The API
 hosts execution, but the application still creates/indexes the store and enables
 the tool for a request. Retrieval brings selected results into context; it does
 not certify that the whole bilingual document was supplied. A future retrieval
-variant must preserve asset/branch/revision filters, align source and targets,
+variant must preserve asset/branch/revision scope, align source and targets,
 and report actual coverage. The implementation currently uses inline JSON and
 neither uploads document files nor invokes File Search.
+
+The [semantic retrieval investigation](../investigations/2026-11-05-semantic-translation-retrieval.md)
+recommends comparing the same full bilingual document with and without approved
+examples from other assets, with lexical retrieval as a control. Start with
+application-controlled search over source records, then hydrate current target
+translations and eligibility from Mojito before exposing references to the model.
+Compare that with an isolated bilingual snapshot captured and fully indexed for
+each document run, or reuse of a verified identical completed snapshot. Refreshing
+once per run does not require uploading again for every selected unit or model call.
+Fresh uploads preserve any source/target semantic staleness already in Mojito.
+Another candidate is a periodic baseline plus recent saved changes, merged in the
+application before context construction. Search the recent layer as well as the
+baseline so newly relevant examples can be found before reindexing. An old file
+plus a corrections file does not guarantee this behavior. Preserve membership,
+order, approval and changes newer than the baseline's consolidation checkpoint.
+Target-only edits need no source re-embedding; delayed source indexing can still
+reduce recall. File-level filters and periodic refresh do not establish freshness.
+Direct hosted File Search over mutable bilingual records bypasses this hydration
+gate; a custom model-called search function can enforce it. Frozen corpora and
+versioned stable guidance remain useful hosted-tool alternatives to evaluate.
+
+The investigation also identifies a separate generation/import race: current
+AI import has no generation-time expected-source/target check. A live retrieval
+rollout needs transactional conflict handling for selected results and changed
+reference dependencies. These additions are proposed, not part of the current
+document context implementation. Retrieval never expands selected output/import
+membership or automatically applies dependent-edit suggestions.
 
 The [ChatGPT Enterprise upload guide](https://help.openai.com/en/articles/10029836-optimizing-file-uploads-in-chatgpt-enterprise)
 describes combining text placed directly into context with additional content
