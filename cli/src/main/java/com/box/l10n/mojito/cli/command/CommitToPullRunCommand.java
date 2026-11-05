@@ -4,7 +4,6 @@ import com.beust.jcommander.Parameter;
 import com.beust.jcommander.Parameters;
 import com.box.l10n.mojito.cli.command.param.Param;
 import com.box.l10n.mojito.cli.console.ConsoleWriter;
-import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.rest.client.CommitClient;
 import com.box.l10n.mojito.rest.entity.Repository;
 import java.nio.file.Path;
@@ -55,13 +54,9 @@ public class CommitToPullRunCommand extends Command {
 
   @Autowired CommandHelper commandHelper;
 
-  @Autowired ObjectMapper objectMapper;
-
   @Autowired CommitClient commitClient;
 
   Repository repository;
-
-  String pullRunName;
 
   @Override
   public void execute() throws CommandException {

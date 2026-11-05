@@ -6,7 +6,6 @@ import com.box.l10n.mojito.JSR310Migration;
 import com.box.l10n.mojito.cli.command.param.Param;
 import com.box.l10n.mojito.cli.console.ConsoleWriter;
 import com.box.l10n.mojito.rest.client.CommitClient;
-import com.box.l10n.mojito.rest.client.RepositoryClient;
 import com.box.l10n.mojito.rest.entity.Commit;
 import com.box.l10n.mojito.rest.entity.Repository;
 import java.io.IOException;
@@ -40,8 +39,6 @@ public class CommitCreateCommand extends Command {
   @Autowired CommandHelper commandHelper;
 
   @Autowired CommitClient commitClient;
-
-  @Autowired RepositoryClient repositoryClient;
 
   @Parameter(
       names = {Param.COMMIT_HASH_LONG, Param.COMMIT_HASH_SHORT},
