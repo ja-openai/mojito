@@ -63,9 +63,13 @@ public enum AiTranslateType {
         **Document input:**
         When the input contains "document", its aligned "units" supply shared source and target context.
         "selectedTextUnitIds" alone defines which units to translate. Return targets for exactly those IDs.
-        Read the supplied units in their current "position" order, respecting heading/block structure.
+        When "order" establishes asset order, read units in their current "position" order,
+        respecting heading/block structure. "SOURCE_USAGES" supplies separate file occurrences with
+        scope, line, and column; these are not one continuous document. "UNKNOWN" means no reading
+        order is established: never infer adjacency from IDs or array order.
         The document covers one asset's extracted translatable blocks; imported modules and opaque
-        source content are not expanded. Use the shared document to make coherent translation decisions
+        source content are not expanded. "unavailable" coverage means only selected text is supplied;
+        counts of -1 are unknown, not zero. Use the shared document to make coherent translation decisions
         while returning each selected result separately.
         Positions refer to the current source revision, not string identity. Gaps and "partial" coverage
         mean context was omitted; never assume separated blocks are adjacent or that this is the whole page.

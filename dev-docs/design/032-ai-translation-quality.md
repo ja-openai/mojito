@@ -50,17 +50,23 @@ scheduled automation, and automation's **Run now** capture the resolved mode in 
 and run history. UI and CLI defaults inherit server resolution instead of sending an explicit
 `USAGES` choice.
 
-For online `TARGET_ONLY_NEW`, `ASSET` uses shared, aligned source/target context when a retained MDX
-asset template can be matched to the selected units in the current branch. It groups compatible
-selected units, preserves current template order, and bounds each serialized document request.
-Unselected units remain reference material and never enter the importer. See
-[document translation](040-ai-document-translation.md) for selection, position provenance, limits,
-and unsupported cases. Screenshot, source-rule, and plural-guidance boundaries still split requests.
+For online `TARGET_ONLY_NEW`, `ASSET` uses shared, aligned source/target context
+for extracted and virtual assets. It groups compatible selected units and
+includes the complete asset when it fits. Current MDX template order, explicit
+virtual positions, and source-file usage occurrences can enrich that context;
+none is required to supply bilingual references. Larger requests use relevant
+neighbors where positions are reliable, or selected-only context with explicit
+partial/unavailable coverage. Unselected units never enter the importer. See
+[document translation](040-ai-document-translation.md) for provenance, selection,
+size limits, and quality evaluation. Screenshot, source-rule, and plural-guidance
+boundaries still split requests.
 
-Other assets and legacy Batch retain source-only `ASSET` context: other strings/comments from the
-merged asset extraction, sorted by name then ID and retaining a prefix within an estimated 10,000
-characters. That fallback is not document order or proximity selection. `USAGES` and `ID_PREFIX`
-remain unchanged. Both online and legacy Batch execution use the same mode resolution.
+Legacy Batch and single-output modes retain source-only `ASSET` context: other
+strings/comments from the merged asset extraction, sorted by name then ID and
+retaining a prefix within an estimated 10,000 characters. That path is not
+proximity selection. `USAGES` and `ID_PREFIX` remain unchanged. Online and legacy
+Batch execution use the same mode-resolution settings, with these execution
+capabilities distinguished.
 See the [configuration reference](../../docs/_docs/refs/configurations.md#ai-translation-context)
 for modes, matching rules, examples, and automation eligibility limits.
 

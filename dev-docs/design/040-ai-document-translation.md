@@ -9,32 +9,36 @@ translation the selection can contain every unit. On later updates only selected
 new or changed units are eligible for output and import; all other translations,
 including human edits, remain reference material.
 
-The implementation upgrades the existing `ASSET` context
-mode only for online `TARGET_ONLY_NEW` requests backed by a verified current
-branch MDX source template. It loads that source blob, parses its structure, and
-aligns current targets to its extracted units. The broader alternatives below
-are design options, not implemented behavior. Generic catalog support requires
-credible occurrence metadata;
-it should not be implied by an asset ID alone. The first stage introduces no
-separate configuration switch and does not change generic catalog context, the
-legacy provider Batch path, or single-output translation modes. Deployment
-configuration and local implementation are separate states.
+The implementation upgrades `ASSET` context for online `TARGET_ONLY_NEW` requests
+for any extracted or virtual asset. Source/target alignment does not depend on a
+file format, raw template, or known reading order. Small assets can supply all
+current source and target units. Optional metadata makes their order explicit:
+verified MDX templates, caller-supplied virtual positions, or source-file usage
+occurrences. An unordered asset still supplies bilingual reference context; it
+must not be presented as a coherent ordered document merely because its units
+share an asset ID.
+
+This introduces no separate context-mode switch. Legacy provider Batch and
+single-output translation modes retain their existing context paths. Deployment
+configuration and local implementation remain separate states.
 See [AI translation quality](032-ai-translation-quality.md) for the existing
 generation, validation, repair, and import contracts.
 
 ## One aligned document, one explicit selection
 
-Use an ordered list of aligned units and a separate list of selected IDs, rather
-than a list of selected source strings accompanied by two opaque full-document
-strings. Separate source and target strings become difficult to align when a
-translation is missing, source text has changed, or repeated text occurs in the
+Use a list of aligned units, explicit ordering metadata where available, and a
+separate list of selected IDs. This is the implemented representation; readable
+anchored documents remain an alternative to evaluate below. Separate source and
+target strings become difficult to align when a translation is missing, source text has changed, or repeated text occurs in the
 document. An aligned list makes those cases explicit and lets the importer check
 membership without reconstructing alignment from model output.
 
-The request contract below uses synthetic content. `position` is the current
-parsed block ordinal, so skipped opaque blocks can leave gaps. `complete` means
-all aligned translatable units of this asset are present, not all raw template
-content or recursively imported modules:
+The request contract below uses synthetic content and illustrates MDX ordering.
+For that ordering, `position` is the current parsed block ordinal, so skipped
+opaque blocks can leave gaps. For explicit virtual order it is the caller's
+position; otherwise it is `-1`, not a database-derived rank. `complete` means all
+aligned units of this asset are present, not all raw template content or
+recursively imported modules:
 
 ```json
 {
@@ -91,6 +95,28 @@ content or recursively imported modules:
 }
 ```
 
+For a generic asset, `branchId` or `sourceRevision` may be absent. The actual
+`assetExtractionId` still identifies the extraction read. `order: "UNKNOWN"`
+means the payload list has no asserted reading order. `order: "SOURCE_USAGES"`
+means units carry source-file occurrences such as:
+
+```json
+{
+  "tmTextUnitId": 105,
+  "position": -1,
+  "source": "Continue",
+  "occurrences": [
+    {"scope": "settings/form.tsx", "line": 18, "column": 7},
+    {"scope": "setup/confirm.tsx", "line": 42, "column": 5}
+  ]
+}
+```
+
+These are two occurrences of one translation identity, not two consecutive
+paragraphs. The source and target text appear once, and output still contains at
+most one target for that selected ID. Positions in different scopes cannot be
+compared as one document order.
+
 Descriptions, glossary matches, and available extraction metadata belong to
 their units. Shared document content appears once per request, rather than in a
 `relatedStrings` list repeated for every selected unit. The source and target are
@@ -102,7 +128,7 @@ reference, not a translation of the current source. Include `previousSource`
 only when the system has a verified relationship to that target. Do not infer
 that a target is current merely because it is nonempty; expose an unknown
 relationship when reliable provenance is unavailable. Translation review status
-is a separate concern from source/target alignment. The MDX provider obtains
+is a separate concern from source/target alignment. The context provider obtains
 `previousSource` through the current variant's persisted leveraging relationship.
 A different prior source marks the pair stale. Without that provenance, targets
 excluded from localized output, missing status, or marked translation needed
@@ -149,13 +175,27 @@ retains one inline JSON input, not this additional layout experiment.
 
 Inline anchored Markdown and uploaded Markdown are both possible transports.
 The [file-input guide](https://developers.openai.com/api/docs/guides/file-inputs)
-documents `.md` as an accepted Responses API input and text extraction for
-non-PDF text/document files. Direct `input_file` is distinct from `file_search`,
-which retrieves from chunked files. File content still consumes model context;
-uploading it does not establish better quality, unchanged extraction, or a
-single internal translation call. Any file variant must verify extracted
-content, anchors, and source revision. The current implementation uploads no
-document file and uses no retrieval tool.
+documents Markdown input and processing of file content as model input. Upload
+storage alone is not model context: content supplied through `input_file` still
+occupies the request's context budget. Either transport must preserve the same
+source/target snapshot and validate extracted text and anchors; no quality
+advantage is established merely by choosing upload over inline text.
+
+The hosted [File Search tool](https://developers.openai.com/api/docs/guides/tools-file-search)
+provides semantic and keyword retrieval over configured vector stores. The API
+hosts execution, but the application still creates/indexes the store and enables
+the tool for a request. Retrieval brings selected results into context; it does
+not certify that the whole bilingual document was supplied. A future retrieval
+variant must preserve asset/branch/revision filters, align source and targets,
+and report actual coverage. The implementation currently uses inline JSON and
+neither uploads document files nor invokes File Search.
+
+The [ChatGPT Enterprise upload guide](https://help.openai.com/en/articles/10029836-optimizing-file-uploads-in-chatgpt-enterprise)
+describes combining text placed directly into context with additional content
+retrieved from a private index. It documents a particular product workflow,
+subject to change. It does not establish a universal translation algorithm,
+prove one request processes an entire document, or define Mojito's API behavior.
+Do not copy product-specific token figures into this translation contract.
 
 ## Context provenance and request grouping
 
@@ -165,53 +205,52 @@ retain its translation while moving to another position. An insertion in the
 middle must not appear at the end merely because it has the newest database ID.
 Neither database ID order nor lexical key order proves reading order.
 
-The preexisting generic `ASSET` provider sorts by name and then ID and keeps an estimated
-10,000-character prefix. Its `USAGES` mode sorts by usage line, falling back to
-asset-text-unit ID where a line is absent. The shared limiter stops at the first
-unit that would exceed the budget. Neither path selects context by distance to
-the requested unit; a long earlier unit can hide every useful later neighbor.
-This existing behavior should not become the document-order contract.
+The former source-only `ASSET` provider sorted by name and then ID and kept an
+estimated 10,000-character prefix. `USAGES` still sorts by usage line, falling
+back to asset-text-unit ID where a line is absent. Neither is a current-document
+order contract. The online multi-unit `ASSET` path now uses shared bilingual
+context and does not fall back to that arbitrary source-only prefix.
 
 | Ordering source | What it establishes | Lifecycle and limits |
 | --- | --- | --- |
-| Current source template | The supported parser's current block order, type, depth, and line positions | Require the template for the exact asset, branch, and source revision and match parsed identities/content to the selected extraction. Reparse after insertions or reordering, including reorder-only updates. A missing, stale, unsupported, or mismatched template does not establish order. |
-| Persisted extraction ordinal | Explicit per-occurrence order without parsing at generation time | A possible broader design, not a field currently exposed by `AssetTextUnit`. It must be written for every extraction occurrence, scoped to the source revision/branch, and refreshed when unchanged units move. Store it separately from translation identity; an ordinal on a deduplicated global unit is insufficient. |
-| Source usages | A path and optional line/column for an occurrence | `AssetTextUnit` currently stores a set of usage strings, updated during extraction. Validate that positions describe the same current source snapshot; use path, line, and column together. A catalog can reference several source files, and one unit can have several occurrences. A set is not reading order, and a path without positions is not a neighbor signal. |
+| Current source template | The supported parser's current block order, type, depth, and line positions | MDX is one optional enrichment. Require the exact asset, branch, and source revision and match parsed identities/content to extraction rows. Reparse after insertions or reordering. Missing or unsupported templates leave generic context available without claiming template order. |
+| Explicit virtual position | Caller-supplied order within one virtual asset | Optional `contextPosition` is independent of translation identity. Omission preserves an existing position; explicit null clears it. Submit fresh positions when units move or are inserted. Input array order, including replacement arrays, does not itself establish reading order. |
+| Source usages | A path and optional line/column for each occurrence | Usages are refreshed from extraction input, including when unchanged identities move. Use current branch extraction rows, not merged cross-branch ordering. Keep repeated occurrences and file scopes separate. A path without a valid position does not establish proximity. |
+| No reliable position | Bilingual asset reference without asserted reading order | Include the complete asset when it fits. A large unordered scope cannot supply defensible neighbors, so use selected units with explicit partial coverage rather than infer adjacency from names or IDs. |
 
-For an MDX asset with a matching source template, `MdxDocument.blocks()` supplies
-parser order and block metadata without evaluating JavaScript. This is a
-concrete first-stage source of structure. Generic usage support should follow
-only after its revision, branch, and occurrence semantics are established.
-Repeated appearances need occurrence positions in the context representation
-even if they share one translation ID; output still contains that selected
-translation ID only once. Do not merge separate files into a fabricated document
-by sorting their paths. If different occurrences require different wording, that
-is an identity/modeling issue that grouping cannot resolve.
+Normal search DTOs can point to a merged extraction. The context query resolves
+the current extraction for the selected branch separately. Virtual assets have
+no branch and use their current successful extraction directly; a raw-source
+hash is not required. A short repeatable-read query reads the aligned locale's
+targets with the source rows and applies loading bounds. Source identity and the
+selected existing target must match before the shared snapshot is used. Grouping
+includes actual extraction identity even when `sourceRevision` is unavailable.
+This is a context snapshot, not a lock against later source or target changes
+during model generation.
 
-The implemented MDX provider resolves the current branch extraction independently
-of the search DTO's merged extraction. A short repeatable-read metadata transaction
-checks row/payload bounds and reads aligned current targets; blob loading follows
-outside that transaction. The blob hash must match the source revision, and every
-translatable parsed block must match exactly one extraction row by identity and
-source content. The anchor's ID/source must also match. This establishes one
-source revision, not a lock against later source or target changes during model
-generation. The provider caps loading at 2,000 rows/parsed blocks and 256,000
-characters, including a metadata preflight for aligned text payloads.
+Where an MDX blob exists, loading follows outside the metadata transaction. Its
+hash must match the stored source revision and every translatable parsed block
+must match the extraction by identity and source content before parser order is
+used. This enriches the generic snapshot instead of making MDX an eligibility
+requirement. Raw source does not replace aligned extracted identities.
 
-An unavailable, unsupported, mismatched, or over-limit MDX snapshot falls back to
-the preexisting context path. It does not produce a document payload or claim
-document coverage. This conservative fallback is a first-stage limitation,
-especially for very large MDX assets; a later provider could load bounded
-occurrences without first materializing the complete source/template.
+The loading budget is 2,000 rows/parsed blocks, 10,000 usage occurrences, and
+256,000 characters across row text and usages. An unavailable, mismatched, or
+over-budget shared snapshot produces selected-only
+context with `coverage: "unavailable"` and unknown total/omitted counts (`-1`).
+That still carries selected source/target data without claiming complete asset
+coverage. It does not reactivate the former alphabetical prefix. Loading bounded
+occurrence scopes directly from larger catalogs is a separate scaling improvement.
 
-When credible positions are unavailable, use selected units only and explicitly
-report unknown order and unavailable document context in a future general
-document mode. This is a proposed fallback contract, not a change to the
-existing generic `ASSET` or `USAGES` paths in the MDX-only first stage. Stable
-sorting can make
-that selected-only payload reproducible; it must not justify adding a lexical
-prefix of an unrelated catalog. A future unordered terminology retrieval mode
-could be useful, but would need a separate contract from document neighbors.
+Explicit asset order is asserted only when all units have distinct nonnegative
+positions. Missing or conflicting positions leave asset order unknown; valid
+usage occurrences may still provide narrower file context.
+
+`SOURCE_USAGES` does not assert a single global reading order. Sort occurrences
+within their own file by line/column and retain the scope in the request. A unit
+used twice in a file or across files keeps each occurrence, but its bilingual
+content is deduplicated. If distinct occurrences require distinct translations,
+that is an identity/modeling issue that context selection cannot resolve.
 
 Raw source can preserve useful headings, markup, and nontranslatable structure,
 but can also contain code and unrelated metadata. Use it to recover structure
@@ -223,10 +262,10 @@ The document view covers the selected asset, not necessarily every imported
 module or every part of the rendered page; see
 [MDX preview and document review](038-mdx-document-review.md).
 
-Document grouping permits selected units only within the same asset, current
-source revision, branch, target locale, and compatible source-rule/plural-guidance
-bucket. Existing screenshot
-context remains useful when available. Keep distinct screenshot groups separate
+Document grouping permits selected units only within the same asset, actual
+extraction, available source revision, branch, target locale, and compatible
+source-rule/plural-guidance bucket. Existing screenshot context remains useful
+when available. Keep distinct screenshot groups separate
 so a request cannot attach one group's image to unrelated selected passages.
 These boundaries may split a document into several generations even when it
 fits the size limit. A screenshot marker groups eligible selected units; it
@@ -245,25 +284,38 @@ The following alternatives have different consequences:
 | Distance-balanced neighborhoods | Gives each requested passage nearby source/target context and avoids a document-prefix bias | Alternating units can create gaps and lose the section topic. Rank by occurrence distance, share budget fairly across selected regions, and transmit retained units in original order. |
 | Containing headings plus local neighborhoods | Retains section/topic information while covering immediate neighbors | A catalog or unsupported format may have no trustworthy headings. Metadata needs a verified hierarchy; arbitrary short strings must not be promoted to headings. |
 
-The implemented first-stage policy includes complete context for a small verified
-MDX asset. Otherwise it reserves all selected units, tries the immediately
-preceding/following translatable unit for each selection, then the nearest
-preceding heading, then expands by increasing translatable-unit distance on both
-sides. Candidates shared by selections are deduplicated. A distant pair of
-selections gets separate local expansion rather than a forced span between them.
-Selection order breaks budget ties; there is no equal byte quota per selection.
-This approximates balanced neighborhoods while keeping the policy deterministic.
+Complete bilingual context is included when the asset fits the request budget,
+regardless of file format or whether its reading order is known. Otherwise all
+selected units are reserved first and optional context is selected from the
+available location evidence:
 
-A reference unit that cannot fit is skipped without terminating other candidates.
-The algorithm can continue beyond that omitted unit; original block positions
-make that gap visible. It never sends truncated unit text. Distance is measured
-between translatable units; opaque block gaps are reflected in the transmitted
-positions rather than treated as additional candidate units. Paragraphs use the
-nearest preceding heading as a simple topic cue. A selected heading uses the
-nearest preceding shallower heading instead of a peer section. This is one cue,
-not a computed hierarchy of all containing heading ancestors; local expansion
-can still cross section boundaries. More explicit section-aware windows remain
-a possible refinement.
+- For verified template or explicit asset order, try immediate preceding and
+  following units for each selection, then an available containing-heading cue,
+  then expand by increasing unit distance. Preserve the actual positions in the
+  payload. Generic explicit order does not manufacture heading structure.
+- For source usages, first try all units sharing the selected occurrences' file
+  scopes. A complete relevant file can fit even when the whole catalog does not.
+  If those scopes exceed the budget, expand only around positioned selected
+  occurrences using line/column order within each file. A unit with repeated
+  occurrences can draw context from each relevant file; its source/target payload
+  remains deduplicated. Unrelated catalog files do not fill the remaining budget.
+- Without reliable positions, a scope too large to include completely supplies
+  selected units only, with unknown order and explicit partial coverage.
+
+A distant pair of selections gets separate local expansion rather than a forced
+span between them. Shared candidates are deduplicated. Selection order breaks
+budget ties; there is no equal byte quota per selected region. A reference unit
+that cannot fit is skipped without terminating other candidates. Expansion can
+continue beyond an omitted unit, but original positions and coverage metadata
+must not imply adjacency across that gap. Unit text is never silently truncated.
+
+For MDX, distance is between translatable units; opaque block gaps stay visible
+in the parsed ordinals. Paragraphs use the nearest preceding heading as a topic
+cue; a selected heading uses a preceding shallower heading. This is one cue,
+not a computed hierarchy of every heading ancestor, and expansion can cross
+section boundaries. Usage paths establish source-file boundaries, not component
+or rendered-screen boundaries. More precise section/component metadata remains
+a possible refinement rather than an assumption in the current heuristic.
 
 Position and budget examples for implementation tests:
 
@@ -279,11 +331,13 @@ Position and budget examples for implementation tests:
 - The same unit used twice in one file, or in two files, has multiple occurrences.
   Context must identify which occurrences are represented instead of selecting
   one arbitrary usage from a set or pretending the two files are consecutive.
-- Missing positions yield selected-only context with an explicit unavailable
-  ordering state in the proposed general document mode. The MDX-only stage
-  leaves existing generic behavior separate. A large catalog of unrelated
-  application strings must not be called a page, even if every string has the
-  same asset ID.
+- Missing positions do not exclude a small asset's complete bilingual context.
+  For a large asset they yield selected-only context with unknown order and
+  explicit partial coverage. A large catalog of unrelated application strings
+  must not be called a page merely because every string has the same asset ID.
+- A virtual asset can have no raw template, content hash, branch, or positions
+  and still provide aligned current translations. Adding or changing explicit
+  positions must change context order without changing translation identity.
 
 ### Sending the complete catalog instead
 
@@ -299,7 +353,7 @@ source descriptions, target text, and applicable image costs. Reserve enough
 space for the selected translations and provider-specific reasoning/output
 limits. Account for latency and cost as measured properties, not assumptions.
 A character estimate or a count of catalog entries cannot establish that the
-request fits. The 32,768-byte first-stage bound below is deliberately a simpler
+request fits. The 32,768-byte bound below is deliberately a simpler
 application limit; it does not implement model-aware full-catalog admission.
 
 Even when it fits, a catalog may combine unrelated screens or files and have no
@@ -309,8 +363,9 @@ coherent document. Current source alone cannot establish adoption, provider
 usage, or a quality advantage for either full-catalog or local-window context.
 Compare both on representative synthetic/public tasks and measure terminology,
 reference resolution, source fidelity, cost, latency, and preservation of human
-edits before choosing a broader default. This remains a follow-up alternative;
-the MDX-only integration does not change generic catalog behavior.
+edits before adopting model-aware full-catalog admission. Small generic catalogs
+already use complete bilingual context within the application bound; that does
+not establish the quality of much larger full-catalog requests.
 
 ## Size and coverage limits
 
@@ -320,26 +375,28 @@ escaping, metadata, and target translations, rather than applying an estimated
 character limit independently to every source. This is a deterministic input
 size bound, not a tokenizer measurement or a guarantee about every provider's
 complete prompt and output window. The surrounding instructions, image inputs,
-and output allowance still have separate costs and limits. Optional integrity repair retains the
-bounded document JSON but appends candidate/error data separately; the limit is not a cap on the
-complete repair request.
+and output allowance still have separate costs and limits. Optional integrity
+repair retains the bounded document JSON but appends candidate/error data
+separately; the limit is not a cap on the complete repair request.
 
 Keep complete selected units. Partition an oversized selection into bounded
 requests; fail an individually oversized selected unit explicitly rather than
 silently truncating its source, target, or instructions. Apply the selection
-policy above to the remaining budget and restore original order in the
-transmitted list. Preserve verified structure metadata on retained units.
+policy above to the remaining budget and restore original order wherever that
+order is established. Preserve verified structure metadata and file occurrences
+on retained units; deterministic ordering of unknown-position rows is not reading
+order.
 Prepare every request for a locale before submitting any provider work, so an
 oversized selected unit in a later group cannot abandon earlier in-flight
 requests. Such a preparation failure aborts that locale explicitly; it does not
 silently discard the offending unit or fall back to an unbounded document request.
 
-When known context is omitted, mark coverage as partial and include total/included
-unit information through `totalUnitCount` and `omittedUnitCount`. A future generic
-document mode needs a distinct unavailable-context state when ordering is unknown,
-not a claim of complete selected-only document coverage. The MDX provider currently
-falls back to the preexisting context path in that situation.
-Keep original positions so gaps remain visible. Do not call a
+When known context is omitted, mark coverage as partial and include unit counts
+through `totalUnitCount` and `omittedUnitCount`. Unknown order is separate from
+missing context: all unordered units can still be complete. An unavailable shared
+snapshot instead uses unavailable coverage and unknown counts (`-1`), never a
+claim that selected-only input is the entire asset. Keep original positions and
+occurrences so gaps and file boundaries remain visible. Do not call a
 bounded neighborhood the full document, and do not fill the budget with an
 arbitrary sorted prefix that can exclude the selected passage's neighbors.
 Requests split by rules, screenshots, or size do not share generated targets
@@ -418,9 +475,9 @@ Use synthetic fixtures for an initially untranslated document, a small addition
 among human-edited translations, and a changed source with an old target and
 verified previous source. Check source/target alignment, true order when known,
 explicit unknown ordering, exact response membership, and preservation of all
-unselected values. Cover multiple assets/extractions/branches, incompatible
-prompt buckets, screenshot boundaries, duplicate IDs, reordered output, and
-missing or extra outputs.
+unselected values. Cover virtual assets without templates or branches, generic
+extracted catalogs, multiple assets/extractions/branches, incompatible prompt buckets, screenshot
+boundaries, duplicate IDs, reordered output, and missing or extra outputs.
 
 Exercise the byte limit with escaping and multibyte text, selection splitting,
 an oversized single unit, and a late-document selection whose nearest neighbors

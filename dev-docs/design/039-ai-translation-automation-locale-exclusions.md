@@ -63,9 +63,11 @@ configured. Saving uses the same eligibility reconsideration described above; al
 keep their captured mode.
 
 Migration `V130__AI_Translate_Repository_Context.sql` adds
-`related_strings_type_by_repository_id_json` to `ai_translate_automation_config`. This follows the
-existing JSON-text storage pattern, with repository IDs as keys and context modes as values. The
-same settings API exposes `relatedStringsTypeByRepositoryId`:
+`related_strings_type_by_repository_id_json` to `ai_translate_automation_config`. Together with
+`V131__Asset_Text_Unit_Context_Position.sql`, it follows the released V129 generation settings
+migration so existing databases can apply the context changes in order. The column uses the existing
+JSON-text storage pattern, with repository IDs as keys and context modes as values. The same settings
+API exposes `relatedStringsTypeByRepositoryId`:
 
 ```json
 { "relatedStringsTypeByRepositoryId": { "42": "ASSET", "43": "ID_PREFIX" } }

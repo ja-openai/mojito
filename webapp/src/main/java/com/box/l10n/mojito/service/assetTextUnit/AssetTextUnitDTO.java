@@ -9,6 +9,7 @@ public class AssetTextUnitDTO {
   String pluralFormOther;
   String md5;
   boolean doNotTranslate;
+  Integer contextPosition;
 
   public AssetTextUnitDTO(
       String name,
@@ -17,7 +18,8 @@ public class AssetTextUnitDTO {
       Long pluralFormId,
       String pluralFormOther,
       String md5,
-      boolean doNotTranslate) {
+      boolean doNotTranslate,
+      Integer contextPosition) {
     this.name = name;
     this.content = content;
     this.comment = comment;
@@ -25,6 +27,11 @@ public class AssetTextUnitDTO {
     this.pluralFormOther = pluralFormOther;
     this.md5 = md5;
     this.doNotTranslate = doNotTranslate;
+    this.contextPosition = contextPosition;
+  }
+
+  public Integer getContextPosition() {
+    return contextPosition;
   }
 
   public String getName() {

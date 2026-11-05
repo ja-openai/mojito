@@ -20,6 +20,137 @@ public class AiTranslateDocumentRequestTest {
   private final AiTranslateDocumentRequest builder = new AiTranslateDocumentRequest(mapper);
 
   @Test
+  public void smallUnorderedVirtualAssetIncludesFullBilingualContext() {
+    Unit existing = unit(1, -1, "A title", "Un titre révisé");
+    Unit added = unit(99, -1, "New paragraph", null);
+    Snapshot virtual =
+        new Snapshot(10L, 20L, "UNKNOWN", List.of(existing, added), 2, true, null, null);
+
+    Input result = builder.build("fr", virtual, List.of(selected(added))).getFirst();
+
+    assertThat(result.document().coverage()).isEqualTo("complete");
+    assertThat(result.document().order()).isEqualTo("UNKNOWN");
+    assertThat(result.document().units()).hasSize(2);
+    assertThat(result.document().units().getFirst().existingTarget().content())
+        .isEqualTo("Un titre révisé");
+    assertThat(result.selectedTextUnitIds()).containsExactly(99L);
+  }
+
+  @Test
+  public void explicitAssetPositionsWorkWithoutTemplateOrBranch() {
+    Unit first = unit(10, 0, "First", "Premier");
+    Unit inserted = unit(99, 5, "Inserted", null);
+    Unit last = unit(20, 10, "Last", "Dernier");
+    Snapshot virtual =
+        new Snapshot(
+            10L, 20L, "EXPLICIT_ASSET", List.of(last, inserted, first), 3, true, null, null);
+
+    Input result = builder.build("fr", virtual, List.of(selected(inserted))).getFirst();
+
+    assertThat(result.document().units())
+        .extracting(AiTranslateDocumentRequest.Unit::tmTextUnitId)
+        .containsExactly(10L, 99L, 20L);
+    assertThat(result.document().units())
+        .extracting(AiTranslateDocumentRequest.Unit::position)
+        .containsExactly(0, 5, 10);
+  }
+
+  @Test
+  public void largeCatalogChoosesSharedFileContextInsteadOfUnrelatedPrefix() {
+    Unit unrelated = located(1, "x".repeat(30_000), "unrelated.ts", 1, 1);
+    Unit later = located(2, "After", "view.ts", 12, 9);
+    Unit added = located(99, "New", "view.ts", 12, 5);
+    Unit before = located(3, "Before", "view.ts", 12, 1);
+    Snapshot snapshot =
+        new Snapshot(
+            10L,
+            20L,
+            "SOURCE_USAGES",
+            List.of(unrelated, later, added, before),
+            4,
+            true,
+            30L,
+            null);
+    Input full = builder.build("fr", snapshot, List.of(selected(added))).getFirst();
+    int limit = bytes(retain(full, 2L, 3L, 99L));
+
+    Input result =
+        new AiTranslateDocumentRequest(mapper, limit, 64)
+            .build("fr", snapshot, List.of(selected(added)))
+            .getFirst();
+
+    assertThat(result.document().units())
+        .extracting(AiTranslateDocumentRequest.Unit::tmTextUnitId)
+        .containsExactly(3L, 99L, 2L);
+    assertThat(result.document().coverage()).isEqualTo("partial");
+    assertThat(result.document().units())
+        .allSatisfy(unit -> assertThat(unit.position()).isEqualTo(-1));
+  }
+
+  @Test
+  public void repeatedOccurrencesRetainSeparateScopesAndProximityWithinEachFile() {
+    Unit selected =
+        new Unit(
+            99L,
+            -1,
+            null,
+            "Shared",
+            null,
+            null,
+            "missing",
+            null,
+            List.of(
+                new AiTranslateDocumentContextProvider.Occurrence("a.ts", 10, 1),
+                new AiTranslateDocumentContextProvider.Occurrence("b.ts", 20, 1)));
+    Unit left = located(1, "Near A", "a.ts", 9, 1);
+    Unit right = located(2, "Near B", "b.ts", 21, 1);
+    Unit distant = located(3, "x".repeat(25_000), "a.ts", 1, 1);
+    Snapshot snapshot =
+        new Snapshot(
+            10L, 20L, "SOURCE_USAGES", List.of(distant, selected, right, left), 4, true, 30L, null);
+    Input full = builder.build("fr", snapshot, List.of(selected(selected))).getFirst();
+    int limit = bytes(retain(full, 99L, 1L, 2L));
+
+    Input result =
+        new AiTranslateDocumentRequest(mapper, limit, 64)
+            .build("fr", snapshot, List.of(selected(selected)))
+            .getFirst();
+
+    assertThat(result.document().units())
+        .extracting(AiTranslateDocumentRequest.Unit::tmTextUnitId)
+        .containsExactly(1L, 99L, 2L);
+    assertThat(result.document().units().get(1).occurrences()).hasSize(2);
+    assertThat(result.selectedTextUnitIds()).containsExactly(99L);
+    assertThat(bytes(result)).isLessThanOrEqualTo(limit);
+  }
+
+  @Test
+  public void unavailableInventoryDoesNotPretendSelectedTextIsWholeAsset() {
+    Unit selected = unit(99, -1, "Selected", null);
+    Snapshot unavailable = new Snapshot(10L, 20L, "UNKNOWN", List.of(), -1, false, null, null);
+
+    Input result = builder.build("fr", unavailable, List.of(selected(selected))).getFirst();
+
+    assertThat(result.document().coverage()).isEqualTo("unavailable");
+    assertThat(result.document().totalUnitCount()).isEqualTo(-1);
+    assertThat(result.document().omittedUnitCount()).isEqualTo(-1);
+    assertThat(result.selectedTextUnitIds()).containsExactly(99L);
+  }
+
+  private static Unit located(long id, String source, String path, int line, int column) {
+    return new Unit(
+        id,
+        -1,
+        null,
+        source,
+        null,
+        null,
+        "missing",
+        null,
+        List.of(new AiTranslateDocumentContextProvider.Occurrence(path, line, column)));
+  }
+
+  @Test
   public void initialTranslationSharesOneOrderedDocumentAndExplicitSelection() {
     Unit title = unit(80, 0, "A short guide", null);
     Unit intro = unit(20, 1, "Start here.", null);

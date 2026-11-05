@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -107,9 +108,20 @@ public class VirtualTextUnitBatchUpdaterService {
       md5ToVirtualTextUnits.put(md5, virtualAssetTextUnit);
     }
 
+    Map<String, Integer> previousPositions = new HashMap<>();
+    for (var position :
+        assetTextUnitRepository.findContextPositionsByAssetExtractionId(
+            asset.getLastSuccessfulAssetExtraction().getId())) {
+      previousPositions.put(position.name(), position.position());
+    }
     HashMap<TMTextUnit, VirtualAssetTextUnit> savedTextUnits =
         saveVirtualTextUnits(
-            md5ToVirtualTextUnits, md5ToTextUnitDTOs, nameToUsedtextUnitDTOs, asset, replace);
+            md5ToVirtualTextUnits,
+            md5ToTextUnitDTOs,
+            nameToUsedtextUnitDTOs,
+            asset,
+            replace,
+            previousPositions);
 
     performLeveraging(savedTextUnits, nameToUsedtextUnitDTOs, contentToTextUnitDTOs);
 
@@ -149,13 +161,18 @@ public class VirtualTextUnitBatchUpdaterService {
       HashMap<String, TextUnitDTO> md5ToTextUnitDTOs,
       HashMap<String, TextUnitDTO> nameToUsedtextUnitDTOs,
       Asset asset,
-      boolean replace) {
+      boolean replace,
+      Map<String, Integer> previousPositions) {
 
     HashMap<TMTextUnit, VirtualAssetTextUnit> addedTmTextUnits = new HashMap<>();
 
     for (Map.Entry<String, VirtualAssetTextUnit> entry : md5ToVirtualTextUnits.entrySet()) {
       String md5 = entry.getKey();
       VirtualAssetTextUnit virtualAssetTextUnit = entry.getValue();
+      Integer contextPosition =
+          virtualAssetTextUnit.hasContextPosition()
+              ? virtualAssetTextUnit.getContextPosition()
+              : previousPositions.get(virtualAssetTextUnit.getName());
       PluralForm pluralForm =
           pluralFormService.findByPluralFormString(virtualAssetTextUnit.getPluralForm());
       boolean doNotTranslate =
@@ -168,13 +185,18 @@ public class VirtualTextUnitBatchUpdaterService {
 
         if (exactMatch.isUsed()) {
 
-          if (exactMatch.isDoNotTranslate() == doNotTranslate) {
-            logger.debug("Exact match is used and no change to doNotTranslate, nothing to do");
+          boolean contextPositionChanged =
+              virtualAssetTextUnit.hasContextPosition()
+                  && !Objects.equals(
+                      contextPosition, previousPositions.get(virtualAssetTextUnit.getName()));
+          if (exactMatch.isDoNotTranslate() == doNotTranslate && !contextPositionChanged) {
+            logger.debug("Exact match is used and its metadata is unchanged, nothing to do");
           } else {
-            logger.debug("Exact match is used but doNotTranslate changed, update AssetTextUnit");
+            logger.debug("Exact match is used but metadata changed, update AssetTextUnit");
             AssetTextUnit assetTextUnit =
                 assetTextUnitRepository.findById(exactMatch.getAssetTextUnitId()).orElse(null);
             assetTextUnit.setDoNotTranslate(doNotTranslate);
+            assetTextUnit.setContextPosition(contextPosition);
             assetTextUnitRepository.save(assetTextUnit);
 
             repositoryStatisticsJobScheduler.schedule(asset.getRepository().getId());
@@ -187,7 +209,8 @@ public class VirtualTextUnitBatchUpdaterService {
               virtualAssetTextUnit,
               pluralForm,
               doNotTranslate,
-              exactMatch.getTmTextUnitId());
+              exactMatch.getTmTextUnitId(),
+              contextPosition);
 
           if (!replace) {
             logger.debug(
@@ -210,7 +233,12 @@ public class VirtualTextUnitBatchUpdaterService {
 
         removePreviousEntryWithSameName(nameToUsedtextUnitDTOs, virtualAssetTextUnit);
         createMappedAssetTextUnit(
-            asset, virtualAssetTextUnit, pluralForm, doNotTranslate, tmTextUnit.getId());
+            asset,
+            virtualAssetTextUnit,
+            pluralForm,
+            doNotTranslate,
+            tmTextUnit.getId(),
+            contextPosition);
         addedTmTextUnits.put(tmTextUnit, virtualAssetTextUnit);
       }
     }
@@ -277,7 +305,8 @@ public class VirtualTextUnitBatchUpdaterService {
       VirtualAssetTextUnit virtualAssetTextUnit,
       PluralForm pluralForm,
       boolean doNotTranslate,
-      Long tmTextUnitId) {
+      Long tmTextUnitId,
+      Integer contextPosition) {
     AssetTextUnit assetTextUnit =
         assetExtractionService.createAssetTextUnit(
             asset.getLastSuccessfulAssetExtraction().getId(),
@@ -289,6 +318,9 @@ public class VirtualTextUnitBatchUpdaterService {
             doNotTranslate,
             null,
             null);
+
+    assetTextUnit.setContextPosition(contextPosition);
+    assetTextUnitRepository.save(assetTextUnit);
 
     logger.debug("Map asset text unit to textunit");
     AssetTextUnitToTMTextUnit assetTextUnitToTMTextUnit = new AssetTextUnitToTMTextUnit();

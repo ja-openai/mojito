@@ -51,6 +51,17 @@ public interface AssetTextUnitRepository
       """)
   List<AssetTextUnit> getUnmappedAssetTextUnits(Long assetExtractionId);
 
+  record ContextPosition(String name, Integer position) {}
+
+  @Query(
+      """
+      select new com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitRepository$ContextPosition(
+        atu.name, atu.contextPosition)
+      from AssetTextUnit atu
+      where atu.assetExtraction.id = ?1 and atu.contextPosition is not null
+      """)
+  List<ContextPosition> findContextPositionsByAssetExtractionId(Long assetExtractionId);
+
   @Transactional
   int deleteByAssetExtractionId(Long assetExtractionId);
 

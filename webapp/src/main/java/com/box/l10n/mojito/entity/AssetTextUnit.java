@@ -56,6 +56,10 @@ public class AssetTextUnit extends AuditableEntity {
   @Column(name = "comment", length = Integer.MAX_VALUE)
   private String comment;
 
+  /** Explicit current position supplied by a virtual asset owner, independent of identity. */
+  @Column(name = "context_position")
+  private Integer contextPosition;
+
   @JsonBackReference("assetTextUnits")
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(
@@ -141,6 +145,14 @@ public class AssetTextUnit extends AuditableEntity {
 
   public void setComment(String comment) {
     this.comment = comment;
+  }
+
+  public Integer getContextPosition() {
+    return contextPosition;
+  }
+
+  public void setContextPosition(Integer contextPosition) {
+    this.contextPosition = contextPosition;
   }
 
   public AssetExtraction getAssetExtraction() {
