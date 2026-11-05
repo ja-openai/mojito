@@ -26,6 +26,7 @@ import com.box.l10n.mojito.openai.OpenAIClient.ResponsesResponse;
 import com.box.l10n.mojito.openai.OpenAIClientPool;
 import com.box.l10n.mojito.quartz.QuartzPollableTaskScheduler;
 import com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitRepository;
+import com.box.l10n.mojito.service.assetcontent.AssetContentBlobStorage;
 import com.box.l10n.mojito.service.blobstorage.StructuredBlobStorage;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskBlobStorage;
@@ -50,12 +51,276 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import reactor.util.retry.Retry;
 
 public class AiTranslateQualityTest {
+
+  @Test
+  public void staleFirstSelectionDoesNotHideCurrentDocumentForNextSelection() {
+    TextUnitDTO removed = documentTextUnit(1L, "Removed", null);
+    removed.setAssetTextUnitId(101L);
+    TextUnitDTO current = documentTextUnit(2L, "Current", null);
+    Fixture fixture = new Fixture("fr", removed, current);
+    String source = "{/* mojito-id: current */}\nCurrent";
+    String revision = DigestUtils.md5Hex(source);
+    var blobs = mock(AssetContentBlobStorage.class);
+    when(blobs.get(50L, 5L, revision, false)).thenReturn(java.util.Optional.of(source));
+    var queries = mock(AiTranslateDocumentContextQueries.class);
+    when(queries.load(10L, 50L, 5L, 20L))
+        .thenReturn(
+            java.util.Optional.of(
+                new AiTranslateDocumentContextQueries.Data(
+                    new AiTranslateDocumentContextQueries.Metadata(
+                        50L, 5L, 501L, revision, "guide.mdx"),
+                    List.of(
+                        new AiTranslateDocumentContextQueries.Row(
+                            2L, "current", "Current", null, "Current", null, null, null, null)))));
+    fixture.service.documentContextProvider =
+        new AiTranslateDocumentContextProvider(queries, blobs);
+    fixture.respondWith(
+        request -> {
+          var json = fixture.input(request);
+          long id =
+              json.has("document")
+                  ? json.at("/selectedTextUnitIds/0").asLong()
+                  : json.at("/textUnitsToTranslate/0/tmTextUnitId").asLong();
+          return response(
+              "completed",
+              "{\"targets\":[{\"tmTextUnitId\":" + id + ",\"target\":\"Traduction\"}]}");
+        });
+
+    fixture.run(AiTranslateType.TARGET_ONLY_DOCUMENT_V1, "ASSET");
+
+    assertThat(fixture.requests)
+        .extracting(fixture::input)
+        .extracting(input -> input.at("/document/coverage").asText())
+        .containsExactly("", "complete");
+    verify(queries).load(10L, 50L, 5L, 20L);
+  }
+
+  @Test
+  public void glossaryOnlySkipsDocumentLookupForUnmatchedAssets() {
+    TextUnitDTO excluded = documentTextUnit(10L, "Cancel", null);
+    excluded.setAssetId(51L);
+    TextUnitDTO selected = documentTextUnit(20L, "Save file", null);
+    Fixture fixture = new Fixture("fr", excluded, selected);
+    documentContext(fixture, List.of(documentUnit(selected, 0, null)));
+    fixture.respondWith(
+        request ->
+            response(
+                "completed", "{\"targets\":[{\"tmTextUnitId\":20,\"target\":\"Enregistrer\"}]}"));
+    PollableTask task = new PollableTask();
+    task.setId(30L);
+    fixture.service.aiTranslateNoBatch(
+        fixture.translationInput(AiTranslateType.TARGET_ONLY_DOCUMENT_V1, "ASSET", false, "file"),
+        task);
+
+    verify(fixture.service.documentContextProvider, never()).load(51L, 5L, 10L, 20L);
+    verify(fixture.service.documentContextProvider).load(50L, 5L, 10L, 20L);
+    assertThat(fixture.requests).hasSize(1);
+  }
+
+  @Test
+  public void initialDocumentTranslationGroupsWithoutScreenshotsAndMapsOnlySelectedIds() {
+    TextUnitDTO first = documentTextUnit(10L, "Welcome", null);
+    TextUnitDTO inserted = documentTextUnit(90L, "New paragraph", null);
+    TextUnitDTO last = documentTextUnit(20L, "Continue", null);
+    Fixture fixture = new Fixture("fr", last, first, inserted);
+    documentContext(
+        fixture,
+        List.of(
+            documentUnit(first, 0, "heading:1"),
+            documentUnit(inserted, 1, "paragraph:0"),
+            documentUnit(last, 2, "paragraph:0")));
+    fixture.respondWith(
+        request ->
+            response(
+                "completed",
+                """
+        {"targets":[{"tmTextUnitId":20,"target":"Continuer"},
+                    {"tmTextUnitId":90,"target":"Nouveau paragraphe"},
+                    {"tmTextUnitId":10,"target":"Bienvenue"}]}
+        """));
+
+    fixture.run(AiTranslateType.TARGET_ONLY_DOCUMENT_V1, "ASSET");
+
+    assertThat(fixture.requests).hasSize(1);
+    JsonNode input = fixture.input(fixture.requests.getFirst());
+    assertThat(input.path("selectedTextUnitIds"))
+        .extracting(JsonNode::asLong)
+        .containsExactly(10L, 90L, 20L);
+    assertThat(input.at("/document/units"))
+        .extracting(n -> n.path("source").asText())
+        .containsExactly("Welcome", "New paragraph", "Continue");
+    assertThat(input.has("textUnitsToTranslate")).isFalse();
+    assertThat(first.getTarget()).isEqualTo("Bienvenue");
+    assertThat(inserted.getTarget()).isEqualTo("Nouveau paragraphe");
+    assertThat(last.getTarget()).isEqualTo("Continuer");
+    assertThat(fixture.imported).hasSize(3);
+    verify(fixture.service.assetTextUnitRepository, never())
+        .findByAssetExtractionId(any(Long.class));
+  }
+
+  @Test
+  public void incrementalDocumentKeepsEditedNeighborsAsReferenceAndRejectsExtraOutput() {
+    for (boolean extraNeighbor : List.of(false, true)) {
+      TextUnitDTO selected = documentTextUnit(90L, "A new step", null);
+      TextUnitDTO neighbor = documentTextUnit(10L, "Welcome", "Bienvenue chez vous");
+      Fixture fixture = new Fixture("fr", selected);
+      documentContext(
+          fixture,
+          List.of(
+              documentUnit(neighbor, 0, "heading:1"), documentUnit(selected, 1, "paragraph:0")));
+      fixture.respondWith(
+          request ->
+              response(
+                  "completed",
+                  extraNeighbor
+                      ? "{\"targets\":[{\"tmTextUnitId\":90,\"target\":\"Une nouvelle étape\"},{\"tmTextUnitId\":10,\"target\":\"Salut\"}]}"
+                      : "{\"targets\":[{\"tmTextUnitId\":90,\"target\":\"Une nouvelle étape\"}]}"));
+
+      fixture.run(AiTranslateType.TARGET_ONLY_DOCUMENT_V1, "ASSET");
+
+      JsonNode input = fixture.input(fixture.requests.getFirst());
+      assertThat(input.path("selectedTextUnitIds"))
+          .extracting(JsonNode::asLong)
+          .containsExactly(90L);
+      assertThat(input.at("/document/units/0/existingTarget/content").asText())
+          .isEqualTo("Bienvenue chez vous");
+      assertThat(neighbor.getTarget()).isEqualTo("Bienvenue chez vous");
+      assertThat(fixture.imported).hasSize(extraNeighbor ? 0 : 1);
+      assertThat(selected.getTarget()).isEqualTo(extraNeighbor ? null : "Une nouvelle étape");
+    }
+  }
+
+  @Test
+  public void oversizedLaterDocumentSelectionWaitsForEarlierSubmittedRequest() throws Exception {
+    TextUnitDTO first = documentTextUnit(10L, "Welcome", null);
+    TextUnitDTO oversized = documentTextUnit(20L, "Large text ".repeat(4000), null);
+    first.setComment("s:00000000-0000-0000-0000-000000000001");
+    oversized.setComment("s:00000000-0000-0000-0000-000000000002");
+    Fixture fixture = new Fixture("fr", first, oversized);
+    documentContext(
+        fixture,
+        List.of(documentUnit(first, 0, "heading:1"), documentUnit(oversized, 1, "paragraph:0")));
+    CountDownLatch submitted = new CountDownLatch(1);
+    CompletableFuture<ResponsesResponse> response = new CompletableFuture<>();
+    when(fixture.provider.getResponses(any(), any()))
+        .thenAnswer(
+            invocation -> {
+              fixture.requests.add(invocation.getArgument(0));
+              submitted.countDown();
+              return response;
+            });
+    CompletableFuture<Void> translation =
+        CompletableFuture.runAsync(
+            () -> fixture.run(AiTranslateType.TARGET_ONLY_DOCUMENT_V1, "ASSET"));
+    try {
+      assertThat(submitted.await(5, TimeUnit.SECONDS)).isTrue();
+      assertThatThrownBy(() -> translation.get(100, TimeUnit.MILLISECONDS))
+          .isInstanceOf(TimeoutException.class);
+      response.completeExceptionally(new IllegalStateException("Provider failed"));
+      assertThatThrownBy(() -> translation.get(5, TimeUnit.SECONDS))
+          .hasCauseInstanceOf(IllegalArgumentException.class)
+          .hasRootCauseMessage("Selected document text unit 20 exceeds the request size limit");
+    } finally {
+      response.completeExceptionally(new IllegalStateException("Test cleanup"));
+    }
+    assertThat(fixture.requests).hasSize(1);
+    assertThat(fixture.imported).isEmpty();
+  }
+
+  @Test
+  public void documentRepairNarrowsSelectionAndRetainsSharedContext() {
+    TextUnitDTO first = documentTextUnit(10L, "Welcome", null);
+    TextUnitDTO second = documentTextUnit(20L, "Continue", null);
+    Fixture fixture = new Fixture("fr", first, second);
+    documentContext(
+        fixture,
+        List.of(documentUnit(first, 0, "heading:1"), documentUnit(second, 1, "paragraph:0")));
+    fixture.respondWith(
+        request ->
+            response(
+                "completed",
+                """
+        {"targets":[{"tmTextUnitId":10,"target":"Bienvenue"},{"tmTextUnitId":20,"target":"Continuer"}]}
+        """));
+    fixture.run(AiTranslateType.TARGET_ONLY_DOCUMENT_V1, "ASSET");
+    ResponsesRequest original = fixture.requests.getFirst();
+    var evaluation = AiTranslateCandidateValidation.evaluate(first, "Bienvenue", "fr");
+    ResponsesRequest repair =
+        fixture.service.buildRepairRequest(
+            original, AiTranslateType.TARGET_ONLY_DOCUMENT_V1, first, "Bienvenue", evaluation);
+    assertThat(fixture.input(repair).path("selectedTextUnitIds"))
+        .extracting(JsonNode::asLong)
+        .containsExactly(10L);
+    assertThat(fixture.input(repair).path("document"))
+        .isEqualTo(fixture.input(original).path("document"));
+  }
+
+  private static TextUnitDTO documentTextUnit(long id, String source, String target) {
+    TextUnitDTO unit = textUnit(id, source);
+    unit.setComment(null);
+    unit.setTarget(target);
+    unit.setAssetId(50L);
+    unit.setBranchId(5L);
+    unit.setAssetExtractionId(500L);
+    unit.setAssetPath("guide.mdx");
+    return unit;
+  }
+
+  private static AiTranslateDocumentContextProvider.Unit documentUnit(
+      TextUnitDTO unit, int position, String structure) {
+    return new AiTranslateDocumentContextProvider.Unit(
+        unit.getTmTextUnitId(),
+        position,
+        structure,
+        unit.getSource(),
+        unit.getComment(),
+        unit.getTarget(),
+        unit.getTarget() == null ? "missing" : "current",
+        null,
+        false);
+  }
+
+  private static void documentContext(
+      Fixture fixture, List<AiTranslateDocumentContextProvider.Unit> units) {
+    var provider = mock(AiTranslateDocumentContextProvider.class);
+    fixture.service.documentContextProvider = provider;
+    when(provider.load(any(), any(), any(), any()))
+        .thenReturn(
+            java.util.Optional.of(
+                new AiTranslateDocumentContextProvider.Snapshot(
+                    50L, 501L, "MDX_BLOCKS", units, units.size(), true, 5L, "source-revision")));
+  }
+
+  @Test
+  public void releasedSelectorsKeepTheirPromptAndOutputContract() {
+    // Hash the complete runtime prompt, including the shared quality instructions.
+    assertThat(DigestUtils.sha256Hex(AiTranslateType.fromString("TARGET_ONLY_NEW").getPrompt()))
+        .isEqualTo("f79209561c69f9f06ba5e3076ff589f56872e0e6d515c6c7e017705242d33e59");
+    assertThat(DigestUtils.sha256Hex(AiTranslateType.TARGET_ONLY.getPrompt()))
+        .isEqualTo("094613290ee331704b551025113c27ba244c9a05a34e5ca709174b20323a26de");
+    assertThat(DigestUtils.sha256Hex(AiTranslateType.TARGET_WITH_CONFIDENCE.getPrompt()))
+        .isEqualTo("a1d376f0ddc7bd52f5b79792e5040e22795e396b97ec8507fba845b740adc30a");
+    var output =
+        new AiTranslateType.CompletionMultiTextUnitOutput(
+            List.of(new AiTranslateType.CompletionMultiTextUnitOutput.Target(7L, "Saluer")), null);
+    for (AiTranslateType type :
+        List.of(AiTranslateType.TARGET_ONLY_NEW, AiTranslateType.TARGET_ONLY_DOCUMENT_V1)) {
+      assertThat(type.getOutputJsonSchemaClass())
+          .isEqualTo(AiTranslateType.CompletionMultiTextUnitOutput.class);
+      assertThat(type.getTargetWithMetadata(7L, output).targetComment())
+          .isEqualTo("ai-translate with " + type.name());
+    }
+  }
 
   @Test
   public void omittedContextDefaultsToUsagesInNoBatchAndLegacyBatchPayloads() {
@@ -84,41 +349,71 @@ public class AiTranslateQualityTest {
 
   private void assertContextPayload(
       String repositoryMode, String requestedMode, List<String> expectedSources) {
-    for (boolean batch : List.of(false, true)) {
-      TextUnitDTO current = textUnit(1L, "Save");
-      current.setAssetTextUnitId(1L);
-      current.setAssetExtractionId(10L);
-      Fixture fixture = new Fixture("fr", current);
-      AiTranslateAutomationConfigEntity config = new AiTranslateAutomationConfigEntity();
-      config.setRelatedStringsTypeByRepositoryIdJson(
-          fixture.mapper.writeValueAsStringUnchecked(
-              repositoryMode == null ? Map.of(99L, "NONE") : Map.of(10L, repositoryMode)));
-      when(fixture.automationConfigRepository.findFirstByOrderByIdAsc()).thenReturn(config);
-      AssetExtraction extraction = new AssetExtraction();
-      extraction.setId(10L);
-      when(fixture.service.assetTextUnitRepository.findByAssetExtractionId(10L))
-          .thenReturn(
-              List.of(
-                  contextTextUnit(1L, extraction, "screen.save", "Save", "form.ts:1"),
-                  contextTextUnit(2L, extraction, "toolbar.cancel", "Cancel", "form.ts:2"),
-                  contextTextUnit(3L, extraction, "screen.title", "Title", "title.ts:1"),
-                  contextTextUnit(4L, extraction, "footer.help", "Help", "footer.ts:1")));
-
-      JsonNode input;
-      if (batch) {
-        input = fixture.batchInput(requestedMode);
-      } else {
-        fixture.respondWithSourcesAsTargets();
-        fixture.run(AiTranslateType.TARGET_ONLY_NEW, requestedMode);
-        assertThat(fixture.requests).hasSize(1);
-        input = fixture.input(fixture.requests.getFirst());
+    for (AiTranslateType type :
+        List.of(AiTranslateType.TARGET_ONLY_NEW, AiTranslateType.TARGET_ONLY_DOCUMENT_V1)) {
+      for (boolean batch : List.of(false, true)) {
+        String mode = requestedMode == null ? repositoryMode : requestedMode;
+        if (type == AiTranslateType.TARGET_ONLY_DOCUMENT_V1 && !batch && "ASSET".equals(mode)) {
+          continue;
+        }
+        assertTextUnitsInput(type, batch, repositoryMode, requestedMode, expectedSources);
       }
-
-      assertThat(input.at("/textUnitsToTranslate/0/relatedStrings"))
-          .as("related context in %s payload", batch ? "legacy batch" : "no-batch")
-          .extracting(related -> related.path("source").asText())
-          .containsExactlyElementsOf(expectedSources);
     }
+  }
+
+  private void assertTextUnitsInput(
+      AiTranslateType type,
+      boolean batch,
+      String repositoryMode,
+      String requestedMode,
+      List<String> expectedSources) {
+    TextUnitDTO current = documentTextUnit(1L, "Save", null);
+    current.setAssetTextUnitId(1L);
+    current.setAssetExtractionId(10L);
+    Fixture fixture = new Fixture("fr", current);
+    AiTranslateAutomationConfigEntity config = new AiTranslateAutomationConfigEntity();
+    config.setRelatedStringsTypeByRepositoryIdJson(
+        fixture.mapper.writeValueAsStringUnchecked(
+            repositoryMode == null ? Map.of(99L, "NONE") : Map.of(10L, repositoryMode)));
+    when(fixture.automationConfigRepository.findFirstByOrderByIdAsc()).thenReturn(config);
+    AssetExtraction extraction = new AssetExtraction();
+    extraction.setId(10L);
+    when(fixture.service.assetTextUnitRepository.findByAssetExtractionId(10L))
+        .thenReturn(
+            List.of(
+                contextTextUnit(1L, extraction, "screen.save", "Save", "form.ts:1"),
+                contextTextUnit(2L, extraction, "toolbar.cancel", "Cancel", "form.ts:2"),
+                contextTextUnit(3L, extraction, "screen.title", "Title", "title.ts:1"),
+                contextTextUnit(4L, extraction, "footer.help", "Help", "footer.ts:1")));
+
+    fixture.service.documentContextProvider = mock(AiTranslateDocumentContextProvider.class);
+    JsonNode input;
+    if (batch) {
+      input = fixture.batchInput(type, requestedMode);
+    } else {
+      fixture.respondWithSourcesAsTargets();
+      fixture.run(type, requestedMode);
+      assertThat(fixture.requests).hasSize(1);
+      ResponsesRequest original = fixture.requests.getFirst();
+      assertThat(original.instructions()).isEqualTo(type.getPrompt());
+      input = fixture.input(original);
+      ResponsesRequest repair =
+          fixture.service.buildRepairRequest(
+              original,
+              type,
+              current,
+              "Enregistrer",
+              AiTranslateCandidateValidation.evaluate(current, "Enregistrer", "fr"));
+      assertThat(fixture.input(repair)).isEqualTo(input);
+      assertThat(repair.instructions()).startsWith(type.getPrompt());
+    }
+
+    verify(fixture.service.documentContextProvider, never()).load(any(), any(), any(), any());
+    assertThat(input.has("document")).isFalse();
+    assertThat(input.at("/textUnitsToTranslate/0/relatedStrings"))
+        .as("related context in %s payload", batch ? "legacy batch" : "no-batch")
+        .extracting(related -> related.path("source").asText())
+        .containsExactlyElementsOf(expectedSources);
   }
 
   private AssetTextUnit contextTextUnit(
@@ -136,7 +431,7 @@ public class AiTranslateQualityTest {
   @Test
   public void singleTargetTypesNeverShareOutputAcrossStringsWithTheSameScreenshot() {
     for (AiTranslateType type : AiTranslateType.values()) {
-      if (type == AiTranslateType.TARGET_ONLY_NEW) {
+      if (type.supportsMultipleTextUnits()) {
         continue;
       }
       Fixture fixture = new Fixture();
@@ -381,7 +676,7 @@ public class AiTranslateQualityTest {
           request -> {
             Object output =
                 switch (type) {
-                  case TARGET_ONLY_NEW ->
+                  case TARGET_ONLY_NEW, TARGET_ONLY_DOCUMENT_V1 ->
                       new AiTranslateType.CompletionMultiTextUnitOutput(
                           List.of(
                               new AiTranslateType.CompletionMultiTextUnitOutput.Target(
@@ -1093,7 +1388,7 @@ public class AiTranslateQualityTest {
       service.aiTranslateNoBatch(translationInput(type, relatedStringsType, false), task);
     }
 
-    JsonNode batchInput(String relatedStringsType) {
+    JsonNode batchInput(AiTranslateType type, String relatedStringsType) {
       AiTranslateLegacyBatchService batchService =
           new AiTranslateLegacyBatchService(
               service.textUnitSearcher,
@@ -1114,9 +1409,7 @@ public class AiTranslateQualityTest {
                   "file", "file-id", "batch", "batch.jsonl", 1, 0L, "processed", null));
       when(provider.createBatch(any())).thenReturn(mock(OpenAIClient.CreateBatchResponse.class));
 
-      var result =
-          batchService.createBatches(
-              translationInput(AiTranslateType.TARGET_ONLY_NEW, relatedStringsType, true));
+      var result = batchService.createBatches(translationInput(type, relatedStringsType, true));
 
       assertThat(result.batchCreationErrors()).isEmpty();
       ArgumentCaptor<OpenAIClient.UploadFileRequest> upload =
@@ -1126,12 +1419,23 @@ public class AiTranslateQualityTest {
       List<String> lines = uploadJson.at("/fileContent/value").asText().lines().toList();
       assertThat(lines).hasSize(1);
       JsonNode batchLine = mapper.readValueUnchecked(lines.getFirst(), JsonNode.class);
+      assertThat(batchLine.at("/body/messages/0/content").asText()).isEqualTo(type.getPrompt());
+      assertThat(batchLine.at("/body/response_format/json_schema/name").asText())
+          .isEqualTo("request_json_format");
       return mapper.readValueUnchecked(
           batchLine.at("/body/messages/1/content").asText(), JsonNode.class);
     }
 
     private AiTranslateService.AiTranslateInput translationInput(
         AiTranslateType type, String relatedStringsType, boolean batch) {
+      return translationInput(type, relatedStringsType, batch, null);
+    }
+
+    private AiTranslateService.AiTranslateInput translationInput(
+        AiTranslateType type,
+        String relatedStringsType,
+        boolean batch,
+        String requiredGlossaryTerm) {
       return new AiTranslateService.AiTranslateInput(
           "test",
           null,
@@ -1147,13 +1451,13 @@ public class AiTranslateQualityTest {
           null,
           null,
           null,
-          null,
+          requiredGlossaryTerm,
           null,
           null,
           null,
           false,
           false,
-          false,
+          requiredGlossaryTerm != null,
           false,
           null);
     }

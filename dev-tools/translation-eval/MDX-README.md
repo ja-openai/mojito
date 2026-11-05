@@ -99,11 +99,11 @@ suffix is their only prompt difference. `prompt-diffs.json` records every suffix
 The whole-MDX arm necessarily changes the output contract and adds preservation
 instructions, so it is not a pure context-only comparison.
 
-The runner extracts both `TARGET_ONLY_NEW` and
-`TRANSLATION_QUALITY_INSTRUCTIONS` from Java and fails if their literal composition
-changes. It does not call the complete production generation pipeline: locale,
-source and plural prompt rules, screenshots, glossary matches, existing targets,
-repair and import are absent. Those factors remain fixed and absent across arms.
+The runner reads the released `TARGET_ONLY_NEW` prompt and the
+`TRANSLATION_QUALITY_INSTRUCTIONS_V1` it selects in Java. The exporter rejects
+changes to this composition. A regression test pins the released prompt fingerprint.
+The pilot omits locale, source and plural prompt rules, screenshots, glossary
+matches, existing targets, repair and import. Those factors remain fixed and absent across arms.
 Production can already batch several units, so the per-unit ASSET arm is a
 controlled context ablation, not a replay of the default deployed batching.
 

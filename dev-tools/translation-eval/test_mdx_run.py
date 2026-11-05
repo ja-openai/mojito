@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import copy
+import hashlib
 import importlib.util
 import io
 import json
@@ -77,18 +78,33 @@ class MdxEvalTest(unittest.TestCase):
             summary = runner.summarize(output)
         return output, summary
 
-    def test_extracts_both_current_production_prompt_blocks(self):
-        prompt = runner.current_prompt()
-        self.assertIn("You are a professional translator.", prompt)
-        self.assertIn("Before returning the final translation:", prompt)
-        self.assertIn("do not merge neighboring text", prompt)
+    def test_extracts_released_text_unit_prompt(self):
+        self.assertEqual(hashlib.sha256(runner.current_prompt().encode()).hexdigest(),
+                         "f79209561c69f9f06ba5e3076ff589f56872e0e6d515c6c7e017705242d33e59")
 
     def test_prompt_composition_drift_is_rejected(self):
+        java = runner.PROMPT_SOURCE.read_text()
         path = self.directory / "Prompt.java"
-        path.write_text(runner.PROMPT_SOURCE.read_text().replace("return prompt + TRANSLATION_QUALITY_INSTRUCTIONS;", "return prompt;"))
+        for changed in (
+            java.replace("return prompt;", 'return prompt + "extra";'),
+            java.replace("+ AiTranslateType.TRANSLATION_QUALITY_INSTRUCTIONS_V1,",
+                         "+ AiTranslateType.TRANSLATION_QUALITY_INSTRUCTIONS_V2,", 1),
+        ):
+            path.write_text(changed)
+            with self.subTest(), mock.patch.object(runner, "PROMPT_SOURCE", path):
+                with self.assertRaisesRegex(ValueError, "Production (getPrompt composition|prompt literal) changed"):
+                    runner.current_prompt()
+
+    def test_other_prompt_modes_can_select_different_quality_instructions(self):
+        java = runner.PROMPT_SOURCE.read_text()
+        before, after = java.split("TARGET_ONLY_DOCUMENT_V1(", 1)
+        path = self.directory / "Prompt.java"
+        path.write_text(before + "TARGET_ONLY_DOCUMENT_V1(" + after.replace(
+            "+ AiTranslateType.TRANSLATION_QUALITY_INSTRUCTIONS_V1,",
+            "+ AiTranslateType.TRANSLATION_QUALITY_INSTRUCTIONS_V2,", 1))
+        expected = runner.current_prompt()
         with mock.patch.object(runner, "PROMPT_SOURCE", path):
-            with self.assertRaisesRegex(ValueError, "composition changed"):
-                runner.current_prompt()
+            self.assertEqual(runner.current_prompt(), expected)
 
     def test_matrix_is_108_requests_and_168_unit_outputs(self):
         plan = self.plan()

@@ -126,8 +126,9 @@ public class RepositoryAiTranslationCommand extends Command {
       names = "--translate-type",
       arity = 1,
       description =
-          "Type of translation to run. Defaults to the server config when omitted: "
-              + "WITH_REVIEW, TARGET_ONLY, TARGET_ONLY_NEW")
+          "Translation mode. TARGET_ONLY_NEW uses the original text-unit prompt and JSON. "
+              + "TARGET_ONLY_DOCUMENT_V1 uses the document-aware prompt and can share ASSET context "
+              + "in online requests. Also accepts WITH_REVIEW and TARGET_ONLY. Defaults to the server setting.")
   String translateType;
 
   @Parameter(

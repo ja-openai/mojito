@@ -48,13 +48,14 @@ errors are not retried because provider completion may be unknown. No credential
 four locales, and no historical accepted targets. Two repetitions produce 120 candidate outputs.
 The criteria and three conditions were fixed before generation:
 
-- `source_only`: current `TARGET_ONLY_NEW` instructions with descriptions and glossary removed.
+- `source_only`: the original `TARGET_ONLY_NEW` prompt body with descriptions and glossary removed.
 - `context`: the same prompt with descriptions and glossary supplied.
 - `context_style`: the same context plus the dataset's explicit Hindi/Bengali punctuation policy.
 
 Source-only is an ablation of missing inputs, not a claim about current deployed Mojito inputs.
 The punctuation rule is an explicit product policy for the experiment, not a language-wide rule.
-The runner extracts the literal prompt from Java and mirrors the multi-target input/output shape.
+The runner extracts the original prompt body from Java and mirrors the multi-target input/output
+shape. This experiment predates the versioned quality checklist. The MDX pilot includes that checklist.
 It does **not** call the production Java generation pipeline, fetch live locale/source rules,
 attach screenshots, select related strings, run ICU/MF2 or importer validation, or perform repair.
 These cases contain no plural/select messages. `store=false`, a token cap, and explicit tier are

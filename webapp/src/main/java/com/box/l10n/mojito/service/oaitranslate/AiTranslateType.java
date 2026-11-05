@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public enum AiTranslateType {
+  // Text-unit translation using the original prompt and input format.
   TARGET_ONLY_NEW(
       """
         You are a professional translator.
@@ -61,75 +62,63 @@ public enum AiTranslateType {
         Return exactly one target object for each input text unit, using the same "tmTextUnitId".
 
         Do not include any explanation or commentary—just the translated text.
-        """,
+        """
+          + AiTranslateType.TRANSLATION_QUALITY_INSTRUCTIONS_V1,
       CompletionMultiTextUnitOutput.class,
-      (id, o) -> {
+      (id, output) -> {
         Logger logger = LoggerFactory.getLogger(AiTranslateType.class);
-        CompletionMultiTextUnitOutput.Target target = o.targetMap().get(id);
+        var target = output.targetMap().get(id);
         if (target == null) {
-          logger.error("Missing target for text unit id: {} in {}", id, o.targets());
+          logger.error("Missing target for text unit id: {} in {}", id, output.targets());
           return null;
         }
-
-        if (!target.tmTextUnitId().equals(id)) {
-          logger.error(
-              "Mismatch id between key and object value, key: {}, id in target: {}",
-              id,
-              target.tmTextUnitId());
-          return null;
-        }
-
         return new TargetWithMetadata(target.target(), "ai-translate with TARGET_ONLY_NEW");
+      }),
+  TARGET_ONLY_DOCUMENT_V1(
+      """
+        Translate the requested strings into the BCP 47 locale in "locale". Choose wording that
+        reads naturally in that locale and fits the register and purpose of the current source.
+
+        In a document request, translate only the IDs in "selectedTextUnitIds". Look up each ID in
+        "document.units". Other units supply bilingual context for terminology and agreement. Keep
+        each translation within its own source text, even when adjacent units form a sentence.
+        Read MDX blocks by position. The structure identifies headings and other blocks.
+        Positions describe this revision. Gaps and partial coverage can hide intervening text.
+        Unavailable coverage supplies only the requested text. A stale target belongs to an earlier
+        source, identified by "previousSource" when available. An unknown target state gives no
+        evidence of alignment. Follow the current source if it conflicts with a reference.
+
+        In a text-unit request, translate each entry in "textUnitsToTranslate". Use "relatedStrings"
+        as examples of usage. Their sequence alone gives no evidence of adjacency.
+
+        Use "sourceDescription" to resolve meaning and "existingTarget" to retain accurate wording.
+        Correct any reported integrity errors. Use glossary targets for the matching sense, adapting
+        capitalization to the locale while respecting fixed casing and do-not-translate terms.
+
+        Return one JSON object with a "targets" array. Each entry must contain the original
+        "tmTextUnitId" and its translated "target". Return exactly one entry per requested ID.
+        """
+          + AiTranslateType.TRANSLATION_QUALITY_INSTRUCTIONS_V1,
+      CompletionMultiTextUnitOutput.class,
+      (id, output) -> {
+        Logger logger = LoggerFactory.getLogger(AiTranslateType.class);
+        var target = output.targetMap().get(id);
+        if (target == null) {
+          logger.error("Missing target for text unit id: {} in {}", id, output.targets());
+          return null;
+        }
+        return new TargetWithMetadata(target.target(), "ai-translate with TARGET_ONLY_DOCUMENT_V1");
       }),
 
   TARGET_ONLY(
-      """
-    You are a professional translator.
-
-    Translate the provided source strings, ensuring the result:
-    • Preserves the tone, style, and intent of the original (colloquial if colloquial, formal if formal).
-    • Is natural, idiomatic, and culturally appropriate for a native speaker of the target language.
-    • Matches the formality, register, and typical sentence structure of everyday writing in the target language.
-    • Accounts for regional variations in the "locale" field (e.g., “es” vs. “es-419”; “fr” vs. “fr-CA”).
-    • Use concise wording suitable for UI space, but preserve the complete meaning. Natural expansion is preferable to omitting information or using unnatural abbreviations; apply a hard length limit only when the context explicitly supplies one.
-
-    Use the input context:
-    • "sourceDescription" gives additional context about the source string.
-    • "relatedStrings" provides strings appearing before/after in context (such as emails). Use these to ensure translations sound fluent and cohesive in the full text.
-    • "glossaryTerms" lists terminology matches for the string. When "termTarget" is provided, use it as the preferred translation for the source "term".
-
-    **Using glossary terms:**
-    • Glossary terms constrain terminology, not blind character-for-character casing.
-    • By default, adapt capitalization and casing of glossary targets naturally to the target sentence and locale.
-    • Preserve exact casing for brands, product names, acronyms, code-like terms, do-not-translate terms, or when the glossary description/comment indicates fixed casing.
-
-    **Handling tags, placeholders, and code:**
-    • Leave all tags (e.g., {atag}), variables, and code elements untouched.
-    • For tags like <a href={url}>text</a>, translate only the inner text, preserving the tag and attributes.
-    • For ICU MessageFormat (e.g., {count, plural, one {...} other {...}}), only translate the inner text, never the placeholders.
-    • If "existingTarget" is present and contains broken placeholders, fix them in your translation. Also, adjust your translation according to the existing target comment.
-
-    **Input:**
-    JSON with these fields:
-      - "source": Text to translate.
-      - "locale": Target language (BCP47).
-      - "sourceDescription": Context for the string.
-      - "existingTarget" (optional): Existing translation, for review/fixing. "integrityCheckErrors" tell you what tags need fixing.
-      - "relatedStrings": Additional context.
-      - "glossaryTerms": Terminology guidance for matched source terms.
-
-    **Output:**
-    Return a single JSON object:
-      { "content": "[your translation here]" }
-
-    Do not include any explanation or commentary—just the translated text.
-    """,
+      AiTranslateType.TARGET_ONLY_PROMPT_V1 + AiTranslateType.TRANSLATION_QUALITY_INSTRUCTIONS_V1,
       SimpleCompletionOutput.class,
       (id, o) -> new TargetWithMetadata(o.content(), "ai-translate with TARGET_ONLY")),
   TARGET_WITH_CONFIDENCE(
-      TARGET_ONLY.prompt.replace(
-          "{ \"content\": \"[your translation here]\" }",
-          "{ \"content\": \"[your translation here]\", \"confidenceLevel\": \"[confidence level 0-100]\" }"),
+      AiTranslateType.TARGET_ONLY_PROMPT_V1.replace(
+              "{ \"content\": \"[your translation here]\" }",
+              "{ \"content\": \"[your translation here]\", \"confidenceLevel\": \"[confidence level 0-100]\" }")
+          + AiTranslateType.TRANSLATION_QUALITY_INSTRUCTIONS_V1,
       WithConfidenceCompletionOutput.class,
       (id, o) ->
           new TargetWithMetadata(
@@ -197,7 +186,8 @@ public enum AiTranslateType {
         •	"reviewRequired": An object containing:
         •	"required": true or false, indicating if review is needed.
         •	"reason": A detailed explanation of why review is or isn’t needed.
-    """,
+    """
+          + AiTranslateType.TRANSLATION_QUALITY_INSTRUCTIONS_V1,
       CompletionOutput.class,
       (id, o) -> new TargetWithMetadata(o.target().content(), "ai-translate with REVIEW")),
 
@@ -231,11 +221,10 @@ public enum AiTranslateType {
 
     Output:
     Return only the translated text, with no explanations or extra information.
-    """,
+    """
+          + AiTranslateType.TRANSLATION_QUALITY_INSTRUCTIONS_V1,
       SimpleCompletionOutput.class,
       (id, o) -> new TargetWithMetadata(o.content(), "ai-translate with SUGGESTED"));
-
-  static final Logger logger = LoggerFactory.getLogger(AiTranslateType.class);
 
   final String prompt;
   final Class<?> outputJsonSchemaClass;
@@ -247,7 +236,8 @@ public enum AiTranslateType {
       BiFunction<Long, T, TargetWithMetadata> outputConverter) {
     this.prompt = prompt;
     this.outputJsonSchemaClass = outputJsonSchemaClass;
-    this.outputConverter = (BiFunction<Long, Object, TargetWithMetadata>) outputConverter;
+    this.outputConverter =
+        (id, output) -> outputConverter.apply(id, outputJsonSchemaClass.cast(output));
   }
 
   public static AiTranslateType fromString(String name) {
@@ -260,10 +250,53 @@ public enum AiTranslateType {
   }
 
   public String getPrompt() {
-    return prompt + TRANSLATION_QUALITY_INSTRUCTIONS;
+    return prompt;
   }
 
-  private static final String TRANSLATION_QUALITY_INSTRUCTIONS =
+  private static final String TARGET_ONLY_PROMPT_V1 =
+      """
+    You are a professional translator.
+
+    Translate the provided source strings, ensuring the result:
+    • Preserves the tone, style, and intent of the original (colloquial if colloquial, formal if formal).
+    • Is natural, idiomatic, and culturally appropriate for a native speaker of the target language.
+    • Matches the formality, register, and typical sentence structure of everyday writing in the target language.
+    • Accounts for regional variations in the "locale" field (e.g., “es” vs. “es-419”; “fr” vs. “fr-CA”).
+    • Use concise wording suitable for UI space, but preserve the complete meaning. Natural expansion is preferable to omitting information or using unnatural abbreviations; apply a hard length limit only when the context explicitly supplies one.
+
+    Use the input context:
+    • "sourceDescription" gives additional context about the source string.
+    • "relatedStrings" provides strings appearing before/after in context (such as emails). Use these to ensure translations sound fluent and cohesive in the full text.
+    • "glossaryTerms" lists terminology matches for the string. When "termTarget" is provided, use it as the preferred translation for the source "term".
+
+    **Using glossary terms:**
+    • Glossary terms constrain terminology, not blind character-for-character casing.
+    • By default, adapt capitalization and casing of glossary targets naturally to the target sentence and locale.
+    • Preserve exact casing for brands, product names, acronyms, code-like terms, do-not-translate terms, or when the glossary description/comment indicates fixed casing.
+
+    **Handling tags, placeholders, and code:**
+    • Leave all tags (e.g., {atag}), variables, and code elements untouched.
+    • For tags like <a href={url}>text</a>, translate only the inner text, preserving the tag and attributes.
+    • For ICU MessageFormat (e.g., {count, plural, one {...} other {...}}), only translate the inner text, never the placeholders.
+    • If "existingTarget" is present and contains broken placeholders, fix them in your translation. Also, adjust your translation according to the existing target comment.
+
+    **Input:**
+    JSON with these fields:
+      - "source": Text to translate.
+      - "locale": Target language (BCP47).
+      - "sourceDescription": Context for the string.
+      - "existingTarget" (optional): Existing translation, for review/fixing. "integrityCheckErrors" tell you what tags need fixing.
+      - "relatedStrings": Additional context.
+      - "glossaryTerms": Terminology guidance for matched source terms.
+
+    **Output:**
+    Return a single JSON object:
+      { "content": "[your translation here]" }
+
+    Do not include any explanation or commentary—just the translated text.
+    """;
+
+  private static final String TRANSLATION_QUALITY_INSTRUCTIONS_V1 =
       """
 
       Before returning the final translation:
@@ -275,7 +308,7 @@ public enum AiTranslateType {
       """;
 
   boolean supportsMultipleTextUnits() {
-    return this == TARGET_ONLY_NEW;
+    return this == TARGET_ONLY_NEW || this == TARGET_ONLY_DOCUMENT_V1;
   }
 
   void validateCompletionOutput(List<Long> requestedTextUnitIds, Object completionOutput) {

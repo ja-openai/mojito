@@ -49,7 +49,8 @@ def make_plan(args):
     ids = [c["input"]["tmTextUnitId"] for c in cases]
     if len(ids) != len(set(ids)) or not cases:
         raise ValueError("Dataset must have nonempty, globally unique integer text-unit IDs")
-    prompt_match = re.search(r'TARGET_ONLY_NEW\(\s*"""\n(.*?)""",', PROMPT_SOURCE.read_text(), re.S)
+    # This pilot predates the shared quality checklist and compares the original prompt body.
+    prompt_match = re.search(r'\bTARGET_ONLY_NEW\(\s*"""\n(.*?)"""', PROMPT_SOURCE.read_text(), re.S)
     if not prompt_match:
         raise ValueError("Cannot extract current TARGET_ONLY_NEW prompt; inspect Java source")
     # Current Java text block has only literal text, no Java escape sequences.

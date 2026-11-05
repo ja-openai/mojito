@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -59,6 +60,9 @@ class TranslationEvalTest(unittest.TestCase):
                 cases=cases_path, model="offline", effort="medium", repetitions=1,
                 max_output_tokens=512,
             ))
+            baseline = next(job for job in plan["jobs"] if job["arm"] == "source_only")
+            self.assertEqual(hashlib.sha256(baseline["request"]["instructions"].encode()).hexdigest(),
+                             "641139013e8a7cf6c512d73db4afb2a93b42f6d1c8f8766b6e6ed505ade28583")
             runner.save(output / "plan.json", plan)
             with contextlib.redirect_stdout(io.StringIO()):
                 runner.summarize(output)

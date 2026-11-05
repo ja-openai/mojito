@@ -48,18 +48,19 @@ def save(path, value):
 
 
 def current_prompt():
-    """Extract getPrompt's two literal Java text blocks; refuse unknown composition."""
+    """Export the released text-unit prompt with its explicitly selected v1 quality instructions."""
     java = PROMPT_SOURCE.read_text()
-    if not re.search(r"public String getPrompt\(\)\s*\{\s*return prompt \+ TRANSLATION_QUALITY_INSTRUCTIONS;\s*\}", java):
+    if not re.search(r"public String getPrompt\(\)\s*\{\s*return prompt;\s*\}", java):
         raise ValueError("Production getPrompt composition changed; update the prompt exporter")
+    literal = r'"""\n(.*?)"""'
     patterns = (
-        r'TARGET_ONLY_NEW\(\s*"""\n(.*?)""",',
-        r'private static final String TRANSLATION_QUALITY_INSTRUCTIONS\s*=\s*"""\n(.*?)""";',
+        r'\bTARGET_ONLY_NEW\(\s*' + literal + r'\s*\+\s*AiTranslateType\.TRANSLATION_QUALITY_INSTRUCTIONS_V1\s*,',
+        r'private static final String TRANSLATION_QUALITY_INSTRUCTIONS_V1\s*=\s*' + literal + r'\s*;',
     )
     parts = []
     for pattern in patterns:
         matches = re.findall(pattern, java, re.S)
-        if len(matches) != 1 or "\\" in matches[0]:
+        if len(matches) != 1 or '"""' in matches[0] or "\\" in matches[0]:
             raise ValueError("Production prompt literal changed; use a compiled prompt exporter")
         parts.append(textwrap.dedent(matches[0]))
     return "".join(parts)

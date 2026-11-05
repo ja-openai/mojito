@@ -47,9 +47,15 @@ describe('AiTranslatePage related strings', () => {
     mocks.waitForPollableTaskToFinish.mockResolvedValue(completedTask);
   });
 
-  it.each([null, 'NONE', 'USAGES', 'ID_PREFIX', 'ASSET'])(
-    'submits %s without replacing the repository default with the global default',
-    async (relatedStringsType) => {
+  it.each([
+    [null, null],
+    ['NONE', null],
+    ['USAGES', null],
+    ['ID_PREFIX', null],
+    ['ASSET', 'TARGET_ONLY_DOCUMENT_V1'],
+  ])(
+    'submits related strings %s and translation mode %s',
+    async (relatedStringsType, translateType) => {
       render(
         <MemoryRouter initialEntries={['/ai-translate?repositoryId=1']}>
           <AiTranslatePage />
@@ -64,6 +70,12 @@ describe('AiTranslatePage related strings', () => {
       if (relatedStringsType !== null) {
         fireEvent.change(relatedStrings, { target: { value: relatedStringsType } });
       }
+      const mode = screen.getByRole('combobox', { name: 'Translation mode' });
+      expect(mode).toHaveDisplayValue('Text units (v1)');
+      if (translateType) {
+        fireEvent.change(mode, { target: { value: translateType } });
+        expect(mode).toHaveDisplayValue('Document context (v1)');
+      }
       fireEvent.click(screen.getByRole('button', { name: 'Locales' }));
       fireEvent.click(screen.getByRole('checkbox', { name: /^French\s*fr\b/ }));
       fireEvent.click(screen.getByRole('button', { name: 'Locales' }));
@@ -71,7 +83,11 @@ describe('AiTranslatePage related strings', () => {
 
       await screen.findByText('AI translation job 10 finished successfully.');
       expect(mocks.translateRepository).toHaveBeenCalledWith(
-        expect.objectContaining({ repositoryName: 'repository-a', relatedStringsType }),
+        expect.objectContaining({
+          repositoryName: 'repository-a',
+          relatedStringsType,
+          translateType: translateType ?? 'TARGET_ONLY_NEW',
+        }),
       );
     },
   );

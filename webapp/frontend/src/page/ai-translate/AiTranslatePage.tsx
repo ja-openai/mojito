@@ -21,9 +21,14 @@ import { useRepositories } from '../../hooks/useRepositories';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { getNonRootRepositoryLocaleTags } from '../../utils/repositoryLocales';
 import { useWorkbenchCollections } from '../workbench/useWorkbenchCollections';
+import { TARGET_TRANSLATION_MODES } from './translation-modes';
 
 const RELATED_STRINGS_OPTIONS = ['NONE', 'USAGES', 'ID_PREFIX', 'ASSET'];
-const TRANSLATE_TYPE_OPTIONS = ['WITH_REVIEW', 'TARGET_ONLY', 'TARGET_ONLY_NEW'];
+const TRANSLATE_TYPE_OPTIONS = [
+  ...TARGET_TRANSLATION_MODES,
+  { value: 'WITH_REVIEW', label: 'With review' },
+  { value: 'TARGET_ONLY', label: 'Single text unit' },
+];
 const STATUS_FILTER_OPTIONS = ['FOR_TRANSLATION', 'ALL'];
 const IMPORT_STATUS_OPTIONS = ['REVIEW_NEEDED', 'APPROVED', 'TRANSLATION_NEEDED'];
 const REASONING_EFFORT_OPTIONS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -668,7 +673,7 @@ export function AiTranslatePage() {
               </label>
 
               <label className="review-create__field" htmlFor="translateType">
-                <span className="review-create__label">Translate type</span>
+                <span className="review-create__label">Translation mode</span>
                 <select
                   id="translateType"
                   className="review-create__select"
@@ -677,8 +682,8 @@ export function AiTranslatePage() {
                   disabled={disableForm}
                 >
                   {TRANSLATE_TYPE_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
+                    <option key={option.value} value={option.value}>
+                      {option.label}
                     </option>
                   ))}
                 </select>
