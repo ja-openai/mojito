@@ -2,12 +2,8 @@ package com.box.l10n.mojito.service.tm;
 
 import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.Repository;
-import com.box.l10n.mojito.json.ObjectMapper;
-import com.box.l10n.mojito.okapi.ImportExportTextUnitUtils;
 import com.box.l10n.mojito.okapi.RawDocument;
 import com.box.l10n.mojito.service.asset.AssetRepository;
-import com.box.l10n.mojito.service.asset.AssetService;
-import com.box.l10n.mojito.service.locale.LocaleService;
 import net.sf.okapi.common.LocaleId;
 import net.sf.okapi.common.pipelinedriver.IPipelineDriver;
 import net.sf.okapi.common.pipelinedriver.PipelineDriver;
@@ -28,19 +24,7 @@ public class TMImportService {
   /** logger */
   static Logger logger = LoggerFactory.getLogger(TMImportService.class);
 
-  @Autowired LocaleService localeService;
-
-  @Autowired TMService tmService;
-
   @Autowired AssetRepository assetRepository;
-
-  @Autowired AssetService assetService;
-
-  @Autowired TMTextUnitRepository tmTextUnitRepository;
-
-  @Autowired ObjectMapper objectMapper;
-
-  @Autowired ImportExportTextUnitUtils importExportTextUnitUtils;
 
   /**
    * Import the exported XLIFF using Okapi driver into repository.
