@@ -14,7 +14,6 @@ import com.beust.jcommander.Parameter;
 import com.beust.jcommander.Parameters;
 import com.box.l10n.mojito.cli.command.param.Param;
 import com.box.l10n.mojito.cli.console.ConsoleWriter;
-import com.box.l10n.mojito.rest.client.AssetClient;
 import com.box.l10n.mojito.rest.client.RepositoryClient;
 import com.box.l10n.mojito.rest.entity.Branch;
 import com.box.l10n.mojito.rest.entity.Repository;
@@ -38,8 +37,6 @@ public class BranchViewCommand extends Command {
   @Autowired ConsoleWriter consoleWriter;
 
   @Autowired RepositoryClient repositoryClient;
-
-  @Autowired AssetClient assetClient;
 
   @Autowired CommandHelper commandHelper;
 
