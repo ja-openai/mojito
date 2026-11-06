@@ -4,18 +4,14 @@ import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.TM;
 import com.box.l10n.mojito.entity.TranslationKit;
-import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.okapi.ImportExportTextUnitUtils;
 import com.box.l10n.mojito.okapi.TextUnitUtils;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
-import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
-import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcherParameters;
-import com.box.l10n.mojito.service.translationkit.TranslationKitService;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -52,21 +48,13 @@ public class TMExportFilter implements IFilter {
 
   private static final String DISPLAY_NAME = "TM Export Filter";
 
-  @Autowired TranslationKitService translationKitService;
-
-  @Autowired RepositoryRepository repositoryRepository;
-
   @Autowired LocaleService localeService;
-
-  @Autowired RepositoryLocaleRepository repositoryLocaleRepository;
 
   @Autowired AssetRepository assetRepository;
 
   @Autowired TextUnitSearcher textUnitSearcher;
 
   @Autowired TMTextUnitVariantCommentService tmTextUnitVariantCommentService;
-
-  @Autowired ObjectMapper objectMapper;
 
   @Autowired ImportExportTextUnitUtils importExportTextUnitUtils;
 
