@@ -756,18 +756,6 @@ async function fetchTermIndexTriageOutput(
   return (await response.json()) as ApiTriageTermIndexEntriesResponse;
 }
 
-export async function generateTermIndexCandidatesFromEntries(
-  request: ApiGenerateTermIndexCandidatesRequest,
-): Promise<ApiGenerateTermIndexCandidatesResponse> {
-  const task = await startGenerateTermIndexCandidatesFromEntries(request);
-  await waitForTermIndexPollableTask(
-    task.id,
-    LONG_TERM_INDEX_JOB_TIMEOUT_MS,
-    'Timed out while waiting for term candidate generation',
-  );
-  return fetchTermIndexCandidateGenerationOutput(task.id);
-}
-
 export async function startGenerateTermIndexCandidatesFromEntries(
   request: ApiGenerateTermIndexCandidatesRequest,
 ): Promise<ApiTermIndexPollableTask> {
@@ -787,21 +775,6 @@ export async function startGenerateTermIndexCandidatesFromEntries(
 
   const payload = (await response.json()) as StartGenerateCandidatesResponse;
   return normalizePollableTask(payload.pollableTask);
-}
-
-async function fetchTermIndexCandidateGenerationOutput(
-  pollableTaskId: number,
-): Promise<ApiGenerateTermIndexCandidatesResponse> {
-  const response = await fetch(`/api/pollableTasks/${pollableTaskId}/output`, {
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-  });
-
-  if (!response.ok) {
-    throw new Error(await getErrorMessage(response, 'Failed to load generated term candidates'));
-  }
-
-  return (await response.json()) as ApiGenerateTermIndexCandidatesResponse;
 }
 
 export async function fetchTermIndexOccurrences(
