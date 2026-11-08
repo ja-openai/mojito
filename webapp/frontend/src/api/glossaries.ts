@@ -370,20 +370,6 @@ export type ApiAcceptGlossaryTermIndexSuggestionRequest = {
   evidence?: ApiUpsertGlossaryTermRequest['evidence'];
 };
 
-export type ApiGlossaryTranslationProposal = {
-  id: number;
-  createdDate?: string | null;
-  lastModifiedDate?: string | null;
-  tmTextUnitId: number;
-  source?: string | null;
-  localeTag: string;
-  proposedTarget: string;
-  proposedTargetComment?: string | null;
-  note?: string | null;
-  status: string;
-  reviewerNote?: string | null;
-};
-
 export type ApiMatchGlossaryTermsRequest = {
   repositoryId?: number | null;
   repositoryName?: string | null;
@@ -972,57 +958,6 @@ export async function deleteGlossaryTerm(glossaryId: number, tmTextUnitId: numbe
     const message = await response.text().catch(() => '');
     throw new Error(message || 'Failed to delete glossary term');
   }
-}
-
-export async function submitGlossaryTranslationProposal(
-  glossaryId: number,
-  tmTextUnitId: number,
-  payload: {
-    localeTag: string;
-    target: string;
-    targetComment?: string | null;
-    note?: string | null;
-  },
-): Promise<ApiGlossaryTranslationProposal> {
-  const response = await fetch(`/api/glossaries/${glossaryId}/terms/${tmTextUnitId}/proposals`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to submit glossary proposal');
-  }
-
-  return (await response.json()) as ApiGlossaryTranslationProposal;
-}
-
-export async function decideGlossaryTranslationProposal(
-  glossaryId: number,
-  proposalId: number,
-  payload: { status: 'ACCEPTED' | 'REJECTED'; reviewerNote?: string | null },
-): Promise<ApiGlossaryTranslationProposal> {
-  const response = await fetch(`/api/glossaries/${glossaryId}/proposals/${proposalId}/decision`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to decide glossary proposal');
-  }
-
-  return (await response.json()) as ApiGlossaryTranslationProposal;
 }
 
 export async function matchGlossaryTerms(
