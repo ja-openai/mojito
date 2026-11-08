@@ -41,7 +41,6 @@ import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.asset.FilterOptionsMd5Builder;
 import com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitRepository;
 import com.box.l10n.mojito.service.assetcontent.AssetContentService;
-import com.box.l10n.mojito.service.blobstorage.StructuredBlobStorage;
 import com.box.l10n.mojito.service.branch.BranchRepository;
 import com.box.l10n.mojito.service.leveraging.LegacyJsonCommentMigrationService;
 import com.box.l10n.mojito.service.leveraging.LeveragerByTmTextUnit;
@@ -51,16 +50,13 @@ import com.box.l10n.mojito.service.pollableTask.ParentTask;
 import com.box.l10n.mojito.service.pollableTask.Pollable;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.pollableTask.PollableFutureTaskResult;
-import com.box.l10n.mojito.service.pollableTask.PollableTaskService;
 import com.box.l10n.mojito.service.pushrun.PushRunService;
 import com.box.l10n.mojito.service.repository.statistics.RepositoryStatisticsJobScheduler;
-import com.box.l10n.mojito.service.tm.TMRepository;
 import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
 import com.box.l10n.mojito.service.tm.TextUnitIdMd5DTO;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
-import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
 import com.box.l10n.mojito.service.tm.textunitdtocache.TextUnitDTOsCacheService;
 import com.box.l10n.mojito.service.tm.textunitdtocache.UpdateType;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -119,8 +115,6 @@ public class AssetExtractionService {
   /** logger */
   static Logger logger = LoggerFactory.getLogger(AssetExtractionService.class);
 
-  @Autowired AssetMappingService assetMappingService;
-
   @Autowired AssetRepository assetRepository;
 
   @Autowired AssetContentService assetContentService;
@@ -156,25 +150,17 @@ public class AssetExtractionService {
 
   @Autowired MultiBranchStateMerger multiBranchStateMerger;
 
-  @Autowired TMRepository tmRepository;
-
   @Autowired TMService tmService;
 
   @Autowired TMTextUnitRepository tmTextUnitRepository;
 
-  @Autowired TextUnitSearcher textUnitSearcher;
-
   @Autowired AssetTextUnitToTMTextUnitRepository assetTextUnitToTMTextUnitRepository;
-
-  @Autowired StructuredBlobStorage structuredBlobStorage;
 
   @Autowired MultiBranchStateService multiBranchStateService;
 
   @Autowired TextUnitDTOsCacheService textUnitDTOsCacheService;
 
   @Autowired LocaleService localeService;
-
-  @Autowired PollableTaskService pollableTaskService;
 
   @Autowired PushRunService pushRunService;
 
