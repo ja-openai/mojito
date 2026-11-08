@@ -7,7 +7,6 @@ import com.box.l10n.mojito.cli.console.ConsoleWriter;
 import com.box.l10n.mojito.cli.filefinder.FileMatch;
 import com.box.l10n.mojito.cli.filefinder.file.FileType;
 import com.box.l10n.mojito.cli.filefinder.file.XliffFileType;
-import com.box.l10n.mojito.rest.client.AssetClient;
 import com.box.l10n.mojito.rest.client.RepositoryClient;
 import com.box.l10n.mojito.rest.client.exception.ResourceNotCreatedException;
 import com.box.l10n.mojito.rest.entity.Repository;
@@ -68,8 +67,6 @@ public class TMImportCommand extends Command {
       required = false,
       description = "Skip the source file import")
   Boolean skipSourceImportParam = false;
-
-  @Autowired AssetClient assetClient;
 
   @Autowired RepositoryClient repositoryClient;
 
