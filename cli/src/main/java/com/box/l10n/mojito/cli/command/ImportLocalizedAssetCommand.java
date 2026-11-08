@@ -9,8 +9,6 @@ import com.box.l10n.mojito.cli.filefinder.FileMatch;
 import com.box.l10n.mojito.cli.filefinder.file.FileType;
 import com.box.l10n.mojito.fileformat.LocalizationConverterSelection.Mode;
 import com.box.l10n.mojito.rest.client.AssetClient;
-import com.box.l10n.mojito.rest.client.LocaleClient;
-import com.box.l10n.mojito.rest.client.RepositoryClient;
 import com.box.l10n.mojito.rest.client.exception.AssetNotFoundException;
 import com.box.l10n.mojito.rest.entity.Asset;
 import com.box.l10n.mojito.rest.entity.ImportLocalizedAssetBody;
@@ -154,10 +152,6 @@ public class ImportLocalizedAssetCommand extends Command {
   boolean continueOnError = false;
 
   @Autowired AssetClient assetClient;
-
-  @Autowired LocaleClient localeClient;
-
-  @Autowired RepositoryClient repositoryClient;
 
   @Autowired CommandHelper commandHelper;
 
