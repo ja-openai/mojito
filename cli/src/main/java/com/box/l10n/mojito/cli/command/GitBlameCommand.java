@@ -10,9 +10,7 @@ import com.box.l10n.mojito.cli.console.ConsoleWriter;
 import com.box.l10n.mojito.cli.filefinder.FileMatch;
 import com.box.l10n.mojito.cli.filefinder.file.FileType;
 import com.box.l10n.mojito.cli.filefinder.file.GitBlameType;
-import com.box.l10n.mojito.rest.client.AssetClient;
 import com.box.l10n.mojito.rest.client.GitBlameWithUsageClient;
-import com.box.l10n.mojito.rest.client.RepositoryClient;
 import com.box.l10n.mojito.rest.client.exception.PollableTaskException;
 import com.box.l10n.mojito.rest.entity.GitBlame;
 import com.box.l10n.mojito.rest.entity.GitBlameWithUsage;
@@ -122,10 +120,6 @@ public class GitBlameCommand extends Command {
       description = "To override current information",
       converter = GitBlameOverrideConverter.class)
   OverrideType overrideType = OverrideType.NONE;
-
-  @Autowired AssetClient assetClient;
-
-  @Autowired RepositoryClient repositoryClient;
 
   @Autowired GitBlameWithUsageClient gitBlameWithUsageClient;
 

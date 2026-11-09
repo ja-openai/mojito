@@ -6,7 +6,6 @@ import com.box.l10n.mojito.cli.command.param.Param;
 import com.box.l10n.mojito.cli.console.ConsoleWriter;
 import com.box.l10n.mojito.rest.client.HttpClientErrorExceptionHelper;
 import com.box.l10n.mojito.rest.client.HttpClientErrorJson;
-import com.box.l10n.mojito.rest.client.RepositoryClient;
 import com.box.l10n.mojito.rest.client.VirtualAsset;
 import com.box.l10n.mojito.rest.client.VirtualAssetClient;
 import com.box.l10n.mojito.rest.entity.Repository;
@@ -48,8 +47,6 @@ public class VirtualAssetCreateCommand extends Command {
   String pathParam;
 
   @Autowired VirtualAssetClient virtualAssetClient;
-
-  @Autowired RepositoryClient repositoryClient;
 
   @Autowired CommandHelper commandHelper;
 
