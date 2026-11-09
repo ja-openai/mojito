@@ -9,7 +9,6 @@ import com.box.l10n.mojito.entity.PushRun;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.TMXliff;
-import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.okapi.asset.UnsupportedAssetFilterTypeException;
 import com.box.l10n.mojito.quartz.QuartzJobInfo;
 import com.box.l10n.mojito.quartz.QuartzPollableTaskScheduler;
@@ -19,7 +18,6 @@ import com.box.l10n.mojito.service.NormalizationUtils;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.asset.AssetService;
 import com.box.l10n.mojito.service.assetExtraction.LeveragingType;
-import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.pushrun.PushRunRepository;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
@@ -78,8 +76,6 @@ public class AssetWS {
   @Autowired AssetService assetService;
 
   @Autowired TMXliffRepository tmXliffRepository;
-
-  @Autowired LocaleService localeService;
 
   @Autowired PushRunRepository pushRunRepository;
 
@@ -190,8 +186,6 @@ public class AssetWS {
 
     return sourceAsset;
   }
-
-  @Autowired ObjectMapper objectMapper;
 
   /**
    * Localizes the payload content with translations of a given {@link Asset}.
