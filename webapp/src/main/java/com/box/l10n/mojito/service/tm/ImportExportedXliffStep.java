@@ -13,8 +13,6 @@ import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.asset.AssetService;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.pluralform.PluralFormService;
-import com.box.l10n.mojito.service.translationkit.TranslationKitRepository;
-import com.box.l10n.mojito.service.translationkit.TranslationKitService;
 import com.google.common.base.Strings;
 import java.util.HashMap;
 import java.util.Map;
@@ -46,10 +44,6 @@ public class ImportExportedXliffStep extends BasePipelineStep {
   @Autowired TMTextUnitRepository tmTextUnitRepository;
 
   @Autowired LocaleService localeService;
-
-  @Autowired TranslationKitService translationKitService;
-
-  @Autowired TranslationKitRepository translationKitRepository;
 
   @Autowired AssetRepository assetRepository;
 
