@@ -4,7 +4,6 @@ import com.beust.jcommander.Parameter;
 import com.beust.jcommander.Parameters;
 import com.box.l10n.mojito.cli.command.param.Param;
 import com.box.l10n.mojito.cli.console.ConsoleWriter;
-import com.box.l10n.mojito.rest.client.RepositoryClient;
 import com.box.l10n.mojito.rest.client.TextUnitClient;
 import com.box.l10n.mojito.rest.entity.Locale;
 import com.box.l10n.mojito.rest.entity.PollableTask;
@@ -83,8 +82,6 @@ public class RepositoryTmTranslateCommand extends Command {
   @Autowired CommandHelper commandHelper;
 
   @Autowired TextUnitClient textUnitClient;
-
-  @Autowired RepositoryClient repositoryClient;
 
   @Override
   public void execute() throws CommandException {

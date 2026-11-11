@@ -8,7 +8,6 @@ import com.box.l10n.mojito.cli.filefinder.FileMatch;
 import com.box.l10n.mojito.cli.filefinder.file.FileType;
 import com.box.l10n.mojito.fileformat.LocalizationConverterSelection;
 import com.box.l10n.mojito.fileformat.LocalizationConverterSelection.Mode;
-import com.box.l10n.mojito.rest.client.RepositoryClient;
 import com.box.l10n.mojito.rest.entity.LeveragingType;
 import com.box.l10n.mojito.rest.entity.Repository;
 import com.box.l10n.mojito.rest.entity.SourceAsset;
@@ -169,8 +168,6 @@ public class PushCommand extends Command {
       description =
           "Leveraging strategy during push: LEGACY_SOURCE, ASSET_SOURCE_AND_COMMENT, or CROSS_ASSET_FALLBACK")
   LeveragingType leveragingType = LeveragingType.LEGACY_SOURCE;
-
-  @Autowired RepositoryClient repositoryClient;
 
   @Autowired CommandHelper commandHelper;
 
