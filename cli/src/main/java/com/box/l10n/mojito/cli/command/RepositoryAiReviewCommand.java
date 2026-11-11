@@ -108,8 +108,6 @@ public class RepositoryAiReviewCommand extends Command {
           "ID of an existing job to try to re-import; If a job stopped because a transient error, try to import remaining data")
   Long retryImportJobId;
 
-  @Autowired CommandHelper commandHelper;
-
   @Autowired RepositoryAiReviewClient repositoryAiReviewClient;
 
   @Autowired PollableTaskClient pollableTaskClient;

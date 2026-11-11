@@ -61,8 +61,6 @@ public class DemoCreateCommand extends RepoCommand {
 
   @Autowired ContentDemo contentDemo;
 
-  @Autowired CommandHelper commandHelper;
-
   @Autowired LocaleClient localeClient;
 
   Path outputDirectoryPath;
