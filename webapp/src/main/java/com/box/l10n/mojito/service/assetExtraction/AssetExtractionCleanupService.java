@@ -2,7 +2,6 @@ package com.box.l10n.mojito.service.assetExtraction;
 
 import com.box.l10n.mojito.entity.AssetExtraction;
 import com.box.l10n.mojito.entity.AssetTextUnit;
-import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitRepository;
 import com.box.l10n.mojito.service.assetcontent.AssetContentRepository;
 import java.util.List;
@@ -20,8 +19,6 @@ public class AssetExtractionCleanupService {
 
   /** logger */
   static Logger logger = LoggerFactory.getLogger(AssetExtractionCleanupService.class);
-
-  @Autowired AssetRepository assetRepository;
 
   @Autowired AssetExtractionRepository assetExtractionRepository;
 
