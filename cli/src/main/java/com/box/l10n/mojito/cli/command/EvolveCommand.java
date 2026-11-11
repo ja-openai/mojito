@@ -9,7 +9,6 @@ import com.box.l10n.mojito.evolve.Evolve;
 import com.box.l10n.mojito.io.Files;
 import com.box.l10n.mojito.rest.client.AssetClient;
 import com.box.l10n.mojito.rest.client.PollableTaskClient;
-import com.box.l10n.mojito.rest.client.RepositoryClient;
 import com.box.l10n.mojito.rest.entity.Locale;
 import com.box.l10n.mojito.rest.entity.LocalizedAssetBody;
 import com.box.l10n.mojito.rest.entity.Repository;
@@ -78,8 +77,6 @@ public class EvolveCommand extends Command {
 
   @Autowired(required = false)
   Evolve evolve;
-
-  @Autowired RepositoryClient repositoryClient;
 
   @Autowired AssetClient assetClient;
 
