@@ -3,7 +3,6 @@ package com.box.l10n.mojito.service.gitblame;
 import com.box.l10n.mojito.entity.AssetTextUnit;
 import com.box.l10n.mojito.entity.GitBlame;
 import com.box.l10n.mojito.entity.Screenshot;
-import com.box.l10n.mojito.quartz.QuartzPollableTaskScheduler;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitRepository;
 import com.box.l10n.mojito.service.pollableTask.Pollable;
@@ -48,8 +47,6 @@ public class GitBlameService {
   @Autowired GitBlameRepository gitBlameRepository;
 
   @Autowired ScreenshotService screenshotService;
-
-  @Autowired QuartzPollableTaskScheduler quartzPollableTaskScheduler;
 
   /**
    * Gets the {@link GitBlameWithUsage} information that matches the search parameters.
