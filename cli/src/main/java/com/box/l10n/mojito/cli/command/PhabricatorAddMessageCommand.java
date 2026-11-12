@@ -2,12 +2,8 @@ package com.box.l10n.mojito.cli.command;
 
 import com.beust.jcommander.Parameter;
 import com.beust.jcommander.Parameters;
-import com.box.l10n.mojito.cli.console.ConsoleWriter;
 import com.box.l10n.mojito.phabricator.DifferentialRevision;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
@@ -17,13 +13,6 @@ import org.springframework.stereotype.Component;
     commandNames = {"phab-add-msg"},
     commandDescription = "Add a message to a Phabricator revision")
 public class PhabricatorAddMessageCommand extends Command {
-  /** logger */
-  static Logger logger = LoggerFactory.getLogger(PhabricatorAddMessageCommand.class);
-
-  @Qualifier("ansiCodeEnabledFalse")
-  @Autowired
-  ConsoleWriter consoleWriterAnsiCodeEnabledFalse;
-
   @Autowired(required = false)
   DifferentialRevision differentialRevision;
 
