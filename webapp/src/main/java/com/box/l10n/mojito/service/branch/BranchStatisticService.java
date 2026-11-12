@@ -64,8 +64,6 @@ public class BranchStatisticService {
   /** logger */
   static Logger logger = getLogger(BranchStatisticService.class);
 
-  @Autowired BranchService branchService;
-
   @Autowired BranchRepository branchRepository;
 
   @Autowired BranchStatisticRepository branchStatisticRepository;
