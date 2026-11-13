@@ -6,7 +6,6 @@ import com.box.l10n.mojito.rest.asset.AssetWithIdNotFoundException;
 import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
 import com.box.l10n.mojito.service.leveraging.LeveragingService;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
-import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import org.slf4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,8 +21,6 @@ public class LeveragingWS {
 
   /** logger */
   static Logger logger = getLogger(LeveragingWS.class);
-
-  @Autowired RepositoryRepository repositoryRepository;
 
   @Autowired LeveragingService leveragingService;
 
