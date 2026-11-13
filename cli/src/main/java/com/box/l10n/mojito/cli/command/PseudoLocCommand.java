@@ -13,7 +13,6 @@ import com.box.l10n.mojito.rest.entity.LocalizedAssetBody;
 import com.box.l10n.mojito.rest.entity.Repository;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import org.fusesource.jansi.Ansi.Color;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,9 +105,6 @@ public class PseudoLocCommand extends Command {
   Repository repository;
 
   CommandDirectories commandDirectories;
-
-  /** Contains a map of locale for generating localized file a locales defined in the repository. */
-  Map<String, String> localeMappings;
 
   @Override
   public void execute() throws CommandException {

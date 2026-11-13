@@ -4,7 +4,6 @@ import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.pseudoloc.PseudoLocalization;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckerFactory;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.TextUnitIntegrityChecker;
-import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
 import java.util.HashSet;
 import java.util.Set;
 import net.sf.okapi.common.Event;
@@ -36,8 +35,6 @@ public class PseudoLocalizeStep extends BasePipelineStep {
   }
 
   @Autowired IntegrityCheckerFactory integrityCheckerFactory;
-
-  @Autowired TMTextUnitRepository tmTextUnitRepository;
 
   @Autowired PseudoLocalization pseudoLocalization;
 
