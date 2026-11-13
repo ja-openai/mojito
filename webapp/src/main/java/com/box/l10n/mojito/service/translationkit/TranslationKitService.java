@@ -16,7 +16,6 @@ import com.box.l10n.mojito.service.languagedetection.LanguageDetectionResult;
 import com.box.l10n.mojito.service.languagedetection.LanguageDetectionService;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
-import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
@@ -59,8 +58,6 @@ public class TranslationKitService {
   @Autowired TextUnitSearcher textUnitSearcher;
 
   @Autowired LocaleService localeService;
-
-  @Autowired TMTextUnitRepository tmTextUnitRepository;
 
   @Autowired DropRepository dropRepository;
 
