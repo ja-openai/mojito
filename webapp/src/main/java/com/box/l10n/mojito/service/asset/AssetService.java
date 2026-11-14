@@ -35,7 +35,6 @@ import com.box.l10n.mojito.service.pollableTask.ParentTask;
 import com.box.l10n.mojito.service.pollableTask.Pollable;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.pollableTask.PollableFutureTaskResult;
-import com.box.l10n.mojito.service.pollableTask.PollableTaskService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.google.common.base.Joiner;
@@ -80,8 +79,6 @@ public class AssetService {
   @Autowired BranchService branchService;
 
   @Autowired RepositoryRepository repositoryRepository;
-
-  @Autowired PollableTaskService pollableTaskService;
 
   @Autowired UserService userService;
 
