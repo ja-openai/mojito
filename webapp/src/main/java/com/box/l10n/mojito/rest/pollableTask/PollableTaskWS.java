@@ -6,7 +6,6 @@ import com.box.l10n.mojito.service.oaireview.AiReviewChatJobAccess;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskBlobStorage;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskInspectionService;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskService;
-import com.box.l10n.mojito.service.tm.TMXliffRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,8 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class PollableTaskWS {
 
   @Autowired PollableTaskService pollableTaskService;
-
-  @Autowired TMXliffRepository tmXliffRepository;
 
   @Autowired PollableTaskBlobStorage pollableTaskBlobStorage;
 
