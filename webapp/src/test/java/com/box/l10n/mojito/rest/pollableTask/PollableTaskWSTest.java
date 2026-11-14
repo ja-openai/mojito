@@ -12,7 +12,6 @@ import com.box.l10n.mojito.service.oaireview.AiReviewChatJobAccess;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskBlobStorage;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskInspectionService;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskService;
-import com.box.l10n.mojito.service.tm.TMXliffRepository;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Optional;
@@ -78,7 +77,6 @@ public class PollableTaskWSTest {
     ws.aiReviewChatJobAccess = mock(AiReviewChatJobAccess.class);
     ws.incidentReviewJobAccess = mock(IncidentReviewJobAccess.class);
     ws.pollableTaskService = new StubPollableTaskService(pollableTask);
-    ws.tmXliffRepository = emptyTmxliffRepository();
     ws.pollableTaskBlobStorage = new PollableTaskBlobStorage();
     ws.pollableTaskInspectionService = stubInspectionService(null);
 
@@ -117,7 +115,6 @@ public class PollableTaskWSTest {
     ws.aiReviewChatJobAccess = mock(AiReviewChatJobAccess.class);
     ws.incidentReviewJobAccess = mock(IncidentReviewJobAccess.class);
     ws.pollableTaskService = new StubPollableTaskService(null);
-    ws.tmXliffRepository = emptyTmxliffRepository();
     ws.pollableTaskBlobStorage = new PollableTaskBlobStorage();
     ws.pollableTaskInspectionService = stubInspectionService(inspection);
 
@@ -133,7 +130,6 @@ public class PollableTaskWSTest {
     ws.aiReviewChatJobAccess = mock(AiReviewChatJobAccess.class);
     ws.incidentReviewJobAccess = mock(IncidentReviewJobAccess.class);
     ws.pollableTaskService = new StubPollableTaskService(null);
-    ws.tmXliffRepository = emptyTmxliffRepository();
     ws.pollableTaskBlobStorage = new PollableTaskBlobStorage();
     ws.pollableTaskInspectionService = stubInspectionService(null);
 
@@ -189,19 +185,6 @@ public class PollableTaskWSTest {
               if (method.getName().equals("findByName")) {
                 return null;
               }
-              if (method.getDeclaringClass().equals(Object.class)) {
-                return method.invoke(this, args);
-              }
-              throw new UnsupportedOperationException(method.getName());
-            });
-  }
-
-  private TMXliffRepository emptyTmxliffRepository() {
-    return (TMXliffRepository)
-        Proxy.newProxyInstance(
-            TMXliffRepository.class.getClassLoader(),
-            new Class<?>[] {TMXliffRepository.class},
-            (proxy, method, args) -> {
               if (method.getDeclaringClass().equals(Object.class)) {
                 return method.invoke(this, args);
               }
