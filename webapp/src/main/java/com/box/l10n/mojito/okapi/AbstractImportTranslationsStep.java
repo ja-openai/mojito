@@ -17,7 +17,6 @@ import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantCommentService;
-import com.box.l10n.mojito.service.tm.TMTextUnitVariantRepository;
 import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.Set;
@@ -55,8 +54,6 @@ public abstract class AbstractImportTranslationsStep extends AbstractMd5Computat
   @Autowired TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
 
   @Autowired LocaleService localeService;
-
-  @Autowired TMTextUnitVariantRepository tmTextUnitVariantRepository;
 
   @Autowired TMTextUnitVariantCommentService tmMTextUnitVariantCommentService;
 
