@@ -3,7 +3,6 @@ package com.box.l10n.mojito.security;
 import static org.slf4j.LoggerFactory.getLogger;
 
 import com.box.l10n.mojito.entity.security.user.User;
-import com.box.l10n.mojito.service.security.user.UserRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
 import java.util.Collection;
 import org.slf4j.Logger;
@@ -26,8 +25,6 @@ public class UserDetailsContextMapperImpl implements UserDetailsContextMapper {
 
   /** logger */
   static Logger logger = getLogger(UserDetailsContextMapperImpl.class);
-
-  @Autowired UserRepository userRepository;
 
   @Autowired UserService userService;
 
