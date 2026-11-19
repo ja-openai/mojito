@@ -16,7 +16,6 @@ import com.box.l10n.mojito.aspect.StopWatch;
 import com.box.l10n.mojito.entity.BranchStatistic;
 import com.box.l10n.mojito.rest.PageView;
 import com.box.l10n.mojito.rest.View;
-import com.box.l10n.mojito.service.branch.BranchRepository;
 import com.box.l10n.mojito.service.branch.BranchStatisticRepository;
 import com.box.l10n.mojito.service.branch.SparseBranchStatisticRepository;
 import com.fasterxml.jackson.annotation.JsonView;
@@ -43,8 +42,6 @@ public class BranchStatisticWS {
 
   /** logger */
   static Logger logger = getLogger(BranchStatisticWS.class);
-
-  @Autowired BranchRepository branchRepository;
 
   @Autowired BranchStatisticRepository branchStatisticRepository;
 
