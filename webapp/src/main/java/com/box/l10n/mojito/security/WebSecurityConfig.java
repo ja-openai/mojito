@@ -16,7 +16,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
-import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.authentication.configurers.ldap.LdapAuthenticationProviderConfigurer;
 import org.springframework.security.config.annotation.method.configuration.EnableGlobalMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -57,8 +56,6 @@ public class WebSecurityConfig {
   @Autowired LdapConfig ldapConfig;
 
   @Autowired ActiveDirectoryConfig activeDirectoryConfig;
-
-  @Autowired AuthenticationConfiguration authenticationConfiguration;
 
   @Autowired ActuatorHealthLegacyConfig actuatorHealthLegacyConfig;
 
