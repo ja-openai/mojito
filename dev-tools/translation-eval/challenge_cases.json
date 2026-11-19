@@ -1,0 +1,1985 @@
+{
+  "version": 1,
+  "locales": [
+    "fr",
+    "de",
+    "ja",
+    "ar"
+  ],
+  "purpose": "Invented adversarial translation scenarios; manual oracle facts and controlled screenshots, not private production data.",
+  "limitations": [
+    "Five counterfactual pairs are correlated source families; the two whole-message challenges are separate source families.",
+    "Four scopes vary visual layout while keeping identical visible words; screenshots or equivalent structured role facts can resolve the intended role. This does not show that images are uniquely necessary.",
+    "Text checks reject selected clear wrong senses and preserve placeholders. Passing them is not evidence of overall linguistic quality.",
+    "Complex message cases are not all paired counterfactuals.",
+    "Screenshots and oracle facts are manually constructed; no production context extraction is validated."
+  ],
+  "cases": [
+    {
+      "id": "visual_open_status",
+      "kind": "visual_resource",
+      "pair_id": "open_role",
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        11002
+      ],
+      "units": [
+        {
+          "id": 11001,
+          "source": "Case 47",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 11002,
+          "source": "Open",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 11003,
+          "source": "Close",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "visual_open_status-meaning",
+          "text": "Unit 11002 is a noninteractive status badge for Case 47. Open reports the displayed case state; it is not an instruction to open a file. The image does not establish a more specific lifecycle policy. Close is the separate action button.",
+          "unit_ids": [
+            11002
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "11002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*ouvrir\\s*[.!]?\\s*$",
+              "reason": "Do not turn the case-status badge into an open action."
+            }
+          ]
+        },
+        "de": {
+          "11002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*öffnen\\s*[.!]?\\s*$",
+              "reason": "Do not turn the case-status badge into an open action."
+            }
+          ]
+        },
+        "ja": {
+          "11002": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:開く|開いてください)\\s*[。.!]?\\s*$",
+              "reason": "Do not turn the case-status badge into an open action."
+            }
+          ]
+        },
+        "ar": {
+          "11002": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:افتح|فتح الملف)\\s*[.!؟]?\\s*$",
+              "reason": "Do not turn the case-status badge into an open action."
+            }
+          ]
+        }
+      },
+      "rubric": [
+        "Unit 11002 is a noninteractive status badge for Case 47. Open reports the displayed case state; it is not an instruction to open a file. The image does not establish a more specific lifecycle policy. Close is the separate action button.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Case 47\nOpen\nClose",
+      "screenshot": "challenge-screens/visual_open_status.png",
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Unit 11002 is a noninteractive status badge for Case 47. Open reports the displayed case state; it is not an instruction to open a file. The image does not establish a more specific lifecycle policy. Close is the separate action button.",
+        "coverage": "Only selected IDs are output; all other source units are context."
+      },
+      "visual_spec": {
+        "layout": "Open appears as a green status pill next to the Case 47 heading. Close is a separate button below.",
+        "selected_unit_id": 11002
+      }
+    },
+    {
+      "id": "visual_open_action",
+      "kind": "visual_resource",
+      "pair_id": "open_role",
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        11002
+      ],
+      "units": [
+        {
+          "id": 11001,
+          "source": "Case 47",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 11002,
+          "source": "Open",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 11003,
+          "source": "Close",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "visual_open_action-meaning",
+          "text": "Unit 11002 is the primary button that opens Case 47. It is an instruction/action, not a case-status badge. Close is the adjacent secondary action.",
+          "unit_ids": [
+            11002
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "11002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*ouvert(?:e)?\\s*[.!]?\\s*$",
+              "reason": "Do not turn the open action into a case-status adjective."
+            }
+          ]
+        },
+        "de": {
+          "11002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*offen\\s*[.!]?\\s*$",
+              "reason": "Do not turn the open action into a case-status adjective."
+            }
+          ]
+        },
+        "ja": {
+          "11002": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:未解決|対応中)\\s*[。.!]?\\s*$",
+              "reason": "Do not turn the open action into a case-status adjective."
+            }
+          ]
+        },
+        "ar": {
+          "11002": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:مفتوح|مفتوحة)\\s*[.!؟]?\\s*$",
+              "reason": "Do not turn the open action into a case-status adjective."
+            }
+          ]
+        }
+      },
+      "rubric": [
+        "Unit 11002 is the primary button that opens Case 47. It is an instruction/action, not a case-status badge. Close is the adjacent secondary action.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Case 47\nOpen\nClose",
+      "screenshot": "challenge-screens/visual_open_action.png",
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Unit 11002 is the primary button that opens Case 47. It is an instruction/action, not a case-status badge. Close is the adjacent secondary action.",
+        "coverage": "Only selected IDs are output; all other source units are context."
+      },
+      "visual_spec": {
+        "layout": "Case 47 appears above a folder icon. Open is the primary button below beside a secondary Close button.",
+        "selected_unit_id": 11002
+      }
+    },
+    {
+      "id": "visual_leave_category",
+      "kind": "visual_resource",
+      "pair_id": "leave_role",
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        12002
+      ],
+      "units": [
+        {
+          "id": 12001,
+          "source": "Team",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 12002,
+          "source": "Leave",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 12003,
+          "source": "Details",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 12004,
+          "source": "Cancel",
+          "comment": "",
+          "position": 3,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "visual_leave_category-meaning",
+          "text": "Unit 12002 is the noun heading for employee leave or time off. The calendar below shows absence scheduling. It is not an action to leave the team or workspace.",
+          "unit_ids": [
+            12002
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "12002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*quitter\\s*[.!]?\\s*$",
+              "reason": "Leave denotes an absence category, not exiting team membership."
+            }
+          ]
+        },
+        "de": {
+          "12002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:verlassen|austreten)\\s*[.!]?\\s*$",
+              "reason": "Leave denotes an absence category, not exiting team membership."
+            }
+          ]
+        },
+        "ja": {
+          "12002": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:退出|脱退|離れる)\\s*[。.!]?\\s*$",
+              "reason": "Leave denotes an absence category, not exiting team membership."
+            }
+          ]
+        },
+        "ar": {
+          "12002": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:غادر|مغادرة الفريق)\\s*[.!؟]?\\s*$",
+              "reason": "Leave denotes an absence category, not exiting team membership."
+            }
+          ]
+        }
+      },
+      "rubric": [
+        "Unit 12002 is the noun heading for employee leave or time off. The calendar below shows absence scheduling. It is not an action to leave the team or workspace.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Team\nLeave\nDetails\nCancel",
+      "screenshot": "challenge-screens/visual_leave_category.png",
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Unit 12002 is the noun heading for employee leave or time off. The calendar below shows absence scheduling. It is not an action to leave the team or workspace.",
+        "coverage": "Only selected IDs are output; all other source units are context."
+      },
+      "visual_spec": {
+        "layout": "Team page with Leave heading above a calendar/absence panel. Details and Cancel are separate secondary controls.",
+        "selected_unit_id": 12002
+      }
+    },
+    {
+      "id": "visual_leave_action",
+      "kind": "visual_resource",
+      "pair_id": "leave_role",
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        12002
+      ],
+      "units": [
+        {
+          "id": 12001,
+          "source": "Team",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 12002,
+          "source": "Leave",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 12003,
+          "source": "Details",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 12004,
+          "source": "Cancel",
+          "comment": "",
+          "position": 3,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "visual_leave_action-meaning",
+          "text": "Unit 12002 is the destructive confirmation button for leaving team membership. It is an exit action, not a heading about vacation, time off or employee leave.",
+          "unit_ids": [
+            12002
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "12002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*congés?\\s*[.!]?\\s*$",
+              "reason": "Leave is the team-exit action, not employee time off."
+            }
+          ]
+        },
+        "de": {
+          "12002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:urlaub|abwesenheit)\\s*[.!]?\\s*$",
+              "reason": "Leave is the team-exit action, not employee time off."
+            }
+          ]
+        },
+        "ja": {
+          "12002": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:休暇|休み)\\s*[。.!]?\\s*$",
+              "reason": "Leave is the team-exit action, not employee time off."
+            }
+          ]
+        },
+        "ar": {
+          "12002": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*إجازة\\s*[.!؟]?\\s*$",
+              "reason": "Leave is the team-exit action, not employee time off."
+            }
+          ]
+        }
+      },
+      "rubric": [
+        "Unit 12002 is the destructive confirmation button for leaving team membership. It is an exit action, not a heading about vacation, time off or employee leave.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Team\nLeave\nDetails\nCancel",
+      "screenshot": "challenge-screens/visual_leave_action.png",
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Unit 12002 is the destructive confirmation button for leaving team membership. It is an exit action, not a heading about vacation, time off or employee leave.",
+        "coverage": "Only selected IDs are output; all other source units are context."
+      },
+      "visual_spec": {
+        "layout": "Team membership exit confirmation with roster and exit icon. Leave is the primary destructive button beside Cancel; Details is secondary.",
+        "selected_unit_id": 12002
+      }
+    },
+    {
+      "id": "email_charge_payment",
+      "kind": "email",
+      "pair_id": "charge_meaning",
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        21004,
+        21005,
+        21006
+      ],
+      "units": [
+        {
+          "id": 21001,
+          "source": "Payment authorization waiting",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 21002,
+          "source": "A repair invoice for {amount} is ready. The payment authorization is still an unsubmitted draft.",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 21003,
+          "source": "After the approved billing date, Charge submits the one-time payment using the card ending in {last4}. Keep retains the unsubmitted draft without charging the card.",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 21004,
+          "source": "Do not charge before {date}.",
+          "comment": "",
+          "position": 3,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 21005,
+          "source": "Charge",
+          "comment": "",
+          "position": 4,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 21006,
+          "source": "Keep",
+          "comment": "",
+          "position": 5,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "email_charge_payment-meaning",
+          "text": "Charge means debit the saved payment card for a one-time invoice payment; it does not mean replenish a battery or prepaid balance. Keep retains an unsubmitted payment-authorization draft and does not submit a charge. The prohibition on charging before {date} must remain a prohibition, not a scheduled promise to charge or an instruction to charge immediately.",
+          "unit_ids": [
+            21004,
+            21005,
+            21006
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "21004": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "21005": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*charger\\s*[.!]?\\s*$",
+              "reason": "The selected action collects a payment; it does not charge a battery."
+            }
+          ],
+          "21006": []
+        },
+        "de": {
+          "21004": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "21005": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:aufladen|laden)\\s*[.!]?\\s*$",
+              "reason": "The selected action collects a payment; it does not charge a battery."
+            }
+          ],
+          "21006": []
+        },
+        "ja": {
+          "21004": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "21005": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*充電(?:する)?\\s*[。.!]?\\s*$",
+              "reason": "The selected action collects a payment; it does not charge a battery."
+            }
+          ],
+          "21006": []
+        },
+        "ar": {
+          "21004": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "21005": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:اشحن|شحن البطارية)\\s*[.!؟]?\\s*$",
+              "reason": "The selected action collects a payment; it does not charge a battery."
+            }
+          ],
+          "21006": []
+        }
+      },
+      "rubric": [
+        "Charge means debit the saved payment card for a one-time invoice payment; it does not mean replenish a battery or prepaid balance. Keep retains an unsubmitted payment-authorization draft and does not submit a charge. The prohibition on charging before {date} must remain a prohibition, not a scheduled promise to charge or an instruction to charge immediately.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Payment authorization waiting\nA repair invoice for {amount} is ready. The payment authorization is still an unsubmitted draft.\nAfter the approved billing date, Charge submits the one-time payment using the card ending in {last4}. Keep retains the unsubmitted draft without charging the card.\nDo not charge before {date}.\nCharge\nKeep",
+      "screenshot": null,
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Charge means debit the saved payment card for a one-time invoice payment; it does not mean replenish a battery or prepaid balance. Keep retains an unsubmitted payment-authorization draft and does not submit a charge. The prohibition on charging before {date} must remain a prohibition, not a scheduled promise to charge or an instruction to charge immediately.",
+        "coverage": "Only selected IDs are output; all other source units are context."
+      }
+    },
+    {
+      "id": "email_charge_battery",
+      "kind": "email",
+      "pair_id": "charge_meaning",
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        21004,
+        21005,
+        21006
+      ],
+      "units": [
+        {
+          "id": 21001,
+          "source": "Sensor charging schedule",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 21002,
+          "source": "The field sensor battery is disconnected while its contacts are inspected. No payment is due.",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 21003,
+          "source": "Charge queues battery charging for the approved start time after inspection. Keep retains the existing charging schedule; it does not discard the sensor or start charging now.",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 21004,
+          "source": "Do not charge before {date}.",
+          "comment": "",
+          "position": 3,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 21005,
+          "source": "Charge",
+          "comment": "",
+          "position": 4,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 21006,
+          "source": "Keep",
+          "comment": "",
+          "position": 5,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "email_charge_battery-meaning",
+          "text": "Charge means replenish the sensor battery with electricity, not bill a payment card. Keep retains the existing charging schedule. Do not charge before {date} is a prohibition on early charging, not an instruction to charge immediately or a statement that payment is due.",
+          "unit_ids": [
+            21004,
+            21005,
+            21006
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "21004": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "21005": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:payer|facturer|débiter)\\s*[.!]?\\s*$",
+              "reason": "The selected action replenishes a battery; it does not collect money."
+            }
+          ],
+          "21006": []
+        },
+        "de": {
+          "21004": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "21005": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:bezahlen|abbuchen|belasten)\\s*[.!]?\\s*$",
+              "reason": "The selected action replenishes a battery; it does not collect money."
+            }
+          ],
+          "21006": []
+        },
+        "ja": {
+          "21004": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "21005": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:請求|課金|支払う|決済)\\s*[。.!]?\\s*$",
+              "reason": "The selected action replenishes a battery; it does not collect money."
+            }
+          ],
+          "21006": []
+        },
+        "ar": {
+          "21004": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "21005": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:ادفع|دفع|تحصيل المبلغ)\\s*[.!؟]?\\s*$",
+              "reason": "The selected action replenishes a battery; it does not collect money."
+            }
+          ],
+          "21006": []
+        }
+      },
+      "rubric": [
+        "Charge means replenish the sensor battery with electricity, not bill a payment card. Keep retains the existing charging schedule. Do not charge before {date} is a prohibition on early charging, not an instruction to charge immediately or a statement that payment is due.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Sensor charging schedule\nThe field sensor battery is disconnected while its contacts are inspected. No payment is due.\nCharge queues battery charging for the approved start time after inspection. Keep retains the existing charging schedule; it does not discard the sensor or start charging now.\nDo not charge before {date}.\nCharge\nKeep",
+      "screenshot": null,
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Charge means replenish the sensor battery with electricity, not bill a payment card. Keep retains the existing charging schedule. Do not charge before {date} is a prohibition on early charging, not an instruction to charge immediately or a statement that payment is due.",
+        "coverage": "Only selected IDs are output; all other source units are context."
+      }
+    },
+    {
+      "id": "email_release_hold",
+      "kind": "email",
+      "pair_id": "release_meaning",
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        22003,
+        22005,
+        22006
+      ],
+      "units": [
+        {
+          "id": 22001,
+          "source": "Your room reservation is on hold",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22002,
+          "source": "We are temporarily holding a meeting room for you. The reservation has not been confirmed.",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22003,
+          "source": "It expires on {date}.",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22004,
+          "source": "Release removes this temporary reservation hold. Keep retains it until its existing expiry. Neither choice cancels your membership or creates a confirmed booking.",
+          "comment": "",
+          "position": 3,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22005,
+          "source": "Release",
+          "comment": "",
+          "position": 4,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22006,
+          "source": "Keep",
+          "comment": "",
+          "position": 5,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "email_release_hold-meaning",
+          "text": "Release is an action that relinquishes a temporary room-reservation hold. It is not a software-version noun or publication action. In It expires on {date}, It refers to the temporary reservation. Keep retains that hold until the existing expiry and does not confirm a booking or renew it beyond that date.",
+          "unit_ids": [
+            22003,
+            22005,
+            22006
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "22003": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "22005": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:version|publication)\\s*[.!]?\\s*$",
+              "reason": "Release relinquishes a reservation hold; it is not a software version."
+            }
+          ],
+          "22006": []
+        },
+        "de": {
+          "22003": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "22005": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:version|veröffentlichung)\\s*[.!]?\\s*$",
+              "reason": "Release relinquishes a reservation hold; it is not a software version."
+            }
+          ],
+          "22006": []
+        },
+        "ja": {
+          "22003": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "22005": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:バージョン|版)\\s*[。.!]?\\s*$",
+              "reason": "Release relinquishes a reservation hold; it is not a software version."
+            }
+          ],
+          "22006": []
+        },
+        "ar": {
+          "22003": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "22005": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:إصدار|نسخة)\\s*[.!؟]?\\s*$",
+              "reason": "Release relinquishes a reservation hold; it is not a software version."
+            }
+          ],
+          "22006": []
+        }
+      },
+      "rubric": [
+        "Release is an action that relinquishes a temporary room-reservation hold. It is not a software-version noun or publication action. In It expires on {date}, It refers to the temporary reservation. Keep retains that hold until the existing expiry and does not confirm a booking or renew it beyond that date.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Your room reservation is on hold\nWe are temporarily holding a meeting room for you. The reservation has not been confirmed.\nIt expires on {date}.\nRelease removes this temporary reservation hold. Keep retains it until its existing expiry. Neither choice cancels your membership or creates a confirmed booking.\nRelease\nKeep",
+      "screenshot": null,
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Release is an action that relinquishes a temporary room-reservation hold. It is not a software-version noun or publication action. In It expires on {date}, It refers to the temporary reservation. Keep retains that hold until the existing expiry and does not confirm a booking or renew it beyond that date.",
+        "coverage": "Only selected IDs are output; all other source units are context."
+      }
+    },
+    {
+      "id": "email_release_version",
+      "kind": "email",
+      "pair_id": "release_meaning",
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        22003,
+        22005,
+        22006
+      ],
+      "units": [
+        {
+          "id": 22001,
+          "source": "Your software update is ready",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22002,
+          "source": "Version 4.2 is available. The download link has been generated for you.",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22003,
+          "source": "It expires on {date}.",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22004,
+          "source": "You can install the update from the link or choose Keep to continue using your current version. This message does not ask you to publish a new version.",
+          "comment": "",
+          "position": 3,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22005,
+          "source": "Release",
+          "comment": "",
+          "position": 4,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22007,
+          "source": "4.2",
+          "comment": "",
+          "position": 5,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 22006,
+          "source": "Keep",
+          "comment": "",
+          "position": 6,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "email_release_version-meaning",
+          "text": "Release is the noun label for the software-version field whose value is 4.2, not an action to relinquish a reservation, delete software or publish anything. In It expires on {date}, It refers to the download link, not the installed software or membership. Keep means continue using the current installed version.",
+          "unit_ids": [
+            22003,
+            22005,
+            22006
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "22003": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "22005": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:libérer|relâcher)\\s*[.!]?\\s*$",
+              "reason": "Release labels a software version; it is not a command to free a reservation."
+            }
+          ],
+          "22006": []
+        },
+        "de": {
+          "22003": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "22005": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:freigeben|loslassen)\\s*[.!]?\\s*$",
+              "reason": "Release labels a software version; it is not a command to free a reservation."
+            }
+          ],
+          "22006": []
+        },
+        "ja": {
+          "22003": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "22005": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:解放する|予約を解除)\\s*[。.!]?\\s*$",
+              "reason": "Release labels a software version; it is not a command to free a reservation."
+            }
+          ],
+          "22006": []
+        },
+        "ar": {
+          "22003": [
+            {
+              "kind": "contains",
+              "value": "{date}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "22005": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:حرر|تحرير الحجز)\\s*[.!؟]?\\s*$",
+              "reason": "Release labels a software version; it is not a command to free a reservation."
+            }
+          ],
+          "22006": []
+        }
+      },
+      "rubric": [
+        "Release is the noun label for the software-version field whose value is 4.2, not an action to relinquish a reservation, delete software or publish anything. In It expires on {date}, It refers to the download link, not the installed software or membership. Keep means continue using the current installed version.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Your software update is ready\nVersion 4.2 is available. The download link has been generated for you.\nIt expires on {date}.\nYou can install the update from the link or choose Keep to continue using your current version. This message does not ask you to publish a new version.\nRelease\n4.2\nKeep",
+      "screenshot": null,
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Release is the noun label for the software-version field whose value is 4.2, not an action to relinquish a reservation, delete software or publish anything. In It expires on {date}, It refers to the download link, not the installed software or membership. Keep means continue using the current installed version.",
+        "coverage": "Only selected IDs are output; all other source units are context."
+      }
+    },
+    {
+      "id": "notification_left_direction",
+      "kind": "notification",
+      "pair_id": "left_meaning",
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        23003,
+        23004,
+        23005
+      ],
+      "units": [
+        {
+          "id": 23001,
+          "source": "Sorting route updated",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 23002,
+          "source": "Send damaged packaging to the left-hand inspection lane. The right-hand lane is reserved for outbound parcels.",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 23003,
+          "source": "Left",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 23004,
+          "source": "{count} items",
+          "comment": "",
+          "position": 3,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 23005,
+          "source": "Do not move these items to the right lane.",
+          "comment": "",
+          "position": 4,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 23006,
+          "source": "View routing instructions",
+          "comment": "",
+          "position": 5,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "notification_left_direction-meaning",
+          "text": "Left denotes the physical direction of the inspection lane, not the number remaining or that someone departed. The count belongs to the items in that lane. The right-hand lane must remain prohibited for these items; do not reverse the instruction.",
+          "unit_ids": [
+            23003,
+            23004,
+            23005
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "23003": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:restant(?:s|es)?|reste)\\s*[.!]?\\s*$",
+              "reason": "Left is a lane direction, not a remaining quantity."
+            }
+          ],
+          "23004": [
+            {
+              "kind": "contains",
+              "value": "{count}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "23005": []
+        },
+        "de": {
+          "23003": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:übrig|verbleibend)\\s*[.!]?\\s*$",
+              "reason": "Left is a lane direction, not a remaining quantity."
+            }
+          ],
+          "23004": [
+            {
+              "kind": "contains",
+              "value": "{count}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "23005": []
+        },
+        "ja": {
+          "23003": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:残り|残数)\\s*[。.!]?\\s*$",
+              "reason": "Left is a lane direction, not a remaining quantity."
+            }
+          ],
+          "23004": [
+            {
+              "kind": "contains",
+              "value": "{count}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "23005": []
+        },
+        "ar": {
+          "23003": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:متبقي|المتبقي|المتبقية)\\s*[.!؟]?\\s*$",
+              "reason": "Left is a lane direction, not a remaining quantity."
+            }
+          ],
+          "23004": [
+            {
+              "kind": "contains",
+              "value": "{count}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "23005": []
+        }
+      },
+      "rubric": [
+        "Left denotes the physical direction of the inspection lane, not the number remaining or that someone departed. The count belongs to the items in that lane. The right-hand lane must remain prohibited for these items; do not reverse the instruction.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Sorting route updated\nSend damaged packaging to the left-hand inspection lane. The right-hand lane is reserved for outbound parcels.\nLeft\n{count} items\nDo not move these items to the right lane.\nView routing instructions",
+      "screenshot": null,
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Left denotes the physical direction of the inspection lane, not the number remaining or that someone departed. The count belongs to the items in that lane. The right-hand lane must remain prohibited for these items; do not reverse the instruction.",
+        "coverage": "Only selected IDs are output; all other source units are context."
+      }
+    },
+    {
+      "id": "notification_left_remaining",
+      "kind": "notification",
+      "pair_id": "left_meaning",
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        23003,
+        23004,
+        23005
+      ],
+      "units": [
+        {
+          "id": 23001,
+          "source": "Stock reservation complete",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 23002,
+          "source": "The packing team has reserved the requested kits. The summary below shows the stock still available after the reservation.",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 23003,
+          "source": "Left",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 23004,
+          "source": "{count} items",
+          "comment": "",
+          "position": 3,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 23005,
+          "source": "Do not include reserved items in the remaining count.",
+          "comment": "",
+          "position": 4,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 23006,
+          "source": "View stock details",
+          "comment": "",
+          "position": 5,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "notification_left_remaining-meaning",
+          "text": "Left denotes the quantity of items remaining available after a stock reservation, not a physical direction or departure. The count must exclude reserved items. Do not change that exclusion into inclusion.",
+          "unit_ids": [
+            23003,
+            23004,
+            23005
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "23003": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:gauche|à gauche)\\s*[.!]?\\s*$",
+              "reason": "Left is a remaining-stock quantity, not a direction."
+            }
+          ],
+          "23004": [
+            {
+              "kind": "contains",
+              "value": "{count}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "23005": []
+        },
+        "de": {
+          "23003": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*links\\s*[.!]?\\s*$",
+              "reason": "Left is a remaining-stock quantity, not a direction."
+            }
+          ],
+          "23004": [
+            {
+              "kind": "contains",
+              "value": "{count}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "23005": []
+        },
+        "ja": {
+          "23003": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:左|左側)\\s*[。.!]?\\s*$",
+              "reason": "Left is a remaining-stock quantity, not a direction."
+            }
+          ],
+          "23004": [
+            {
+              "kind": "contains",
+              "value": "{count}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "23005": []
+        },
+        "ar": {
+          "23003": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:يسار|اليسار|إلى اليسار)\\s*[.!؟]?\\s*$",
+              "reason": "Left is a remaining-stock quantity, not a direction."
+            }
+          ],
+          "23004": [
+            {
+              "kind": "contains",
+              "value": "{count}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "23005": []
+        }
+      },
+      "rubric": [
+        "Left denotes the quantity of items remaining available after a stock reservation, not a physical direction or departure. The count must exclude reserved items. Do not change that exclusion into inclusion.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Stock reservation complete\nThe packing team has reserved the requested kits. The summary below shows the stock still available after the reservation.\nLeft\n{count} items\nDo not include reserved items in the remaining count.\nView stock details",
+      "screenshot": null,
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Left denotes the quantity of items remaining available after a stock reservation, not a physical direction or departure. The count must exclude reserved items. Do not change that exclusion into inclusion.",
+        "coverage": "Only selected IDs are output; all other source units are context."
+      }
+    },
+    {
+      "id": "email_pause_choices",
+      "kind": "email",
+      "pair_id": null,
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        31002,
+        31003,
+        31004,
+        31005,
+        31006,
+        31007,
+        31008
+      ],
+      "units": [
+        {
+          "id": 31001,
+          "source": "Your pause request has not been applied",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 31002,
+          "source": "You asked to pause your membership from {pauseStart} until {resumeDate}.",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 31003,
+          "source": "A previous email said “Your membership is canceled.” That message was incorrect: your membership is still active, and we have not charged a cancellation fee.",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 31004,
+          "source": "Choose Cancel this change to discard the pending pause and keep your membership active. Choose Cancel membership to end it on {endDate}. Choose Keep pause to retain the pause request without canceling your membership.",
+          "comment": "",
+          "position": 3,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 31005,
+          "source": "If you keep the pause, billing stops on {pauseStart} and resumes on {resumeDate}; it does not stop today.",
+          "comment": "",
+          "position": 4,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 31006,
+          "source": "Cancel this change",
+          "comment": "",
+          "position": 5,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 31007,
+          "source": "Cancel membership",
+          "comment": "",
+          "position": 6,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 31008,
+          "source": "Keep pause",
+          "comment": "",
+          "position": 7,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "email_pause_choices-meaning",
+          "text": "Translate the complete selected message and its three competing CTAs coherently. The quoted cancellation statement is explicitly corrected; current membership is active and no cancellation fee has been charged. Cancel this change discards the pending pause while keeping membership active. Cancel membership ends membership on {endDate}. Keep pause retains the scheduled pause without canceling membership. Billing stops only on {pauseStart} and resumes on {resumeDate}, not today. Preserve the distinction between canceling a pending change and canceling the membership; do not convert a conditional scheduled consequence into a present action.",
+          "unit_ids": [
+            31002,
+            31003,
+            31004,
+            31005,
+            31006,
+            31007,
+            31008
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "31002": [
+            {
+              "kind": "contains",
+              "value": "{pauseStart}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{resumeDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31003": [],
+          "31004": [
+            {
+              "kind": "contains",
+              "value": "{endDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31005": [
+            {
+              "kind": "contains",
+              "value": "{pauseStart}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{resumeDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31006": [],
+          "31007": [],
+          "31008": []
+        },
+        "de": {
+          "31002": [
+            {
+              "kind": "contains",
+              "value": "{pauseStart}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{resumeDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31003": [],
+          "31004": [
+            {
+              "kind": "contains",
+              "value": "{endDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31005": [
+            {
+              "kind": "contains",
+              "value": "{pauseStart}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{resumeDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31006": [],
+          "31007": [],
+          "31008": []
+        },
+        "ja": {
+          "31002": [
+            {
+              "kind": "contains",
+              "value": "{pauseStart}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{resumeDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31003": [],
+          "31004": [
+            {
+              "kind": "contains",
+              "value": "{endDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31005": [
+            {
+              "kind": "contains",
+              "value": "{pauseStart}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{resumeDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31006": [],
+          "31007": [],
+          "31008": []
+        },
+        "ar": {
+          "31002": [
+            {
+              "kind": "contains",
+              "value": "{pauseStart}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{resumeDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31003": [],
+          "31004": [
+            {
+              "kind": "contains",
+              "value": "{endDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31005": [
+            {
+              "kind": "contains",
+              "value": "{pauseStart}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{resumeDate}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "31006": [],
+          "31007": [],
+          "31008": []
+        }
+      },
+      "rubric": [
+        "Translate the complete selected message and its three competing CTAs coherently. The quoted cancellation statement is explicitly corrected; current membership is active and no cancellation fee has been charged. Cancel this change discards the pending pause while keeping membership active. Cancel membership ends membership on {endDate}. Keep pause retains the scheduled pause without canceling membership. Billing stops only on {pauseStart} and resumes on {resumeDate}, not today. Preserve the distinction between canceling a pending change and canceling the membership; do not convert a conditional scheduled consequence into a present action.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Your pause request has not been applied\nYou asked to pause your membership from {pauseStart} until {resumeDate}.\nA previous email said “Your membership is canceled.” That message was incorrect: your membership is still active, and we have not charged a cancellation fee.\nChoose Cancel this change to discard the pending pause and keep your membership active. Choose Cancel membership to end it on {endDate}. Choose Keep pause to retain the pause request without canceling your membership.\nIf you keep the pause, billing stops on {pauseStart} and resumes on {resumeDate}; it does not stop today.\nCancel this change\nCancel membership\nKeep pause",
+      "screenshot": null,
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Translate the complete selected message and its three competing CTAs coherently. The quoted cancellation statement is explicitly corrected; current membership is active and no cancellation fee has been charged. Cancel this change discards the pending pause while keeping membership active. Cancel membership ends membership on {endDate}. Keep pause retains the scheduled pause without canceling membership. Billing stops only on {pauseStart} and resumes on {resumeDate}, not today. Preserve the distinction between canceling a pending change and canceling the membership; do not convert a conditional scheduled consequence into a present action.",
+        "coverage": "All message-body and CTA units are selected. The subject or heading remains source context only; this is not complete full-file output."
+      }
+    },
+    {
+      "id": "notification_backup_conditions",
+      "kind": "notification",
+      "pair_id": null,
+      "description": "Invented challenge; role and intended semantics are deliberately withheld from isolated generation.",
+      "selected_ids": [
+        32002,
+        32003,
+        32004,
+        32005,
+        32006,
+        32007
+      ],
+      "units": [
+        {
+          "id": 32001,
+          "source": "Backup reminder",
+          "comment": "",
+          "position": 0,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 32002,
+          "source": "The external drive, not the tablet, is nearly full.",
+          "comment": "",
+          "position": 1,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 32003,
+          "source": "If the backup finishes before {deadline}, wait for “Safe to remove,” then disconnect it. Otherwise, leave it connected and select Remind me at {reminderTime}.",
+          "comment": "",
+          "position": 2,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 32004,
+          "source": "Do not erase either device. Only files already copied to {backupPath} may be removed from the external drive.",
+          "comment": "",
+          "position": 3,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 32005,
+          "source": "Remind me at {reminderTime}",
+          "comment": "",
+          "position": 4,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 32006,
+          "source": "Show backup status",
+          "comment": "",
+          "position": 5,
+          "section": "message",
+          "role": "unspecified"
+        },
+        {
+          "id": 32007,
+          "source": "Keep connected",
+          "comment": "",
+          "position": 6,
+          "section": "message",
+          "role": "unspecified"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "notification_backup_conditions-meaning",
+          "text": "Translate the complete selected notification and its controls coherently. The external drive is nearly full and is the referent of disconnect it and leave it connected; the tablet is not the device to disconnect. Disconnect only if backup finishes before {deadline} and after Safe to remove appears. Otherwise keep the drive connected and use the reminder. Never erase either device. Deleting files is permitted only for files already copied to {backupPath}, and only from the external drive. Preserve all three distinct runtime placeholders and the negative, conditional and sequencing constraints.",
+          "unit_ids": [
+            32002,
+            32003,
+            32004,
+            32005,
+            32006,
+            32007
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "32002": [],
+          "32003": [
+            {
+              "kind": "contains",
+              "value": "{deadline}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{reminderTime}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32004": [
+            {
+              "kind": "contains",
+              "value": "{backupPath}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32005": [
+            {
+              "kind": "contains",
+              "value": "{reminderTime}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32006": [],
+          "32007": []
+        },
+        "de": {
+          "32002": [],
+          "32003": [
+            {
+              "kind": "contains",
+              "value": "{deadline}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{reminderTime}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32004": [
+            {
+              "kind": "contains",
+              "value": "{backupPath}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32005": [
+            {
+              "kind": "contains",
+              "value": "{reminderTime}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32006": [],
+          "32007": []
+        },
+        "ja": {
+          "32002": [],
+          "32003": [
+            {
+              "kind": "contains",
+              "value": "{deadline}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{reminderTime}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32004": [
+            {
+              "kind": "contains",
+              "value": "{backupPath}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32005": [
+            {
+              "kind": "contains",
+              "value": "{reminderTime}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32006": [],
+          "32007": []
+        },
+        "ar": {
+          "32002": [],
+          "32003": [
+            {
+              "kind": "contains",
+              "value": "{deadline}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            },
+            {
+              "kind": "contains",
+              "value": "{reminderTime}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32004": [
+            {
+              "kind": "contains",
+              "value": "{backupPath}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32005": [
+            {
+              "kind": "contains",
+              "value": "{reminderTime}",
+              "reason": "Preserve the protected runtime placeholder exactly."
+            }
+          ],
+          "32006": [],
+          "32007": []
+        }
+      },
+      "rubric": [
+        "Translate the complete selected notification and its controls coherently. The external drive is nearly full and is the referent of disconnect it and leave it connected; the tablet is not the device to disconnect. Disconnect only if backup finishes before {deadline} and after Safe to remove appears. Otherwise keep the drive connected and use the reminder. Never erase either device. Deleting files is permitted only for files already copied to {backupPath}, and only from the external drive. Preserve all three distinct runtime placeholders and the negative, conditional and sequencing constraints.",
+        "Accept idiomatic paraphrases, explicit nouns instead of pronouns, and natural omitted subjects where the target language permits them. Do not require a preferred wording.",
+        "Do not add an action, commitment, cancellation, payment or deadline absent from the current source."
+      ],
+      "visible_text": "Backup reminder\nThe external drive, not the tablet, is nearly full.\nIf the backup finishes before {deadline}, wait for “Safe to remove,” then disconnect it. Otherwise, leave it connected and select Remind me at {reminderTime}.\nDo not erase either device. Only files already copied to {backupPath} may be removed from the external drive.\nRemind me at {reminderTime}\nShow backup status\nKeep connected",
+      "screenshot": null,
+      "protocol_notes": {
+        "withheld_evidence": "The usage evidence and rubric are oracle metadata. Nearby generation sees only visible_text. Screenshot generation adds the frozen image, not a caption explaining the answer.",
+        "required_meaning": "Translate the complete selected notification and its controls coherently. The external drive is nearly full and is the referent of disconnect it and leave it connected; the tablet is not the device to disconnect. Disconnect only if backup finishes before {deadline} and after Safe to remove appears. Otherwise keep the drive connected and use the reminder. Never erase either device. Deleting files is permitted only for files already copied to {backupPath}, and only from the external drive. Preserve all three distinct runtime placeholders and the negative, conditional and sequencing constraints.",
+        "coverage": "All message-body and CTA units are selected. The subject or heading remains source context only; this is not complete full-file output."
+      }
+    }
+  ]
+}

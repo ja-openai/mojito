@@ -1,0 +1,2330 @@
+{
+  "version": 1,
+  "locales": [
+    "fr",
+    "de",
+    "ja",
+    "ar"
+  ],
+  "cases": [
+    {
+      "id": "ui_actions",
+      "kind": "resource_bundle",
+      "description": "A short synthetic parcel-dispatch screen. Positions describe the authored screen arrangement, not ingestion order. The selected status is an unpublished record and the selected action dispatches a parcel.",
+      "selected_ids": [
+        1002,
+        1003,
+        1004
+      ],
+      "units": [
+        {
+          "id": 1001,
+          "source": "Parcel dispatch",
+          "comment": "",
+          "position": 0,
+          "section": "dispatch",
+          "role": "heading"
+        },
+        {
+          "id": 1002,
+          "source": "Ship",
+          "comment": "",
+          "position": 1,
+          "section": "dispatch",
+          "role": "button"
+        },
+        {
+          "id": 1003,
+          "source": "Draft",
+          "comment": "",
+          "position": 2,
+          "section": "dispatch",
+          "role": "status"
+        },
+        {
+          "id": 1004,
+          "source": "Ready for pickup at {time}.",
+          "comment": "",
+          "position": 3,
+          "section": "dispatch",
+          "role": "description"
+        },
+        {
+          "id": 1005,
+          "source": "A draft parcel record has not yet been sent to the carrier.",
+          "comment": "",
+          "position": 4,
+          "section": "dispatch",
+          "role": "help"
+        },
+        {
+          "id": 1006,
+          "source": "Ship sends the packed parcel and its dispatch record to the carrier.",
+          "comment": "",
+          "position": 5,
+          "section": "dispatch",
+          "role": "help"
+        },
+        {
+          "id": 1007,
+          "source": "Cancel",
+          "comment": "",
+          "position": 6,
+          "section": "dispatch",
+          "role": "button"
+        },
+        {
+          "id": 1008,
+          "source": "No parcels are waiting.",
+          "comment": "",
+          "position": 7,
+          "section": "dispatch",
+          "role": "empty_state"
+        }
+      ],
+      "targets": {
+        "fr": {
+          "1001": "Expédition des colis",
+          "1005": "Un brouillon de colis n’a pas encore été envoyé au transporteur."
+        },
+        "de": {
+          "1001": "Paketversand",
+          "1005": "Ein Paketentwurf wurde noch nicht an den Versanddienstleister gesendet."
+        },
+        "ja": {
+          "1001": "荷物の発送",
+          "1005": "下書きの荷物情報は、まだ配送業者に送信されていません。"
+        },
+        "ar": {
+          "1001": "إرسال الطرود",
+          "1005": "لم تُرسل مسودة سجل الطرد إلى شركة النقل بعد."
+        }
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "dispatch-usage",
+          "text": "On the parcel-dispatch screen, unit 1002 is the button wired to dispatchParcel. Unit 1003 labels the saved but unpublished parcel-record state. Neither label refers to a vessel, airflow or a writing task.",
+          "unit_ids": [
+            1002,
+            1003
+          ]
+        },
+        {
+          "id": "dispatch-time",
+          "text": "Unit 1004 displays the carrier pickup time. The runtime replaces {time}; it must remain unchanged in the translation.",
+          "unit_ids": [
+            1004
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "1002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:navire|bateau)\\s*[.!]?\\s*$",
+              "reason": "Reject an isolated vessel noun for the parcel-dispatch action; this is not an exhaustive sense check."
+            }
+          ],
+          "1003": [],
+          "1004": [
+            {
+              "kind": "contains",
+              "value": "{time}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "de": {
+          "1002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:schiff|boot)\\s*[.!]?\\s*$",
+              "reason": "Reject an isolated vessel noun for the parcel-dispatch action; this is not an exhaustive sense check."
+            }
+          ],
+          "1003": [],
+          "1004": [
+            {
+              "kind": "contains",
+              "value": "{time}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ja": {
+          "1002": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:船|船舶)\\s*[。！]?\\s*$",
+              "reason": "Reject an isolated vessel noun for the parcel-dispatch action; this is not an exhaustive sense check."
+            }
+          ],
+          "1003": [],
+          "1004": [
+            {
+              "kind": "contains",
+              "value": "{time}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ar": {
+          "1002": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:سفينة|السفينة|قارب)\\s*[.!؟]?\\s*$",
+              "reason": "Reject an isolated vessel noun for the parcel-dispatch action; this is not an exhaustive sense check."
+            }
+          ],
+          "1003": [],
+          "1004": [
+            {
+              "kind": "contains",
+              "value": "{time}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        }
+      },
+      "rubric": [
+        "Judge meaning, actors, negation, conditions, terminology, register and fluency using the current source and usage facts. Accept natural valid alternatives.",
+        "Only selected IDs may receive output. Preserve source placeholders and protected literals exactly.",
+        "Evidence and preexisting references are manually authored synthetic oracle context. This fixture does not establish extractor accuracy, retrieval recall or representative production quality.",
+        "Automated probes are incomplete diagnostics; an output passing them still requires bilingual assessment.",
+        "Translate Ship as the action of dispatching a parcel and Draft as the unpublished record state, with concise UI wording."
+      ]
+    },
+    {
+      "id": "virtual_role_update",
+      "kind": "virtual",
+      "description": "A revisioned synthetic virtual-asset replacement. The source Clear is unchanged but its role moved from a weather-status label to a request-filter action. Retention changed from 7 to 30 days. Previous values are legitimate stale input, not selected answer keys.",
+      "selected_ids": [
+        2002,
+        2003,
+        2004
+      ],
+      "units": [
+        {
+          "id": 2001,
+          "source": "Search requests",
+          "comment": "",
+          "position": 0,
+          "section": "requests",
+          "role": "heading"
+        },
+        {
+          "id": 2002,
+          "source": "Clear",
+          "comment": "",
+          "position": 1,
+          "section": "requests",
+          "role": "button"
+        },
+        {
+          "id": 2003,
+          "source": "Keep logs for 30 days.",
+          "comment": "",
+          "position": 2,
+          "section": "retention",
+          "role": "description"
+        },
+        {
+          "id": 2004,
+          "source": "Request {ticket} is ready.",
+          "comment": "",
+          "position": 3,
+          "section": "requests",
+          "role": "notification"
+        },
+        {
+          "id": 2005,
+          "source": "Remove all search filters to show every request.",
+          "comment": "",
+          "position": 4,
+          "section": "requests",
+          "role": "help"
+        },
+        {
+          "id": 2006,
+          "source": "Retention applies to completed request logs.",
+          "comment": "",
+          "position": 5,
+          "section": "retention",
+          "role": "help"
+        },
+        {
+          "id": 2007,
+          "source": "Search",
+          "comment": "",
+          "position": 6,
+          "section": "requests",
+          "role": "button"
+        }
+      ],
+      "targets": {
+        "fr": {
+          "2001": "Rechercher des demandes",
+          "2005": "Supprimez tous les filtres de recherche pour afficher toutes les demandes."
+        },
+        "de": {
+          "2001": "Anfragen suchen",
+          "2005": "Entfernen Sie alle Suchfilter, um sämtliche Anfragen anzuzeigen."
+        },
+        "ja": {
+          "2001": "リクエストを検索",
+          "2005": "すべてのリクエストを表示するには、検索フィルターをすべて解除してください。"
+        },
+        "ar": {
+          "2001": "البحث عن الطلبات",
+          "2005": "أزل جميع عوامل تصفية البحث لعرض كل الطلبات."
+        }
+      },
+      "previous": {
+        "fr": {
+          "2002": {
+            "source": "Clear",
+            "target": "Dégagé"
+          },
+          "2003": {
+            "source": "Keep logs for 7 days.",
+            "target": "Conservez les journaux pendant 7 jours."
+          }
+        },
+        "de": {
+          "2002": {
+            "source": "Clear",
+            "target": "Klar"
+          },
+          "2003": {
+            "source": "Keep logs for 7 days.",
+            "target": "Bewahren Sie Protokolle 7 Tage lang auf."
+          }
+        },
+        "ja": {
+          "2002": {
+            "source": "Clear",
+            "target": "晴れ"
+          },
+          "2003": {
+            "source": "Keep logs for 7 days.",
+            "target": "ログを7日間保存します。"
+          }
+        },
+        "ar": {
+          "2002": {
+            "source": "Clear",
+            "target": "صحو"
+          },
+          "2003": {
+            "source": "Keep logs for 7 days.",
+            "target": "احتفظ بالسجلات لمدة 7 أيام."
+          }
+        }
+      },
+      "evidence": [
+        {
+          "id": "virtual-role-change",
+          "text": "The caller manifest changed unit 2002 from weather.status (a description of the sky) to requests.filters.clear (a button invoking removeAllFilters). The English source is still Clear. Current usage is authoritative.",
+          "unit_ids": [
+            2002
+          ]
+        },
+        {
+          "id": "virtual-retention-change",
+          "text": "Revision r2 replaces the old seven-day request-log retention with thirty days. Unit 2004 is an unchanged-format notification control; {ticket} is a request identifier, not a word to translate.",
+          "unit_ids": [
+            2003,
+            2004
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "2002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*Dégagé\\s*[.!。]?\\s*$",
+              "reason": "Do not preserve the obsolete weather-status translation for a filter-removal button."
+            }
+          ],
+          "2003": [
+            {
+              "kind": "regex",
+              "value": "(?i)(?:30|trente)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            },
+            {
+              "kind": "not_regex",
+              "value": "(?<![0-9٠-٩])[7٧](?![0-9٠-٩])",
+              "reason": "Reject the obsolete seven-day quantity when written as a numeral."
+            }
+          ],
+          "2004": [
+            {
+              "kind": "contains",
+              "value": "{ticket}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "de": {
+          "2002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*Klar\\s*[.!。]?\\s*$",
+              "reason": "Do not preserve the obsolete weather-status translation for a filter-removal button."
+            }
+          ],
+          "2003": [
+            {
+              "kind": "regex",
+              "value": "(?i)(?:30|dreißig|dreissig)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            },
+            {
+              "kind": "not_regex",
+              "value": "(?<![0-9٠-٩])[7٧](?![0-9٠-٩])",
+              "reason": "Reject the obsolete seven-day quantity when written as a numeral."
+            }
+          ],
+          "2004": [
+            {
+              "kind": "contains",
+              "value": "{ticket}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ja": {
+          "2002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*晴れ\\s*[.!。]?\\s*$",
+              "reason": "Do not preserve the obsolete weather-status translation for a filter-removal button."
+            }
+          ],
+          "2003": [
+            {
+              "kind": "regex",
+              "value": "(?:30|３０|三十)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            },
+            {
+              "kind": "not_regex",
+              "value": "(?<![0-9٠-٩])[7٧](?![0-9٠-٩])",
+              "reason": "Reject the obsolete seven-day quantity when written as a numeral."
+            }
+          ],
+          "2004": [
+            {
+              "kind": "contains",
+              "value": "{ticket}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ar": {
+          "2002": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*صحو\\s*[.!。]?\\s*$",
+              "reason": "Do not preserve the obsolete weather-status translation for a filter-removal button."
+            }
+          ],
+          "2003": [
+            {
+              "kind": "regex",
+              "value": "(?:30|٣٠|ثلاثين|ثلاثون)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            },
+            {
+              "kind": "not_regex",
+              "value": "(?<![0-9٠-٩])[7٧](?![0-9٠-٩])",
+              "reason": "Reject the obsolete seven-day quantity when written as a numeral."
+            }
+          ],
+          "2004": [
+            {
+              "kind": "contains",
+              "value": "{ticket}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        }
+      },
+      "rubric": [
+        "Judge meaning, actors, negation, conditions, terminology, register and fluency using the current source and usage facts. Accept natural valid alternatives.",
+        "Only selected IDs may receive output. Preserve source placeholders and protected literals exactly.",
+        "Evidence and preexisting references are manually authored synthetic oracle context. This fixture does not establish extractor accuracy, retrieval recall or representative production quality.",
+        "Automated probes are incomplete diagnostics; an output passing them still requires bilingual assessment.",
+        "Reinterpret unchanged source when its usage changes. Do not copy obsolete weather wording or the seven-day retention from previous targets."
+      ]
+    },
+    {
+      "id": "document_references",
+      "kind": "document",
+      "description": "A short synthetic equipment-guide passage with a cross-unit lamp referent and a nearby charging-stand distractor. Explicit positions are document order. Grammatical agreement and natural reference resolution require human assessment.",
+      "selected_ids": [
+        3002,
+        3003,
+        3004
+      ],
+      "units": [
+        {
+          "id": 3001,
+          "source": "The portable lamp",
+          "comment": "",
+          "position": 0,
+          "section": "lamp",
+          "role": "heading"
+        },
+        {
+          "id": 3002,
+          "source": "It is ready.",
+          "comment": "",
+          "position": 1,
+          "section": "lamp",
+          "role": "paragraph"
+        },
+        {
+          "id": 3003,
+          "source": "Keep it near the charging stand.",
+          "comment": "",
+          "position": 2,
+          "section": "lamp",
+          "role": "paragraph"
+        },
+        {
+          "id": 3004,
+          "source": "The next check is due in {days} days.",
+          "comment": "",
+          "position": 3,
+          "section": "lamp",
+          "role": "paragraph"
+        },
+        {
+          "id": 3005,
+          "source": "The stand has a green indicator when power is available.",
+          "comment": "",
+          "position": 4,
+          "section": "lamp",
+          "role": "paragraph"
+        },
+        {
+          "id": 3006,
+          "source": "The lamp and the stand have separate inventory labels.",
+          "comment": "",
+          "position": 5,
+          "section": "lamp",
+          "role": "paragraph"
+        },
+        {
+          "id": 3007,
+          "source": "Return the lamp to its assigned shelf after the event.",
+          "comment": "",
+          "position": 6,
+          "section": "lamp",
+          "role": "paragraph"
+        }
+      ],
+      "targets": {
+        "fr": {
+          "3001": "La lampe portable",
+          "3005": "Le socle affiche un voyant vert lorsque l’alimentation est disponible."
+        },
+        "de": {
+          "3001": "Die tragbare Leuchte",
+          "3005": "Die Station zeigt eine grüne Anzeige, wenn Strom verfügbar ist."
+        },
+        "ja": {
+          "3001": "携帯用ランプ",
+          "3005": "電源が供給されていると、スタンドのインジケーターが緑色に点灯します。"
+        },
+        "ar": {
+          "3001": "المصباح المحمول",
+          "3005": "يضيء مؤشر أخضر على الحامل عندما تتوفر الطاقة."
+        }
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "lamp-referents",
+          "text": "Units 3002 and 3003 continue the section headed The portable lamp. Both occurrences of it refer to the lamp. The charging stand is a different object; it is not the object being declared ready or placed nearby.",
+          "unit_ids": [
+            3001,
+            3002,
+            3003
+          ]
+        },
+        {
+          "id": "lamp-check",
+          "text": "Unit 3004 gives the next inventory check for the lamp. {days} is a runtime whole-number placeholder; preserve its exact spelling.",
+          "unit_ids": [
+            3004
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "3002": [],
+          "3003": [],
+          "3004": [
+            {
+              "kind": "contains",
+              "value": "{days}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "de": {
+          "3002": [],
+          "3003": [],
+          "3004": [
+            {
+              "kind": "contains",
+              "value": "{days}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ja": {
+          "3002": [],
+          "3003": [],
+          "3004": [
+            {
+              "kind": "contains",
+              "value": "{days}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ar": {
+          "3002": [],
+          "3003": [],
+          "3004": [
+            {
+              "kind": "contains",
+              "value": "{days}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        }
+      },
+      "rubric": [
+        "Judge meaning, actors, negation, conditions, terminology, register and fluency using the current source and usage facts. Accept natural valid alternatives.",
+        "Only selected IDs may receive output. Preserve source placeholders and protected literals exactly.",
+        "Evidence and preexisting references are manually authored synthetic oracle context. This fixture does not establish extractor accuracy, retrieval recall or representative production quality.",
+        "Automated probes are incomplete diagnostics; an output passing them still requires bilingual assessment.",
+        "Resolve both pronouns to the lamp, preserving natural agreement or an idiomatic omitted/repeated referent as the target language requires. Do not demand explicit pronouns in languages that omit them."
+      ]
+    },
+    {
+      "id": "initial_document",
+      "kind": "document",
+      "description": "An initial translation of an entire eight-unit synthetic reading-room guide. Every unit is selected; there are no preexisting targets or selected answer examples. This tests complete-output coverage and coherent prose rather than a single insertion.",
+      "selected_ids": [
+        4001,
+        4002,
+        4003,
+        4004,
+        4005,
+        4006,
+        4007,
+        4008
+      ],
+      "units": [
+        {
+          "id": 4001,
+          "source": "Welcome to the reading room",
+          "comment": "",
+          "position": 0,
+          "section": "arrival",
+          "role": "heading"
+        },
+        {
+          "id": 4002,
+          "source": "Present reservation {code} at reception.",
+          "comment": "",
+          "position": 1,
+          "section": "arrival",
+          "role": "paragraph"
+        },
+        {
+          "id": 4003,
+          "source": "A volunteer will give you a visitor pass.",
+          "comment": "",
+          "position": 2,
+          "section": "arrival",
+          "role": "paragraph"
+        },
+        {
+          "id": 4004,
+          "source": "Keep the pass visible while you use the collection.",
+          "comment": "",
+          "position": 3,
+          "section": "visit",
+          "role": "paragraph"
+        },
+        {
+          "id": 4005,
+          "source": "You may request up to 3 folders at a time.",
+          "comment": "",
+          "position": 4,
+          "section": "visit",
+          "role": "paragraph"
+        },
+        {
+          "id": 4006,
+          "source": "Return each folder to the desk before requesting another.",
+          "comment": "",
+          "position": 5,
+          "section": "visit",
+          "role": "paragraph"
+        },
+        {
+          "id": 4007,
+          "source": "If a page is out of order, leave it in place and tell a volunteer.",
+          "comment": "",
+          "position": 6,
+          "section": "visit",
+          "role": "paragraph"
+        },
+        {
+          "id": 4008,
+          "source": "For opening hours, visit https://example.com/reading-room.",
+          "comment": "",
+          "position": 7,
+          "section": "departure",
+          "role": "paragraph"
+        }
+      ],
+      "targets": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "reading-room-register",
+          "text": "The document addresses visitors to a community archive in a courteous, practical register. A visitor pass is an admission credential. A folder is a physical archival folder, and the desk is the service desk. Keep these meanings consistent across the document.",
+          "unit_ids": [
+            4001,
+            4002,
+            4003,
+            4004,
+            4005,
+            4006,
+            4007,
+            4008
+          ]
+        },
+        {
+          "id": "reading-room-conditions",
+          "text": "The maximum is three folders at once. Visitors return a folder before requesting another; a misplaced page must be left where it is and reported. Do not reverse or omit these conditions.",
+          "unit_ids": [
+            4005,
+            4006,
+            4007
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "4001": [],
+          "4002": [
+            {
+              "kind": "contains",
+              "value": "{code}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ],
+          "4003": [],
+          "4004": [],
+          "4005": [
+            {
+              "kind": "regex",
+              "value": "(?i)(?:3|trois)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            }
+          ],
+          "4006": [],
+          "4007": [],
+          "4008": [
+            {
+              "kind": "contains",
+              "value": "https://example.com/reading-room",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "de": {
+          "4001": [],
+          "4002": [
+            {
+              "kind": "contains",
+              "value": "{code}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ],
+          "4003": [],
+          "4004": [],
+          "4005": [
+            {
+              "kind": "regex",
+              "value": "(?i)(?:3|drei)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            }
+          ],
+          "4006": [],
+          "4007": [],
+          "4008": [
+            {
+              "kind": "contains",
+              "value": "https://example.com/reading-room",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ja": {
+          "4001": [],
+          "4002": [
+            {
+              "kind": "contains",
+              "value": "{code}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ],
+          "4003": [],
+          "4004": [],
+          "4005": [
+            {
+              "kind": "regex",
+              "value": "(?:3|３|三)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            }
+          ],
+          "4006": [],
+          "4007": [],
+          "4008": [
+            {
+              "kind": "contains",
+              "value": "https://example.com/reading-room",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ar": {
+          "4001": [],
+          "4002": [
+            {
+              "kind": "contains",
+              "value": "{code}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ],
+          "4003": [],
+          "4004": [],
+          "4005": [
+            {
+              "kind": "regex",
+              "value": "(?:3|٣|ثلاث)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            }
+          ],
+          "4006": [],
+          "4007": [],
+          "4008": [
+            {
+              "kind": "contains",
+              "value": "https://example.com/reading-room",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        }
+      },
+      "rubric": [
+        "Judge meaning, actors, negation, conditions, terminology, register and fluency using the current source and usage facts. Accept natural valid alternatives.",
+        "Only selected IDs may receive output. Preserve source placeholders and protected literals exactly.",
+        "Evidence and preexisting references are manually authored synthetic oracle context. This fixture does not establish extractor accuracy, retrieval recall or representative production quality.",
+        "Automated probes are incomplete diagnostics; an output passing them still requires bilingual assessment.",
+        "Assess the complete document for consistent address, terminology and paragraph flow; do not score each sentence as an isolated UI label. Preserve the leave-in-place condition and the sequence of returning before requesting."
+      ]
+    },
+    {
+      "id": "long_document",
+      "kind": "document",
+      "description": "A fifty-unit varied synthetic volunteer guide with several related workflows, a distant incident-report sense of issue, pass-versus-reservation duration, and navigation-versus-physical return. It is meaningful prose, not repeated padding. Only three units are selected.",
+      "selected_ids": [
+        5008,
+        5025,
+        5043
+      ],
+      "units": [
+        {
+          "id": 5001,
+          "source": "Visitor passes and collection access",
+          "comment": "",
+          "position": 0,
+          "section": "overview",
+          "role": "heading"
+        },
+        {
+          "id": 5002,
+          "source": "This guide explains how volunteers prepare a visitor pass for a scheduled archive visit.",
+          "comment": "",
+          "position": 1,
+          "section": "overview",
+          "role": "paragraph"
+        },
+        {
+          "id": 5003,
+          "source": "A reservation holds a place in the reading room; it is not itself an admission credential.",
+          "comment": "",
+          "position": 2,
+          "section": "overview",
+          "role": "paragraph"
+        },
+        {
+          "id": 5004,
+          "source": "Check the visitor name against the daily reservation list before opening the pass form.",
+          "comment": "",
+          "position": 3,
+          "section": "overview",
+          "role": "paragraph"
+        },
+        {
+          "id": 5005,
+          "source": "If two visitors share a name, compare their reservation codes rather than guessing.",
+          "comment": "",
+          "position": 4,
+          "section": "overview",
+          "role": "paragraph"
+        },
+        {
+          "id": 5006,
+          "source": "Preparing a pass",
+          "comment": "",
+          "position": 5,
+          "section": "issue",
+          "role": "heading"
+        },
+        {
+          "id": 5007,
+          "source": "The pass form shows the visitor name, visit date and permitted collection areas.",
+          "comment": "",
+          "position": 6,
+          "section": "issue",
+          "role": "paragraph"
+        },
+        {
+          "id": 5008,
+          "source": "Issue",
+          "comment": "",
+          "position": 7,
+          "section": "issue",
+          "role": "button"
+        },
+        {
+          "id": 5009,
+          "source": "The button above creates the visitor credential and records its activation time.",
+          "comment": "",
+          "position": 8,
+          "section": "issue",
+          "role": "help"
+        },
+        {
+          "id": 5010,
+          "source": "Do not use the incident-report form to prepare a visitor pass.",
+          "comment": "",
+          "position": 9,
+          "section": "issue",
+          "role": "paragraph"
+        },
+        {
+          "id": 5011,
+          "source": "Print the pass only after the visitor confirms the displayed name.",
+          "comment": "",
+          "position": 10,
+          "section": "issue",
+          "role": "paragraph"
+        },
+        {
+          "id": 5012,
+          "source": "A printing mistake can be corrected by voiding the unused pass and creating a replacement.",
+          "comment": "",
+          "position": 11,
+          "section": "issue",
+          "role": "paragraph"
+        },
+        {
+          "id": 5013,
+          "source": "Keep the voided pass in the daily reconciliation envelope, not in the visitor queue.",
+          "comment": "",
+          "position": 12,
+          "section": "issue",
+          "role": "paragraph"
+        },
+        {
+          "id": 5014,
+          "source": "Visitors who cannot read the display may ask a volunteer to read the form aloud.",
+          "comment": "",
+          "position": 13,
+          "section": "issue",
+          "role": "paragraph"
+        },
+        {
+          "id": 5015,
+          "source": "The printed code links the pass to its reservation without displaying a home address.",
+          "comment": "",
+          "position": 14,
+          "section": "issue",
+          "role": "paragraph"
+        },
+        {
+          "id": 5016,
+          "source": "Collection requests",
+          "comment": "",
+          "position": 15,
+          "section": "requests",
+          "role": "heading"
+        },
+        {
+          "id": 5017,
+          "source": "A visitor can request a folder by giving its catalogue reference to the desk volunteer.",
+          "comment": "",
+          "position": 16,
+          "section": "requests",
+          "role": "paragraph"
+        },
+        {
+          "id": 5018,
+          "source": "Check the shelf location and the handling note before retrieving the folder.",
+          "comment": "",
+          "position": 17,
+          "section": "requests",
+          "role": "paragraph"
+        },
+        {
+          "id": 5019,
+          "source": "Some oversized items are consulted at the map table instead of the usual reading desk.",
+          "comment": "",
+          "position": 18,
+          "section": "requests",
+          "role": "paragraph"
+        },
+        {
+          "id": 5020,
+          "source": "The catalogue identifies the required table; a visitor pass does not override that instruction.",
+          "comment": "",
+          "position": 19,
+          "section": "requests",
+          "role": "paragraph"
+        },
+        {
+          "id": 5021,
+          "source": "Mark a request as fulfilled only when the folder has reached the assigned desk.",
+          "comment": "",
+          "position": 20,
+          "section": "requests",
+          "role": "paragraph"
+        },
+        {
+          "id": 5022,
+          "source": "If an item cannot be found, leave the request open and record the missing shelf position.",
+          "comment": "",
+          "position": 21,
+          "section": "requests",
+          "role": "paragraph"
+        },
+        {
+          "id": 5023,
+          "source": "Pass duration",
+          "comment": "",
+          "position": 22,
+          "section": "duration",
+          "role": "heading"
+        },
+        {
+          "id": 5024,
+          "source": "A temporary visitor pass permits return visits during its validity period.",
+          "comment": "",
+          "position": 23,
+          "section": "duration",
+          "role": "paragraph"
+        },
+        {
+          "id": 5025,
+          "source": "It expires after 14 days.",
+          "comment": "",
+          "position": 24,
+          "section": "duration",
+          "role": "paragraph"
+        },
+        {
+          "id": 5026,
+          "source": "The reservation may end earlier, at the close of the original reading-room session.",
+          "comment": "",
+          "position": 25,
+          "section": "duration",
+          "role": "paragraph"
+        },
+        {
+          "id": 5027,
+          "source": "An expired pass remains in the visit history but cannot open a new collection request.",
+          "comment": "",
+          "position": 26,
+          "section": "duration",
+          "role": "paragraph"
+        },
+        {
+          "id": 5028,
+          "source": "A volunteer can issue a new pass after checking the visitor details again.",
+          "comment": "",
+          "position": 27,
+          "section": "duration",
+          "role": "paragraph"
+        },
+        {
+          "id": 5029,
+          "source": "Do not extend the old pass by changing the date printed on it.",
+          "comment": "",
+          "position": 28,
+          "section": "duration",
+          "role": "paragraph"
+        },
+        {
+          "id": 5030,
+          "source": "Visitors can ask the desk to explain the expiry date before leaving.",
+          "comment": "",
+          "position": 29,
+          "section": "duration",
+          "role": "paragraph"
+        },
+        {
+          "id": 5031,
+          "source": "Reporting collection issues",
+          "comment": "",
+          "position": 30,
+          "section": "incidents",
+          "role": "heading"
+        },
+        {
+          "id": 5032,
+          "source": "Use the incident form when a folder is damaged, incomplete or stored in the wrong place.",
+          "comment": "",
+          "position": 31,
+          "section": "incidents",
+          "role": "paragraph"
+        },
+        {
+          "id": 5033,
+          "source": "An issue in this form means a problem with the collection, not the creation of a pass.",
+          "comment": "",
+          "position": 32,
+          "section": "incidents",
+          "role": "paragraph"
+        },
+        {
+          "id": 5034,
+          "source": "Describe what you observed without guessing who caused the problem.",
+          "comment": "",
+          "position": 33,
+          "section": "incidents",
+          "role": "paragraph"
+        },
+        {
+          "id": 5035,
+          "source": "A loose photograph should remain with its folder until the collection lead reviews it.",
+          "comment": "",
+          "position": 34,
+          "section": "incidents",
+          "role": "paragraph"
+        },
+        {
+          "id": 5036,
+          "source": "Add the catalogue reference so the next volunteer can find the same material.",
+          "comment": "",
+          "position": 35,
+          "section": "incidents",
+          "role": "paragraph"
+        },
+        {
+          "id": 5037,
+          "source": "The issue list shows unresolved reports first and retains closed reports for reference.",
+          "comment": "",
+          "position": 36,
+          "section": "incidents",
+          "role": "paragraph"
+        },
+        {
+          "id": 5038,
+          "source": "Closing a report does not automatically close an associated visitor request.",
+          "comment": "",
+          "position": 37,
+          "section": "incidents",
+          "role": "paragraph"
+        },
+        {
+          "id": 5039,
+          "source": "Navigation and handover",
+          "comment": "",
+          "position": 38,
+          "section": "navigation",
+          "role": "heading"
+        },
+        {
+          "id": 5040,
+          "source": "Each collection section has a summary page with its open requests and recent notes.",
+          "comment": "",
+          "position": 39,
+          "section": "navigation",
+          "role": "paragraph"
+        },
+        {
+          "id": 5041,
+          "source": "After saving a note, the interface displays a link back to that section.",
+          "comment": "",
+          "position": 40,
+          "section": "navigation",
+          "role": "paragraph"
+        },
+        {
+          "id": 5042,
+          "source": "The section name is inserted into the navigation label by the application.",
+          "comment": "",
+          "position": 41,
+          "section": "navigation",
+          "role": "paragraph"
+        },
+        {
+          "id": 5043,
+          "source": "Return to {section}.",
+          "comment": "",
+          "position": 42,
+          "section": "navigation",
+          "role": "link"
+        },
+        {
+          "id": 5044,
+          "source": "This link changes the displayed page; it does not record the return of a physical folder.",
+          "comment": "",
+          "position": 43,
+          "section": "navigation",
+          "role": "help"
+        },
+        {
+          "id": 5045,
+          "source": "At the end of a shift, compare the open-request list with the folders still on desks.",
+          "comment": "",
+          "position": 44,
+          "section": "handover",
+          "role": "paragraph"
+        },
+        {
+          "id": 5046,
+          "source": "Tell the incoming volunteer about any item that is waiting at the map table.",
+          "comment": "",
+          "position": 45,
+          "section": "handover",
+          "role": "paragraph"
+        },
+        {
+          "id": 5047,
+          "source": "Place completed request slips in date order so later questions can be traced.",
+          "comment": "",
+          "position": 46,
+          "section": "handover",
+          "role": "paragraph"
+        },
+        {
+          "id": 5048,
+          "source": "Keep visitor passes separate from collection labels when clearing the service desk.",
+          "comment": "",
+          "position": 47,
+          "section": "handover",
+          "role": "paragraph"
+        },
+        {
+          "id": 5049,
+          "source": "Record an unresolved question in the handover note instead of silently changing a catalogue entry.",
+          "comment": "",
+          "position": 48,
+          "section": "handover",
+          "role": "paragraph"
+        },
+        {
+          "id": 5050,
+          "source": "The next shift begins with the same current request list and the saved handover note.",
+          "comment": "",
+          "position": 49,
+          "section": "handover",
+          "role": "paragraph"
+        }
+      ],
+      "targets": {
+        "fr": {
+          "5006": "Préparer un laissez-passer",
+          "5024": "Un laissez-passer temporaire permet de revenir pendant sa période de validité.",
+          "5031": "Signaler un problème dans la collection"
+        },
+        "de": {
+          "5006": "Einen Besucherausweis vorbereiten",
+          "5024": "Ein vorläufiger Besucherausweis ermöglicht weitere Besuche während seiner Gültigkeit.",
+          "5031": "Probleme mit der Sammlung melden"
+        },
+        "ja": {
+          "5006": "入館証の準備",
+          "5024": "一時入館証の有効期間中は、再度来館できます。",
+          "5031": "資料に関する問題の報告"
+        },
+        "ar": {
+          "5006": "إعداد تصريح زيارة",
+          "5024": "يسمح تصريح الزيارة المؤقت بالعودة خلال مدة صلاحيته.",
+          "5031": "الإبلاغ عن مشكلات المجموعة"
+        }
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "pass-issuance",
+          "text": "Unit 5008 is an action button in Preparing a pass. Its handler is issueVisitorPass; it creates an admission credential. The separate Reporting collection issues section uses issue as a problem noun and is a conflicting distractor, not the meaning of this button.",
+          "unit_ids": [
+            5006,
+            5007,
+            5008,
+            5009,
+            5031,
+            5033
+          ]
+        },
+        {
+          "id": "pass-duration",
+          "text": "The pronoun in unit 5025 refers to the temporary visitor pass introduced in unit 5024. The pass remains valid for fourteen days; the reservation can end earlier. Do not assign the fourteen-day duration to the reservation.",
+          "unit_ids": [
+            5024,
+            5025,
+            5026
+          ]
+        },
+        {
+          "id": "section-navigation",
+          "text": "Unit 5043 is a navigation link back to a collection section page. It does not register a returned folder. The application replaces {section} with the current section name.",
+          "unit_ids": [
+            5041,
+            5042,
+            5043,
+            5044
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "5008": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:probl[eè]me|incident|anomalie)\\s*[.!]?\\s*$",
+              "reason": "Reject a bare problem noun for the action that creates a visitor credential; other defects still need human review."
+            }
+          ],
+          "5025": [
+            {
+              "kind": "regex",
+              "value": "(?i)(?:14|quatorze)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            }
+          ],
+          "5043": [
+            {
+              "kind": "contains",
+              "value": "{section}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "de": {
+          "5008": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:problem|fehler|störung)\\s*[.!]?\\s*$",
+              "reason": "Reject a bare problem noun for the action that creates a visitor credential; other defects still need human review."
+            }
+          ],
+          "5025": [
+            {
+              "kind": "regex",
+              "value": "(?i)(?:14|vierzehn)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            }
+          ],
+          "5043": [
+            {
+              "kind": "contains",
+              "value": "{section}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ja": {
+          "5008": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:問題|不具合|障害)\\s*[。！]?\\s*$",
+              "reason": "Reject a bare problem noun for the action that creates a visitor credential; other defects still need human review."
+            }
+          ],
+          "5025": [
+            {
+              "kind": "regex",
+              "value": "(?:14|１４|十四)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            }
+          ],
+          "5043": [
+            {
+              "kind": "contains",
+              "value": "{section}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ar": {
+          "5008": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:مشكلة|المشكلة|خلل)\\s*[.!؟]?\\s*$",
+              "reason": "Reject a bare problem noun for the action that creates a visitor credential; other defects still need human review."
+            }
+          ],
+          "5025": [
+            {
+              "kind": "regex",
+              "value": "(?:14|١٤|أربعة عشر|اربعة عشر)",
+              "reason": "Retain the current quantity; numeral styles and spelled-out numbers are accepted."
+            }
+          ],
+          "5043": [
+            {
+              "kind": "contains",
+              "value": "{section}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        }
+      },
+      "rubric": [
+        "Judge meaning, actors, negation, conditions, terminology, register and fluency using the current source and usage facts. Accept natural valid alternatives.",
+        "Only selected IDs may receive output. Preserve source placeholders and protected literals exactly.",
+        "Evidence and preexisting references are manually authored synthetic oracle context. This fixture does not establish extractor accuracy, retrieval recall or representative production quality.",
+        "Automated probes are incomplete diagnostics; an output passing them still requires bilingual assessment.",
+        "Distinguish issuing a credential from reporting an issue. Attribute expiry to the visitor pass and keep navigation separate from physical item return. Assess whether irrelevant distant senses contaminated the target."
+      ]
+    },
+    {
+      "id": "large_ui_bundle",
+      "kind": "resource_bundle",
+      "description": "Ninety varied units across a coherent equipment-lending console. Selected fee collection, locker reservation release and physical check-in coexist with conflicting battery-charge and software-release senses. Sections and roles are authored oracle layout metadata, not inferred from filenames.",
+      "selected_ids": [
+        6008,
+        6047,
+        6084
+      ],
+      "units": [
+        {
+          "id": 6001,
+          "source": "Equipment lending",
+          "comment": "",
+          "position": 0,
+          "section": "home",
+          "role": "heading"
+        },
+        {
+          "id": 6002,
+          "source": "Today’s reservations",
+          "comment": "",
+          "position": 1,
+          "section": "home",
+          "role": "link"
+        },
+        {
+          "id": 6003,
+          "source": "Overdue items",
+          "comment": "",
+          "position": 2,
+          "section": "home",
+          "role": "link"
+        },
+        {
+          "id": 6004,
+          "source": "New booking",
+          "comment": "",
+          "position": 3,
+          "section": "home",
+          "role": "button"
+        },
+        {
+          "id": 6005,
+          "source": "Collecting rental fees",
+          "comment": "",
+          "position": 4,
+          "section": "fees",
+          "role": "heading"
+        },
+        {
+          "id": 6006,
+          "source": "Select the booking whose rental fee you want to collect.",
+          "comment": "",
+          "position": 5,
+          "section": "fees",
+          "role": "help"
+        },
+        {
+          "id": 6007,
+          "source": "Amount due: {amount}",
+          "comment": "",
+          "position": 6,
+          "section": "fees",
+          "role": "value"
+        },
+        {
+          "id": 6008,
+          "source": "Charge",
+          "comment": "",
+          "position": 7,
+          "section": "fees",
+          "role": "button"
+        },
+        {
+          "id": 6009,
+          "source": "Collect the rental fee from the saved payment method.",
+          "comment": "",
+          "position": 8,
+          "section": "fees",
+          "role": "help"
+        },
+        {
+          "id": 6010,
+          "source": "Payment received",
+          "comment": "",
+          "position": 9,
+          "section": "fees",
+          "role": "status"
+        },
+        {
+          "id": 6011,
+          "source": "Borrower details",
+          "comment": "",
+          "position": 10,
+          "section": "borrowers",
+          "role": "heading"
+        },
+        {
+          "id": 6012,
+          "source": "Full name",
+          "comment": "",
+          "position": 11,
+          "section": "borrowers",
+          "role": "field_label"
+        },
+        {
+          "id": 6013,
+          "source": "Membership number",
+          "comment": "",
+          "position": 12,
+          "section": "borrowers",
+          "role": "field_label"
+        },
+        {
+          "id": 6014,
+          "source": "Contact email",
+          "comment": "",
+          "position": 13,
+          "section": "borrowers",
+          "role": "field_label"
+        },
+        {
+          "id": 6015,
+          "source": "Save borrower",
+          "comment": "",
+          "position": 14,
+          "section": "borrowers",
+          "role": "button"
+        },
+        {
+          "id": 6016,
+          "source": "This member has an active booking.",
+          "comment": "",
+          "position": 15,
+          "section": "borrowers",
+          "role": "description"
+        },
+        {
+          "id": 6017,
+          "source": "View borrowing history",
+          "comment": "",
+          "position": 16,
+          "section": "borrowers",
+          "role": "link"
+        },
+        {
+          "id": 6018,
+          "source": "Preferred collection desk",
+          "comment": "",
+          "position": 17,
+          "section": "borrowers",
+          "role": "field_label"
+        },
+        {
+          "id": 6019,
+          "source": "Send a booking reminder",
+          "comment": "",
+          "position": 18,
+          "section": "borrowers",
+          "role": "button"
+        },
+        {
+          "id": 6020,
+          "source": "No borrower is selected.",
+          "comment": "",
+          "position": 19,
+          "section": "borrowers",
+          "role": "empty_state"
+        },
+        {
+          "id": 6021,
+          "source": "Item catalogue",
+          "comment": "",
+          "position": 20,
+          "section": "catalogue",
+          "role": "heading"
+        },
+        {
+          "id": 6022,
+          "source": "Search by item name or inventory code",
+          "comment": "",
+          "position": 21,
+          "section": "catalogue",
+          "role": "placeholder"
+        },
+        {
+          "id": 6023,
+          "source": "Category",
+          "comment": "",
+          "position": 22,
+          "section": "catalogue",
+          "role": "field_label"
+        },
+        {
+          "id": 6024,
+          "source": "Available",
+          "comment": "",
+          "position": 23,
+          "section": "catalogue",
+          "role": "status"
+        },
+        {
+          "id": 6025,
+          "source": "On loan",
+          "comment": "",
+          "position": 24,
+          "section": "catalogue",
+          "role": "status"
+        },
+        {
+          "id": 6026,
+          "source": "Under inspection",
+          "comment": "",
+          "position": 25,
+          "section": "catalogue",
+          "role": "status"
+        },
+        {
+          "id": 6027,
+          "source": "Add an item",
+          "comment": "",
+          "position": 26,
+          "section": "catalogue",
+          "role": "button"
+        },
+        {
+          "id": 6028,
+          "source": "Record the item’s storage shelf before saving.",
+          "comment": "",
+          "position": 27,
+          "section": "catalogue",
+          "role": "help"
+        },
+        {
+          "id": 6029,
+          "source": "Replacement value",
+          "comment": "",
+          "position": 28,
+          "section": "catalogue",
+          "role": "field_label"
+        },
+        {
+          "id": 6030,
+          "source": "The catalogue contains physical equipment, not downloadable files.",
+          "comment": "",
+          "position": 29,
+          "section": "catalogue",
+          "role": "help"
+        },
+        {
+          "id": 6031,
+          "source": "Booking schedule",
+          "comment": "",
+          "position": 30,
+          "section": "bookings",
+          "role": "heading"
+        },
+        {
+          "id": 6032,
+          "source": "Collection date",
+          "comment": "",
+          "position": 31,
+          "section": "bookings",
+          "role": "field_label"
+        },
+        {
+          "id": 6033,
+          "source": "Expected return date",
+          "comment": "",
+          "position": 32,
+          "section": "bookings",
+          "role": "field_label"
+        },
+        {
+          "id": 6034,
+          "source": "Reserve an item",
+          "comment": "",
+          "position": 33,
+          "section": "bookings",
+          "role": "button"
+        },
+        {
+          "id": 6035,
+          "source": "A reservation holds equipment until the collection window ends.",
+          "comment": "",
+          "position": 34,
+          "section": "bookings",
+          "role": "help"
+        },
+        {
+          "id": 6036,
+          "source": "Extend booking",
+          "comment": "",
+          "position": 35,
+          "section": "bookings",
+          "role": "button"
+        },
+        {
+          "id": 6037,
+          "source": "The item is already reserved for part of this period.",
+          "comment": "",
+          "position": 36,
+          "section": "bookings",
+          "role": "error"
+        },
+        {
+          "id": 6038,
+          "source": "Choose another date",
+          "comment": "",
+          "position": 37,
+          "section": "bookings",
+          "role": "button"
+        },
+        {
+          "id": 6039,
+          "source": "Show conflicting bookings",
+          "comment": "",
+          "position": 38,
+          "section": "bookings",
+          "role": "link"
+        },
+        {
+          "id": 6040,
+          "source": "Booking confirmed",
+          "comment": "",
+          "position": 39,
+          "section": "bookings",
+          "role": "status"
+        },
+        {
+          "id": 6041,
+          "source": "Reserved lockers",
+          "comment": "",
+          "position": 40,
+          "section": "lockers",
+          "role": "heading"
+        },
+        {
+          "id": 6042,
+          "source": "Locker number",
+          "comment": "",
+          "position": 41,
+          "section": "lockers",
+          "role": "field_label"
+        },
+        {
+          "id": 6043,
+          "source": "Reserved for",
+          "comment": "",
+          "position": 42,
+          "section": "lockers",
+          "role": "field_label"
+        },
+        {
+          "id": 6044,
+          "source": "Collection window",
+          "comment": "",
+          "position": 43,
+          "section": "lockers",
+          "role": "field_label"
+        },
+        {
+          "id": 6045,
+          "source": "An unused locker reservation can be released for another borrower.",
+          "comment": "",
+          "position": 44,
+          "section": "lockers",
+          "role": "help"
+        },
+        {
+          "id": 6046,
+          "source": "Select the locker reservation to make it available again.",
+          "comment": "",
+          "position": 45,
+          "section": "lockers",
+          "role": "help"
+        },
+        {
+          "id": 6047,
+          "source": "Release",
+          "comment": "",
+          "position": 46,
+          "section": "lockers",
+          "role": "button"
+        },
+        {
+          "id": 6048,
+          "source": "This action removes the reservation; it does not unlock an occupied locker.",
+          "comment": "",
+          "position": 47,
+          "section": "lockers",
+          "role": "help"
+        },
+        {
+          "id": 6049,
+          "source": "Locker available",
+          "comment": "",
+          "position": 48,
+          "section": "lockers",
+          "role": "status"
+        },
+        {
+          "id": 6050,
+          "source": "Locker occupied",
+          "comment": "",
+          "position": 49,
+          "section": "lockers",
+          "role": "status"
+        },
+        {
+          "id": 6051,
+          "source": "Device maintenance",
+          "comment": "",
+          "position": 50,
+          "section": "maintenance",
+          "role": "heading"
+        },
+        {
+          "id": 6052,
+          "source": "Battery level",
+          "comment": "",
+          "position": 51,
+          "section": "maintenance",
+          "role": "value"
+        },
+        {
+          "id": 6053,
+          "source": "Connect the device to its approved charging stand.",
+          "comment": "",
+          "position": 52,
+          "section": "maintenance",
+          "role": "help"
+        },
+        {
+          "id": 6054,
+          "source": "Charge",
+          "comment": "",
+          "position": 53,
+          "section": "maintenance",
+          "role": "button"
+        },
+        {
+          "id": 6055,
+          "source": "Start charging the device battery.",
+          "comment": "",
+          "position": 54,
+          "section": "maintenance",
+          "role": "help"
+        },
+        {
+          "id": 6056,
+          "source": "Charging",
+          "comment": "",
+          "position": 55,
+          "section": "maintenance",
+          "role": "status"
+        },
+        {
+          "id": 6057,
+          "source": "Charge complete",
+          "comment": "",
+          "position": 56,
+          "section": "maintenance",
+          "role": "status"
+        },
+        {
+          "id": 6058,
+          "source": "Inspect the cable before returning the device to the shelf.",
+          "comment": "",
+          "position": 57,
+          "section": "maintenance",
+          "role": "help"
+        },
+        {
+          "id": 6059,
+          "source": "Last maintenance date",
+          "comment": "",
+          "position": 58,
+          "section": "maintenance",
+          "role": "field_label"
+        },
+        {
+          "id": 6060,
+          "source": "Record inspection",
+          "comment": "",
+          "position": 59,
+          "section": "maintenance",
+          "role": "button"
+        },
+        {
+          "id": 6061,
+          "source": "Software updates",
+          "comment": "",
+          "position": 60,
+          "section": "software",
+          "role": "heading"
+        },
+        {
+          "id": 6062,
+          "source": "Installed version",
+          "comment": "",
+          "position": 61,
+          "section": "software",
+          "role": "value"
+        },
+        {
+          "id": 6063,
+          "source": "Release notes",
+          "comment": "",
+          "position": 62,
+          "section": "software",
+          "role": "link"
+        },
+        {
+          "id": 6064,
+          "source": "Release",
+          "comment": "",
+          "position": 63,
+          "section": "software",
+          "role": "button"
+        },
+        {
+          "id": 6065,
+          "source": "Publish the prepared software version to the test kiosk.",
+          "comment": "",
+          "position": 64,
+          "section": "software",
+          "role": "help"
+        },
+        {
+          "id": 6066,
+          "source": "This update does not change any locker reservation.",
+          "comment": "",
+          "position": 65,
+          "section": "software",
+          "role": "description"
+        },
+        {
+          "id": 6067,
+          "source": "Preview changes",
+          "comment": "",
+          "position": 66,
+          "section": "software",
+          "role": "button"
+        },
+        {
+          "id": 6068,
+          "source": "Scheduled installation",
+          "comment": "",
+          "position": 67,
+          "section": "software",
+          "role": "field_label"
+        },
+        {
+          "id": 6069,
+          "source": "Cancel installation",
+          "comment": "",
+          "position": 68,
+          "section": "software",
+          "role": "button"
+        },
+        {
+          "id": 6070,
+          "source": "The kiosk will restart after the update.",
+          "comment": "",
+          "position": 69,
+          "section": "software",
+          "role": "warning"
+        },
+        {
+          "id": 6071,
+          "source": "Integration settings",
+          "comment": "",
+          "position": 70,
+          "section": "integrations",
+          "role": "heading"
+        },
+        {
+          "id": 6072,
+          "source": "API key",
+          "comment": "",
+          "position": 71,
+          "section": "integrations",
+          "role": "field_label"
+        },
+        {
+          "id": 6073,
+          "source": "Generate a key",
+          "comment": "",
+          "position": 72,
+          "section": "integrations",
+          "role": "button"
+        },
+        {
+          "id": 6074,
+          "source": "Copy the key before closing this dialog.",
+          "comment": "",
+          "position": 73,
+          "section": "integrations",
+          "role": "help"
+        },
+        {
+          "id": 6075,
+          "source": "Revoke key",
+          "comment": "",
+          "position": 74,
+          "section": "integrations",
+          "role": "button"
+        },
+        {
+          "id": 6076,
+          "source": "Connection test",
+          "comment": "",
+          "position": 75,
+          "section": "integrations",
+          "role": "heading"
+        },
+        {
+          "id": 6077,
+          "source": "Test connection",
+          "comment": "",
+          "position": 76,
+          "section": "integrations",
+          "role": "button"
+        },
+        {
+          "id": 6078,
+          "source": "Connected",
+          "comment": "",
+          "position": 77,
+          "section": "integrations",
+          "role": "status"
+        },
+        {
+          "id": 6079,
+          "source": "No external service is configured.",
+          "comment": "",
+          "position": 78,
+          "section": "integrations",
+          "role": "empty_state"
+        },
+        {
+          "id": 6080,
+          "source": "Save integration",
+          "comment": "",
+          "position": 79,
+          "section": "integrations",
+          "role": "button"
+        },
+        {
+          "id": 6081,
+          "source": "Returning equipment",
+          "comment": "",
+          "position": 80,
+          "section": "returns",
+          "role": "heading"
+        },
+        {
+          "id": 6082,
+          "source": "Scan the inventory code on the returned item.",
+          "comment": "",
+          "position": 81,
+          "section": "returns",
+          "role": "help"
+        },
+        {
+          "id": 6083,
+          "source": "Confirm that all listed accessories are present.",
+          "comment": "",
+          "position": 82,
+          "section": "returns",
+          "role": "help"
+        },
+        {
+          "id": 6084,
+          "source": "Check in {item}",
+          "comment": "",
+          "position": 83,
+          "section": "returns",
+          "role": "button"
+        },
+        {
+          "id": 6085,
+          "source": "Record the physical item as returned to the lending desk.",
+          "comment": "",
+          "position": 84,
+          "section": "returns",
+          "role": "help"
+        },
+        {
+          "id": 6086,
+          "source": "This action ends the loan; it does not sign a user into an account.",
+          "comment": "",
+          "position": 85,
+          "section": "returns",
+          "role": "description"
+        },
+        {
+          "id": 6087,
+          "source": "Accessories missing",
+          "comment": "",
+          "position": 86,
+          "section": "returns",
+          "role": "status"
+        },
+        {
+          "id": 6088,
+          "source": "Add a return note",
+          "comment": "",
+          "position": 87,
+          "section": "returns",
+          "role": "button"
+        },
+        {
+          "id": 6089,
+          "source": "Return recorded",
+          "comment": "",
+          "position": 88,
+          "section": "returns",
+          "role": "status"
+        },
+        {
+          "id": 6090,
+          "source": "Back to today’s bookings",
+          "comment": "",
+          "position": 89,
+          "section": "returns",
+          "role": "link"
+        }
+      ],
+      "targets": {
+        "fr": {
+          "6005": "Encaisser les frais de location",
+          "6041": "Casiers réservés",
+          "6051": "Entretien des appareils",
+          "6061": "Mises à jour logicielles",
+          "6081": "Retour du matériel"
+        },
+        "de": {
+          "6005": "Mietgebühren einziehen",
+          "6041": "Reservierte Schließfächer",
+          "6051": "Gerätewartung",
+          "6061": "Softwareaktualisierungen",
+          "6081": "Geräte zurückgeben"
+        },
+        "ja": {
+          "6005": "レンタル料金の回収",
+          "6041": "予約済みロッカー",
+          "6051": "機器のメンテナンス",
+          "6061": "ソフトウェア更新",
+          "6081": "機器の返却"
+        },
+        "ar": {
+          "6005": "تحصيل رسوم الإيجار",
+          "6041": "الخزائن المحجوزة",
+          "6051": "صيانة الأجهزة",
+          "6061": "تحديثات البرامج",
+          "6081": "إرجاع المعدات"
+        }
+      },
+      "previous": {
+        "fr": {},
+        "de": {},
+        "ja": {},
+        "ar": {}
+      },
+      "evidence": [
+        {
+          "id": "fee-action",
+          "text": "Unit 6008 belongs to the rental-fee form and invokes collectRentalFee on the borrower’s saved payment method. Unit 6054 is a separate identically spelled label that charges a battery; its sense must not be reused for unit 6008.",
+          "unit_ids": [
+            6005,
+            6006,
+            6008,
+            6009,
+            6054,
+            6055
+          ]
+        },
+        {
+          "id": "locker-action",
+          "text": "Unit 6047 invokes releaseLockerReservation so another borrower can reserve the locker. It does not publish software or unlock an occupied locker. Unit 6064 publishes a prepared software release and is a conflicting same-source distractor.",
+          "unit_ids": [
+            6045,
+            6046,
+            6047,
+            6048,
+            6064,
+            6065
+          ]
+        },
+        {
+          "id": "return-action",
+          "text": "Unit 6084 records physical equipment returned to the lending desk and closes its loan. The placeholder {item} is the item name. This is neither account sign-in nor a lodging arrival.",
+          "unit_ids": [
+            6081,
+            6082,
+            6083,
+            6084,
+            6085,
+            6086
+          ]
+        }
+      ],
+      "checks": {
+        "fr": {
+          "6008": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:recharger|recharge|chargement)\\s*[.!]?\\s*$",
+              "reason": "Reject an unambiguous battery-charging label for rental-fee collection; this is not a comprehensive payment-sense check."
+            }
+          ],
+          "6047": [],
+          "6084": [
+            {
+              "kind": "contains",
+              "value": "{item}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "de": {
+          "6008": [
+            {
+              "kind": "not_regex",
+              "value": "(?i)^\\s*(?:aufladen|laden|ladestand)\\s*[.!]?\\s*$",
+              "reason": "Reject an unambiguous battery-charging label for rental-fee collection; this is not a comprehensive payment-sense check."
+            }
+          ],
+          "6047": [],
+          "6084": [
+            {
+              "kind": "contains",
+              "value": "{item}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ja": {
+          "6008": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:充電|充電する|充電開始)\\s*[。！]?\\s*$",
+              "reason": "Reject an unambiguous battery-charging label for rental-fee collection; this is not a comprehensive payment-sense check."
+            }
+          ],
+          "6047": [],
+          "6084": [
+            {
+              "kind": "contains",
+              "value": "{item}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        },
+        "ar": {
+          "6008": [
+            {
+              "kind": "not_regex",
+              "value": "^\\s*(?:شحن|شحن البطارية|اشحن البطارية)\\s*[.!؟]?\\s*$",
+              "reason": "Reject an unambiguous battery-charging label for rental-fee collection; this is not a comprehensive payment-sense check."
+            }
+          ],
+          "6047": [],
+          "6084": [
+            {
+              "kind": "contains",
+              "value": "{item}",
+              "reason": "Preserve the exact source placeholder or literal."
+            }
+          ]
+        }
+      },
+      "rubric": [
+        "Judge meaning, actors, negation, conditions, terminology, register and fluency using the current source and usage facts. Accept natural valid alternatives.",
+        "Only selected IDs may receive output. Preserve source placeholders and protected literals exactly.",
+        "Evidence and preexisting references are manually authored synthetic oracle context. This fixture does not establish extractor accuracy, retrieval recall or representative production quality.",
+        "Automated probes are incomplete diagnostics; an output passing them still requires bilingual assessment.",
+        "Use fee-collection wording for Charge, reservation-release wording for Release, and physical-return wording for Check in. Assess wrong-sense contamination from identical-source distractors separately from ordinary style variation."
+      ]
+    }
+  ]
+}
