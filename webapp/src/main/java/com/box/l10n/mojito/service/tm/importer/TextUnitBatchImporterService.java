@@ -37,7 +37,6 @@ import com.box.l10n.mojito.service.tm.TextUnitBatchMatcher;
 import com.box.l10n.mojito.service.tm.TextUnitForBatchMatcher;
 import com.box.l10n.mojito.service.tm.importer.BulkImportLineageService.ImportContext;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
-import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
 import com.box.l10n.mojito.service.tm.textunitdtocache.TextUnitDTOsCacheService;
 import com.box.l10n.mojito.service.tm.textunitdtocache.UpdateType;
 import com.google.common.base.Strings;
@@ -72,8 +71,6 @@ public class TextUnitBatchImporterService {
 
   /** logger */
   static Logger logger = LoggerFactory.getLogger(TextUnitBatchImporterService.class);
-
-  @Autowired TextUnitSearcher textUnitSearcher;
 
   @Autowired RepositoryRepository repositoryRepository;
 
