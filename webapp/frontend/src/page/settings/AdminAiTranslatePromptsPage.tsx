@@ -45,7 +45,7 @@ export function AdminAiTranslatePromptsPage() {
   }
 
   return (
-    <div className="settings-subpage">
+    <div className="settings-subpage settings-subpage--ai-prompts">
       <SettingsSubpageHeader
         backTo="/settings/system"
         backLabel="Back to settings"

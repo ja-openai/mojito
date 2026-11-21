@@ -132,6 +132,12 @@ quality metric or a calibrated causal estimate. Cached summaries rebuild after r
 raw events remain durable. Any later semantic/embedding/LLM analysis or rule generation must
 run asynchronously against these events and retain human promotion of prompt changes.
 
+The Repeated edits view offers local search across the returned metadata and example snippets,
+plus exact locale, category, and readiness filters. Filtering precedes pagination, so every returned
+pattern is reachable, including those beyond the former first-25 display limit. Rows start collapsed
+and expand to show source and bilingual comparisons. Page sizes are 10, 25, or 50, and filters reset
+the page. These controls browse the cached observation window; they do not search all stored events.
+
 ## Validation and rollout
 
 Migration V120 adds the event table and bounded-read indexes, with a nullable project ID

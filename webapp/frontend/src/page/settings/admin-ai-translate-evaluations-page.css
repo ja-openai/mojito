@@ -1,83 +1,82 @@
 .ai-evaluations-page {
   gap: var(--space-4);
   width: 100%;
+  min-width: 0;
+}
+
+.ai-evaluations-page__intro,
+.ai-evaluations-page__section-header,
+.ai-evaluations-page__results-header,
+.ai-evaluations-page__error {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .ai-evaluations-page__intro h2,
-.ai-evaluations-page__section-header h2 {
-  margin-top: 0;
+.ai-evaluations-page__section-header h2,
+.ai-evaluations-page__section-header h3 {
+  margin: 0;
 }
 
 .ai-evaluations-page__intro p {
-  max-width: 78rem;
+  max-width: 55rem;
+  margin-bottom: 0;
 }
 
-.ai-evaluations-page__summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
+.ai-evaluations-page__intro > a {
+  flex-shrink: 0;
 }
 
-.ai-evaluations-page__summary-card {
+.ai-evaluations-page__views {
   display: flex;
-  flex-direction: column;
   gap: var(--space-1);
-}
-
-.ai-evaluations-page__summary-card strong {
-  font-size: var(--font-size-2xl);
-}
-
-.ai-evaluations-page__summary-label {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.ai-evaluations-page__section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-4);
-}
-
-.ai-evaluations-page__cohorts {
-  overflow-x: auto;
-}
-
-.ai-evaluations-page__cohort-row {
-  display: grid;
-  grid-template-columns: 8rem minmax(18rem, 2fr) 8rem 7rem 10rem;
-  gap: var(--space-3);
-  align-items: center;
-  min-width: 55rem;
-  padding: var(--space-2) 0;
   border-bottom: var(--border-width) solid var(--color-border);
-  font-size: var(--font-size-sm);
 }
 
-.ai-evaluations-page__cohort-row--header {
-  color: var(--color-text-subtle);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--letter-spacing-wide);
+.ai-evaluations-page__views button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.ai-evaluations-page__views button[aria-pressed='true'] {
+  border-bottom-color: var(--color-text);
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
 }
 
 .ai-evaluations-page__toolbar {
   display: grid;
-  grid-template-columns: minmax(20rem, 1fr) 14rem;
   gap: var(--space-3);
-  align-items: end;
-  margin-bottom: var(--space-2);
+  margin: var(--space-3) 0 var(--space-2);
 }
 
-.ai-evaluations-page__outcome-filter {
+.ai-evaluations-page__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.ai-evaluations-page__filters .settings-field {
+  flex: 1 1 10rem;
+  min-width: 0;
   gap: var(--space-1);
 }
 
-.ai-evaluations-page__example-count {
-  margin-bottom: var(--space-3);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
+.ai-evaluations-page__filters select {
+  width: 100%;
+}
+
+.ai-evaluations-page__results-header {
+  min-height: 2.25rem;
+  margin-bottom: var(--space-2);
 }
 
 .ai-evaluations-page__examples {
@@ -85,20 +84,48 @@
   gap: var(--space-2);
 }
 
-.ai-evaluations-page__example {
+.ai-evaluations-page__example,
+.ai-evaluations-page__overview {
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--border-radius-md);
   background: var(--color-surface);
+  min-width: 0;
 }
 
 .ai-evaluations-page__example > summary {
   display: grid;
-  grid-template-columns: 9rem 5rem 10rem minmax(14rem, 1fr) 12rem;
+  grid-template-columns: 1rem 9rem 4rem minmax(6rem, 0.7fr) minmax(10rem, 2fr) 10rem;
   gap: var(--space-3);
   align-items: center;
   padding: var(--space-3);
   cursor: pointer;
   font-size: var(--font-size-sm);
+  list-style: none;
+}
+
+.ai-evaluations-page__example > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-evaluations-page__example > summary::before {
+  content: '›';
+  font-size: var(--font-size-lg);
+  line-height: 1;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.ai-evaluations-page__example[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.ai-evaluations-page__example > summary > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ai-evaluations-page__example--pattern > summary {
+  grid-template-columns: 1rem 4rem minmax(8rem, 1fr) minmax(10rem, 2fr) 10rem 9rem;
 }
 
 .ai-evaluations-page__source-preview {
@@ -119,10 +146,24 @@
   color: var(--color-success, #1a7f37);
 }
 
+.ai-evaluations-page__badge {
+  justify-self: start;
+  border-radius: var(--border-radius-sm);
+  background: var(--color-surface-muted);
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.ai-evaluations-page__badge.is-ready {
+  color: var(--color-success, #1a7f37);
+}
+
 .ai-evaluations-page__example-body {
   display: grid;
   gap: var(--space-3);
-  padding: 0 var(--space-3) var(--space-3);
+  padding: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
 }
 
 .ai-evaluations-page__example-meta {
@@ -131,6 +172,17 @@
   gap: var(--space-2) var(--space-4);
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.ai-evaluations-page__pattern-example {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ai-evaluations-page__pattern-example + .ai-evaluations-page__pattern-example {
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
 }
 
 .ai-evaluations-page__target-grid {
@@ -142,6 +194,7 @@
 .ai-evaluations-page__field {
   display: grid;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .ai-evaluations-page__field > span {
@@ -159,35 +212,158 @@
   font-size: var(--font-size-sm);
 }
 
+.ai-evaluations-page__pagination,
+.ai-evaluations-page__page-size,
+.ai-evaluations-page__page-buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ai-evaluations-page__pagination {
+  flex-wrap: wrap;
+  padding-top: var(--space-3);
+  margin-top: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.ai-evaluations-page__pagination > span {
+  margin-right: auto;
+}
+
+.ai-evaluations-page__page-size {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.ai-evaluations-page__page-size select {
+  width: auto;
+}
+
+.ai-evaluations-page__overview {
+  padding: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.ai-evaluations-page__overview > summary {
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.ai-evaluations-page__overview > summary span {
+  margin-left: var(--space-3);
+  font-weight: normal;
+}
+
+.ai-evaluations-page__summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+
+.ai-evaluations-page__summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ai-evaluations-page__summary-card strong {
+  font-size: var(--font-size-2xl);
+}
+
+.ai-evaluations-page__summary-label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.ai-evaluations-page__cohorts {
+  overflow-x: auto;
+}
+
+.ai-evaluations-page__cohorts table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  text-align: left;
+}
+
+.ai-evaluations-page__cohorts th,
+.ai-evaluations-page__cohorts td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.ai-evaluations-page__cohorts th {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
 .ai-evaluations-page__empty {
   margin: var(--space-4) 0;
+  padding: var(--space-5);
   text-align: center;
   color: var(--color-text-muted);
 }
 
-@media (max-width: 62rem) {
-  .ai-evaluations-page__summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.ai-evaluations-page__error {
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  font-size: var(--font-size-sm);
+}
+
+@media (max-width: 72rem) {
+  .ai-evaluations-page__example > summary,
+  .ai-evaluations-page__example--pattern > summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
   }
 
-  .ai-evaluations-page__example > summary {
-    grid-template-columns: 9rem 5rem minmax(10rem, 1fr);
-  }
-
-  .ai-evaluations-page__example > summary > :nth-child(3),
-  .ai-evaluations-page__example > summary > :nth-child(5) {
-    display: none;
+  .ai-evaluations-page__source-preview {
+    flex: 1 1 16rem;
   }
 }
 
 @media (max-width: 42rem) {
-  .ai-evaluations-page__summary,
-  .ai-evaluations-page__target-grid,
-  .ai-evaluations-page__toolbar {
+  .settings-subpage--ai-prompts .settings-subpage__topbar {
+    height: auto;
+    padding: 0 var(--space-4);
+  }
+
+  .settings-subpage--ai-prompts .settings-subpage__topbar-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .settings-subpage--ai-prompts .settings-subpage__topbar-group--center {
+    grid-column: 1;
+    justify-self: start;
+    padding: var(--space-2) 0;
+  }
+
+  .ai-evaluations-page {
+    padding: var(--space-4);
+  }
+
+  .ai-evaluations-page__summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ai-evaluations-page__target-grid {
     grid-template-columns: 1fr;
   }
 
+  .ai-evaluations-page__intro,
   .ai-evaluations-page__section-header {
     flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ai-evaluations-page__page-buttons {
+    width: 100%;
+    justify-content: space-between;
   }
 }
