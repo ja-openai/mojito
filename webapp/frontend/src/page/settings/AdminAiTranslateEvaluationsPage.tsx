@@ -2,7 +2,7 @@ import './settings-page.css';
 import './admin-ai-translate-evaluations-page.css';
 
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
 import {
@@ -11,189 +11,363 @@ import {
 } from '../../api/ai-translate-evaluations';
 import { SearchControl } from '../../components/SearchControl';
 import { useUser } from '../../hooks/useUser';
+import { LearningPagination } from './LearningPagination';
 import { ReviewFeedbackPatternsPanel } from './ReviewFeedbackPatternsPanel';
 
 type OutcomeFilter = 'all' | 'edited' | 'exact';
 
-const EVALUATIONS_QUERY_KEY = ['ai-translate-evaluations'] as const;
-
 export function AdminAiTranslateEvaluationsPage() {
   const user = useUser();
-  const isAdmin = user.role === 'ROLE_ADMIN';
-  const [searchQuery, setSearchQuery] = useState('');
-  const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>('edited');
+  const [view, setView] = useState<'patterns' | 'translations'>('patterns');
 
-  const reportQuery = useQuery({
-    queryKey: EVALUATIONS_QUERY_KEY,
-    queryFn: () => fetchAiTranslateEvaluations(),
-    staleTime: 30_000,
-    enabled: isAdmin,
-  });
-
-  const examples = useMemo(() => {
-    const normalizedSearch = searchQuery.trim().toLowerCase();
-    return (reportQuery.data?.examples ?? []).filter((example) => {
-      if (outcomeFilter === 'edited' && example.exactAccepted) {
-        return false;
-      }
-      if (outcomeFilter === 'exact' && !example.exactAccepted) {
-        return false;
-      }
-      if (!normalizedSearch) {
-        return true;
-      }
-      return evaluationSearchText(example).includes(normalizedSearch);
-    });
-  }, [outcomeFilter, reportQuery.data?.examples, searchQuery]);
-
-  if (!isAdmin) {
+  if (user.role !== 'ROLE_ADMIN') {
     return <Navigate to="/repositories" replace />;
   }
 
-  const summary = reportQuery.data?.summary;
-  const cohorts = reportQuery.data?.cohorts ?? [];
-
   return (
     <div className="settings-page settings-page--wide ai-evaluations-page">
-      <section className="settings-card ai-evaluations-page__intro">
-        <div className="settings-card__content">
+      <header className="ai-evaluations-page__intro">
+        <div>
           <h2>Learn from review edits</h2>
           <p className="settings-hint">
-            These examples join an imported AI translation to the exact variant a human reviewed and
-            accepted. Prompt changes create new fingerprints, so model and prompt cohorts can be
-            compared without copying data into another eval system.
-          </p>
-          <p className="settings-hint">
-            This page never changes a production prompt automatically. Use the evidence here, edit a
-            locale prompt or source rule, and wait for enough reviewed examples before comparing the
-            new cohort.
+            Find recurring corrections and compare AI translations with human edits. Prompts only
+            change when you edit them.
           </p>
         </div>
-      </section>
+        <Link
+          className="settings-button settings-button--secondary"
+          to="/settings/system/ai-translate/prompts?tab=locales"
+        >
+          Edit prompts
+        </Link>
+      </header>
+      <div className="ai-evaluations-page__views" role="group" aria-label="Learning views">
+        <button
+          type="button"
+          aria-pressed={view === 'patterns'}
+          aria-controls="learning-patterns"
+          onClick={() => setView('patterns')}
+        >
+          Repeated edits
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === 'translations'}
+          aria-controls="learning-translations"
+          onClick={() => setView('translations')}
+        >
+          Reviewed translations
+        </button>
+      </div>
+      <div id="learning-patterns" hidden={view !== 'patterns'}>
+        <ReviewFeedbackPatternsPanel />
+      </div>
+      <div id="learning-translations" hidden={view !== 'translations'}>
+        <ReviewedTranslationsPanel active={view === 'translations'} />
+      </div>
+    </div>
+  );
+}
 
-      <ReviewFeedbackPatternsPanel />
+function ReviewedTranslationsPanel({ active }: { active: boolean }) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>('edited');
+  const [locale, setLocale] = useState('');
+  const [repository, setRepository] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [cohortPage, setCohortPage] = useState(0);
+  const [cohortPageSize, setCohortPageSize] = useState(10);
+  const reportQuery = useQuery({
+    queryKey: ['ai-translate-evaluations'],
+    queryFn: () => fetchAiTranslateEvaluations(),
+    staleTime: 30_000,
+    enabled: active,
+  });
 
+  const examples = useMemo(() => {
+    const search = searchQuery.trim().toLowerCase();
+    return (reportQuery.data?.examples ?? []).filter(
+      (example) =>
+        (outcomeFilter === 'all' || example.exactAccepted === (outcomeFilter === 'exact')) &&
+        (!locale || example.localeTag === locale) &&
+        (!repository || String(example.repositoryId) === repository) &&
+        (!search || evaluationSearchText(example).includes(search)),
+    );
+  }, [outcomeFilter, locale, repository, reportQuery.data?.examples, searchQuery]);
+  const locales = [
+    ...new Set([
+      ...(reportQuery.data?.examples.map((example) => example.localeTag) ?? []),
+      ...(locale ? [locale] : []),
+    ]),
+  ].sort();
+  const repositories = [
+    ...new Map(
+      reportQuery.data?.examples.map((example) => [example.repositoryId, example.repositoryName]),
+    ).entries(),
+  ].sort((a, b) => a[1].localeCompare(b[1]));
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(examples.length / pageSize) - 1));
+  const visibleExamples = examples.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  const cohorts = reportQuery.data?.cohorts ?? [];
+  const currentCohortPage = Math.min(
+    cohortPage,
+    Math.max(0, Math.ceil(cohorts.length / cohortPageSize) - 1),
+  );
+  useEffect(() => {
+    setPage(currentPage);
+  }, [currentPage]);
+  useEffect(() => {
+    setCohortPage(currentCohortPage);
+  }, [currentCohortPage]);
+  const summary = reportQuery.data?.summary;
+  const hasFilters = Boolean(searchQuery || locale || repository || outcomeFilter !== 'all');
+  const clearFilters = () => {
+    setSearchQuery('');
+    setLocale('');
+    setRepository('');
+    setOutcomeFilter('all');
+    setPage(0);
+  };
+
+  return (
+    <section className="settings-card" aria-label="Reviewed translations">
+      <div className="settings-card__header ai-evaluations-page__section-header">
+        <div>
+          <h2>Reviewed translations</h2>
+          <p className="settings-hint">
+            Search and filters apply to the latest {reportQuery.data?.examples.length ?? 0} loaded
+            translations (up to 500), not the full review history.
+          </p>
+        </div>
+      </div>
       {reportQuery.isError ? (
-        <section className="settings-card">
-          <p className="ai-evaluations-page__empty">Could not load evaluation evidence.</p>
-        </section>
-      ) : reportQuery.isLoading || !summary ? (
-        <section className="settings-card">
-          <p className="ai-evaluations-page__empty">Loading review evidence…</p>
-        </section>
-      ) : (
+        <div className="ai-evaluations-page__error" role="alert">
+          <span>
+            {reportQuery.data
+              ? 'Could not refresh evaluation evidence. Showing the last loaded results.'
+              : 'Could not load evaluation evidence.'}
+          </span>
+          <button
+            type="button"
+            className="settings-button settings-button--secondary"
+            disabled={reportQuery.isFetching}
+            onClick={() => void reportQuery.refetch()}
+          >
+            {reportQuery.isFetching ? 'Retrying…' : 'Retry'}
+          </button>
+        </div>
+      ) : null}
+      {!reportQuery.data && !reportQuery.isError ? (
+        <p className="ai-evaluations-page__empty" role="status">
+          Loading review evidence…
+        </p>
+      ) : null}
+      {summary ? (
         <>
-          <section className="ai-evaluations-page__summary" aria-label="Evaluation summary">
-            <SummaryCard label="Reviewed" value={String(summary.reviewedCount)} />
-            <SummaryCard
-              label="Accepted unchanged"
-              value={formatPercent(summary.exactAcceptanceRate)}
-              detail={`${summary.exactAcceptedCount} examples`}
-            />
-            <SummaryCard label="Edited" value={String(summary.editedCount)} />
-            <SummaryCard
-              label="Average edit distance"
-              value={formatPercent(summary.averageNormalizedEditDistance)}
-            />
-          </section>
-
-          <section className="settings-card">
-            <div className="settings-card__header ai-evaluations-page__section-header">
-              <div>
-                <h2>Prompt cohorts</h2>
-                <p className="settings-hint">
-                  A cohort is prompt fingerprint + model + reasoning + verbosity + locale. These
-                  metrics use the latest 500 reviewed examples; older lineage may show an unknown
-                  prompt until new reviewed attempts accumulate.
-                </p>
-              </div>
-              <Link
-                className="settings-button settings-button--secondary"
-                to="/settings/system/ai-translate/prompts?tab=locales"
-              >
-                Edit prompts
-              </Link>
-            </div>
-            {cohorts.length === 0 ? (
-              <p className="ai-evaluations-page__empty">No reviewed AI translations yet.</p>
-            ) : (
-              <div className="ai-evaluations-page__cohorts">
-                <div className="ai-evaluations-page__cohort-row ai-evaluations-page__cohort-row--header">
-                  <span>Prompt</span>
-                  <span>Model and settings</span>
-                  <span>Locale</span>
-                  <span>Reviewed</span>
-                  <span>Accepted unchanged</span>
-                </div>
-                {cohorts.map((cohort, index) => (
-                  <div
-                    className="ai-evaluations-page__cohort-row"
-                    key={`${cohort.promptFingerprint ?? 'unknown'}-${cohort.model ?? 'unknown'}-${cohort.localeTag}-${index}`}
-                  >
-                    <code title={cohort.promptFingerprint ?? 'Unknown historical prompt'}>
-                      {shortFingerprint(cohort.promptFingerprint)}
-                    </code>
-                    <span>
-                      {cohort.model ?? 'Unknown model'} · {cohort.reasoningEffort ?? 'default'} ·{' '}
-                      {cohort.textVerbosity ?? 'default'}
-                    </span>
-                    <span>{cohort.localeTag}</span>
-                    <span>{cohort.summary.reviewedCount}</span>
-                    <span>{formatPercent(cohort.summary.exactAcceptanceRate)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="settings-card">
-            <div className="settings-card__header">
-              <div>
-                <h2>Reviewed examples</h2>
-                <p className="settings-hint">
-                  Start with edited examples. Reviewer notes are evidence; an edit by itself does
-                  not prove which prompt instruction should change.
-                </p>
-              </div>
-            </div>
-            <div className="ai-evaluations-page__toolbar">
-              <SearchControl
-                value={searchQuery}
-                onChange={setSearchQuery}
-                placeholder="Search source, target, locale, repository, or notes"
+          <details className="ai-evaluations-page__overview">
+            <summary>
+              Window summary and prompt cohorts{' '}
+              <span className="settings-hint">
+                All {summary.reviewedCount} reviewed translations
+              </span>
+            </summary>
+            <p className="settings-hint">
+              These totals and cohorts cover the entire loaded window and do not change with the
+              filters below. Review edits are evidence to investigate, not proof that a prompt
+              should change.
+            </p>
+            <div className="ai-evaluations-page__summary" aria-label="Full window summary">
+              <SummaryCard label="Reviewed" value={String(summary.reviewedCount)} />
+              <SummaryCard
+                label="Accepted unchanged"
+                value={formatPercent(summary.exactAcceptanceRate)}
+                detail={`${summary.exactAcceptedCount} examples`}
               />
-              <label className="settings-field ai-evaluations-page__outcome-filter">
+              <SummaryCard label="Edited" value={String(summary.editedCount)} />
+              <SummaryCard
+                label="Average edit distance"
+                value={formatPercent(summary.averageNormalizedEditDistance)}
+              />
+            </div>
+            <h3>Prompt cohorts</h3>
+            <p className="settings-hint">
+              Grouped by prompt, model, reasoning, verbosity, and locale. Older attempts may have an
+              unknown prompt.
+            </p>
+            {cohorts.length === 0 ? (
+              <p className="ai-evaluations-page__empty">No prompt cohorts yet.</p>
+            ) : (
+              <>
+                <div className="ai-evaluations-page__cohorts">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Prompt</th>
+                        <th>Model and settings</th>
+                        <th>Locale</th>
+                        <th>Reviewed</th>
+                        <th>Accepted unchanged</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cohorts
+                        .slice(
+                          currentCohortPage * cohortPageSize,
+                          (currentCohortPage + 1) * cohortPageSize,
+                        )
+                        .map((cohort) => (
+                          <tr
+                            key={JSON.stringify([
+                              cohort.promptFingerprint,
+                              cohort.model,
+                              cohort.reasoningEffort,
+                              cohort.textVerbosity,
+                              cohort.localeTag,
+                            ])}
+                          >
+                            <td>
+                              <code title={cohort.promptFingerprint ?? 'Unknown historical prompt'}>
+                                {shortFingerprint(cohort.promptFingerprint)}
+                              </code>
+                            </td>
+                            <td>
+                              {cohort.model ?? 'Unknown model'} ·{' '}
+                              {cohort.reasoningEffort ?? 'default'} ·{' '}
+                              {cohort.textVerbosity ?? 'default'}
+                            </td>
+                            <td>{cohort.localeTag}</td>
+                            <td>{cohort.summary.reviewedCount}</td>
+                            <td>{formatPercent(cohort.summary.exactAcceptanceRate)}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+                <LearningPagination
+                  label="Prompt cohorts"
+                  page={currentCohortPage}
+                  pageSize={cohortPageSize}
+                  total={cohorts.length}
+                  onPageChange={setCohortPage}
+                  onPageSizeChange={(size) => {
+                    setCohortPageSize(size);
+                    setCohortPage(0);
+                  }}
+                />
+              </>
+            )}
+          </details>
+          <div className="ai-evaluations-page__toolbar">
+            <SearchControl
+              value={searchQuery}
+              onChange={(value) => {
+                setSearchQuery(value);
+                setPage(0);
+              }}
+              inputAriaLabel="Search reviewed translations"
+              placeholder="Search source, translation, notes, or prompt…"
+            />
+            <div className="ai-evaluations-page__filters">
+              <label className="settings-field">
+                <span className="settings-field__label">Locale</span>
+                <select
+                  className="settings-input"
+                  value={locale}
+                  onChange={(event) => {
+                    setLocale(event.target.value);
+                    setPage(0);
+                  }}
+                >
+                  <option value="">All locales</option>
+                  {locales.map((tag) => (
+                    <option key={tag} value={tag}>
+                      {tag}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="settings-field">
+                <span className="settings-field__label">Repository</span>
+                <select
+                  className="settings-input"
+                  value={repository}
+                  onChange={(event) => {
+                    setRepository(event.target.value);
+                    setPage(0);
+                  }}
+                >
+                  <option value="">All repositories</option>
+                  {repository && !repositories.some(([id]) => String(id) === repository) ? (
+                    <option value={repository}>Repository {repository}</option>
+                  ) : null}
+                  {repositories.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="settings-field">
                 <span className="settings-field__label">Outcome</span>
                 <select
                   className="settings-input"
                   value={outcomeFilter}
-                  onChange={(event) => setOutcomeFilter(event.target.value as OutcomeFilter)}
+                  onChange={(event) => {
+                    setOutcomeFilter(event.target.value as OutcomeFilter);
+                    setPage(0);
+                  }}
                 >
+                  <option value="all">All outcomes</option>
                   <option value="edited">Edited</option>
                   <option value="exact">Accepted unchanged</option>
-                  <option value="all">All</option>
                 </select>
               </label>
             </div>
-            <div className="ai-evaluations-page__example-count">
-              {examples.length} {examples.length === 1 ? 'example' : 'examples'} shown
+          </div>
+          <div className="ai-evaluations-page__results-header">
+            <span className="settings-hint" role="status">
+              {examples.length} of {reportQuery.data?.examples.length} translations match
+            </span>
+            {hasFilters ? (
+              <button
+                type="button"
+                className="settings-button settings-button--secondary"
+                onClick={clearFilters}
+              >
+                Clear filters
+              </button>
+            ) : null}
+          </div>
+          {examples.length === 0 ? (
+            <p className="ai-evaluations-page__empty">
+              {reportQuery.data?.examples.length
+                ? 'No translations match these filters.'
+                : 'No reviewed AI translations yet.'}
+            </p>
+          ) : (
+            <div className="ai-evaluations-page__examples">
+              {visibleExamples.map((example) => (
+                <EvaluationExample
+                  key={`${example.attemptId}-${example.reviewProjectId}`}
+                  example={example}
+                />
+              ))}
             </div>
-            {examples.length === 0 ? (
-              <p className="ai-evaluations-page__empty">No examples match these filters.</p>
-            ) : (
-              <div className="ai-evaluations-page__examples">
-                {examples.map((example) => (
-                  <EvaluationExample
-                    key={`${example.attemptId}-${example.reviewProjectId}`}
-                    example={example}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+          )}
+          <LearningPagination
+            label="Reviewed translations"
+            page={currentPage}
+            pageSize={pageSize}
+            total={examples.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(0);
+            }}
+          />
         </>
-      )}
-    </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -209,7 +383,7 @@ function SummaryCard({ label, value, detail }: { label: string; value: string; d
 
 function EvaluationExample({ example }: { example: ApiAiTranslateEvaluationExample }) {
   return (
-    <details className="ai-evaluations-page__example" open={!example.exactAccepted}>
+    <details className="ai-evaluations-page__example">
       <summary>
         <span
           className={`ai-evaluations-page__outcome${example.exactAccepted ? ' is-exact' : ' is-edited'}`}
@@ -218,7 +392,7 @@ function EvaluationExample({ example }: { example: ApiAiTranslateEvaluationExamp
         </span>
         <span>{example.localeTag}</span>
         <span>{example.repositoryName}</span>
-        <span className="ai-evaluations-page__source-preview">
+        <span className="ai-evaluations-page__source-preview" dir="auto">
           {example.source || '(empty source)'}
         </span>
         <span>{formatDateTime(example.reviewedAt)}</span>
@@ -256,13 +430,14 @@ function EvidenceField({ label, value }: { label: string; value: string | null }
   return (
     <div className="ai-evaluations-page__field">
       <span>{label}</span>
-      <div>{value ?? '(empty)'}</div>
+      <div dir="auto">{value ?? '(empty)'}</div>
     </div>
   );
 }
 
 function evaluationSearchText(example: ApiAiTranslateEvaluationExample) {
   return [
+    example.textUnitName,
     example.source,
     example.sourceDescription,
     example.aiTarget,

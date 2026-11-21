@@ -35,6 +35,14 @@ The page summarizes the latest 500 matching review decisions. It is an operation
 not an all-time aggregate. The API can filter by repository, locale, and model and can return up to
 1,000 examples when a narrower investigation needs a different slice.
 
+Learning separates **Repeated edits** from **Reviewed translations**, retaining each view's filters
+and page while switching. Reviewed translations default to edited outcomes and support local text,
+exact locale, repository, and outcome filters over the entire loaded window. Rows start collapsed
+and paginate at 10, 25, or 50 per page; changing a filter or page size returns to the first page.
+The expandable window summary and prompt cohorts explicitly cover all loaded decisions, independent
+of those filters. Cohorts have separate pagination. Loading failures have independent retry actions
+and keep the last loaded results available when a refresh fails.
+
 Future no-batch AI Translate attempts store a SHA-256 fingerprint of the complete instruction
 prompt plus the model request's reasoning and verbosity settings. The prompt itself remains in the
 existing redacted lineage request blob; the relational row stores only the fingerprint needed for
