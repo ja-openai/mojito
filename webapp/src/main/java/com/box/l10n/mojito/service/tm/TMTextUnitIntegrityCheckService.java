@@ -4,7 +4,6 @@ import static org.slf4j.LoggerFactory.getLogger;
 
 import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.TMTextUnit;
-import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckException;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckerFactory;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.PluralIntegrityCheckerRelaxer;
@@ -26,8 +25,6 @@ public class TMTextUnitIntegrityCheckService {
   static Logger logger = getLogger(TMTextUnitIntegrityCheckService.class);
 
   @Autowired IntegrityCheckerFactory integrityCheckerFactory;
-
-  @Autowired AssetRepository assetRepository;
 
   @Autowired LocaleRepository localeRepository;
 
