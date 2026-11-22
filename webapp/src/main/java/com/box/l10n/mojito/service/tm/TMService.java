@@ -73,7 +73,6 @@ import com.box.l10n.mojito.service.pullrun.PullRunAssetService;
 import com.box.l10n.mojito.service.pullrun.PullRunService;
 import com.box.l10n.mojito.service.repository.RepositoryGenerationService;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
-import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
@@ -149,8 +148,6 @@ public class TMService {
   @Autowired EntityManager entityManager;
 
   @Autowired AssetExtractor assetExtractor;
-
-  @Autowired RepositoryRepository repositoryRepository;
 
   @Autowired RepositoryGenerationService repositoryGenerationService;
 
