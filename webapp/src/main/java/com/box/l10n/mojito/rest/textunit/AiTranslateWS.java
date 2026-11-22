@@ -3,9 +3,7 @@ package com.box.l10n.mojito.rest.textunit;
 import com.box.l10n.mojito.entity.AiTranslateRun;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
-import com.box.l10n.mojito.quartz.QuartzPollableTaskScheduler;
 import com.box.l10n.mojito.security.AuditorAwareImpl;
-import com.box.l10n.mojito.service.blobstorage.StructuredBlobStorage;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateDefaults;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
@@ -35,11 +33,7 @@ public class AiTranslateWS {
 
   @Autowired RepositoryRepository repositoryRepository;
 
-  @Autowired QuartzPollableTaskScheduler quartzPollableTaskScheduler;
-
   @Autowired AiTranslateConfigurationProperties aiTranslateConfigurationProperties;
-
-  @Autowired StructuredBlobStorage structuredBlobStorage;
 
   @Autowired AiTranslateRunService aiTranslateRunService;
 
