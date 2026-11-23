@@ -257,7 +257,7 @@ export function AdminSettingsPage() {
               >
                 <div className="settings-directory__title">Repository settings</div>
                 <div className="settings-directory__description">
-                  Choose translation locales for a repository.
+                  Configure translation locales, AI context, and file generation for a repository.
                 </div>
               </button>
               <button

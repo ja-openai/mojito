@@ -382,7 +382,8 @@ public class AiTranslateQualityTest {
         config.setRelatedStringsTypeByRepositoryIdJson(
             fixture.mapper.writeValueAsStringUnchecked(
                 repositoryMode == null ? Map.of(99L, "NONE") : Map.of(10L, repositoryMode)));
-        when(fixture.automationConfigRepository.findFirstByOrderByIdAsc()).thenReturn(config);
+        when(fixture.automationConfigRepository.findAllByOrderByIdAsc())
+            .thenReturn(List.of(config));
         fixture.configuration.setRelatedStringsTypeByRepository(
             repositoryMode == null ? Map.of() : Map.of("test", "NONE"));
       } else {
@@ -1236,6 +1237,8 @@ public class AiTranslateQualityTest {
       repositoryLocale.setRepository(repository);
       RepositoryRepository repositories = mock(RepositoryRepository.class);
       when(repositories.findByName("test")).thenReturn(repository);
+      when(automationConfigRepository.findAllByOrderByIdAsc())
+          .thenReturn(List.of(new AiTranslateAutomationConfigEntity()));
       automationConfigService =
           new AiTranslateAutomationConfigService(
               automationConfigRepository,

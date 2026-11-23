@@ -1,5 +1,7 @@
 package com.box.l10n.mojito.rest.textunit;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,6 +20,7 @@ import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigServi
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationCronSchedulerService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
+import java.util.List;
 import java.util.Optional;
 import org.junit.Before;
 import org.junit.Test;
@@ -38,7 +41,8 @@ public class AiTranslateAutomationWSTest {
 
   @Before
   public void setUp() {
-    when(configs.findFirstByOrderByIdAsc()).thenReturn(entity);
+    when(configs.findAllByOrderByIdAsc()).thenReturn(List.of(entity));
+    when(configs.findAllForUpdate()).thenReturn(List.of(entity));
     Repository repository = new Repository();
     repository.setId(7L);
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.of(repository));
@@ -105,12 +109,13 @@ public class AiTranslateAutomationWSTest {
   }
 
   @Test
-  public void contextOverridesRoundTripThroughExistingConfigEndpoint() throws Exception {
+  public void equalLegacyContextMapIsAcceptedWithoutChangingContext() throws Exception {
+    entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
     mvc.perform(
             put("/api/ai-translate/automation")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    "{\"enabled\":true,\"relatedStringsTypeByRepositoryId\":{\"7\":\" asset \"}}"))
+                    "{\"enabled\":true,\"relatedStringsTypeByRepositoryId\":{\"7\":\"ASSET\"}}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.relatedStringsTypeByRepositoryId['7']").value("ASSET"));
     mvc.perform(get("/api/ai-translate/automation"))
@@ -119,8 +124,7 @@ public class AiTranslateAutomationWSTest {
   }
 
   @Test
-  public void omittedContextFieldPreservesSavedOverridesAndExplicitEmptyMapClearsThem()
-      throws Exception {
+  public void omittedContextFieldPreservesSavedOverrides() throws Exception {
     entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
     mvc.perform(
             put("/api/ai-translate/automation")
@@ -128,22 +132,22 @@ public class AiTranslateAutomationWSTest {
                 .content("{\"enabled\":true,\"sourceTextMaxCountPerLocale\":100}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.relatedStringsTypeByRepositoryId['7']").value("ASSET"));
-    mvc.perform(
-            put("/api/ai-translate/automation")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"enabled\":true,\"relatedStringsTypeByRepositoryId\":{}}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.relatedStringsTypeByRepositoryId").isEmpty());
   }
 
   @Test
-  public void invalidContextReturnsBadRequestWithoutRescheduling() throws Exception {
-    mvc.perform(
-            put("/api/ai-translate/automation")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"enabled\":true,\"relatedStringsTypeByRepositoryId\":{\"7\":\"unknown\"}}"))
-        .andExpect(status().isBadRequest());
+  public void differingLegacyContextMapReturnsConflictWithoutSavingOrRescheduling()
+      throws Exception {
+    entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
+    for (String contextMap : List.of("{}", "{\"7\":\"NONE\"}", "{\"7\":\"unknown\"}")) {
+      mvc.perform(
+              put("/api/ai-translate/automation")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      "{\"enabled\":true,\"relatedStringsTypeByRepositoryId\":" + contextMap + "}"))
+          .andExpect(status().isConflict());
+      assertFalse(entity.isEnabled());
+      assertEquals("{\"7\":\"ASSET\"}", entity.getRelatedStringsTypeByRepositoryIdJson());
+    }
     verifyNoInteractions(cron);
   }
 }

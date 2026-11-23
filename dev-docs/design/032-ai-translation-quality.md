@@ -48,11 +48,14 @@ rejects unexpected membership and empty output, and preserves its placeholder-en
 AI Translate resolves related-string context in this order: explicit request choice (including
 `NONE`), the database override keyed by repository ID, the fallback deployment property
 `l10n.ai-translate.related-strings-type-by-repository[repository-name]`, then `USAGES`.
-Both maps are empty by default. Configure database overrides in **Settings → System → AI translation
-automation → Translation context by repository**, using the page's shared **Save** action. The
+Both maps are empty by default. Configure database overrides in **Settings → System → Repository
+settings → Translation context**, using that section's **Save** action. The
 nullable JSON-text column `ai_translate_automation_config.related_strings_type_by_repository_id_json`
 is added by migration V130. Choices are independent of the automation's repository scope and remain
-saved when that scope changes. Removing a choice restores the server default. Manual requests,
+saved when that scope changes. **Use server default** removes the choice and restores the deployment
+fallback or `USAGES`; `NONE` is an explicit choice. The section shows the fallback and effective mode.
+Its narrow repository endpoint updates only that repository's override. Automation settings saves
+preserve context choices; stale legacy context-map writes are rejected. Manual requests,
 scheduled automation, and automation's **Run now** capture the resolved mode in their queued input
 and run history. UI and CLI defaults inherit server resolution instead of sending an explicit
 `USAGES` choice.

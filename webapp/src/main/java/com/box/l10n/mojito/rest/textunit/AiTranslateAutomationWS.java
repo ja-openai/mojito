@@ -5,6 +5,7 @@ import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationCronSchedul
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationSchedulerService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateTextUnitAttemptService;
+import com.box.l10n.mojito.service.oaitranslate.RepositoryTranslationContextConflictException;
 import com.box.l10n.mojito.service.team.TeamService;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +73,8 @@ public class AiTranslateAutomationWS {
                   request.cronExpression(),
                   request.excludedLocaleTagsByRepositoryId(),
                   request.relatedStringsTypeByRepositoryId()));
+    } catch (RepositoryTranslationContextConflictException ex) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage());
     } catch (IllegalArgumentException ex) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
     }

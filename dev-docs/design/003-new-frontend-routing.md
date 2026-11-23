@@ -74,9 +74,21 @@ Repository settings
 -------------------
 
 - `/settings/system/repositories` is the admin entry point for repository configuration. It uses
-  the shared repository selector and a Translation locales section with the shared locale picker;
-  future repository settings can add sections under the same selected repository.
+  one shared repository selector and three sections: Translation locales, Translation context,
+  and File generation / pull. Each section has its own save, reset, loading, and error state.
+  Saving one section preserves the others' drafts. Switching repositories confirms discarding
+  unsaved changes from any section and is disabled while any section is saving.
 - Target locale reads and writes use `/api/repositories/{id}/target-locales`, avoiding the legacy
   whole-repository update. The source locale, retained targets' inheritance and partial-translation
   flags, integrity checkers, and generation exclusions are preserved. New targets inherit from
   the source and require full translation. Removing a parent needed by a retained child is rejected.
+- Translation context uses the narrow `/api/repositories/{id}/translation-context` endpoint. It
+  displays the saved override, server fallback, and effective related-string mode. Use server
+  default removes the override; `NONE` explicitly disables related strings. These defaults apply
+  to AI Translate callers beyond scheduled automation. See [AI translation quality](032-ai-translation-quality.md#repository-context-defaults).
+- File generation / pull displays global exclusions, editable additional repository exclusions,
+  and their effective union. Global exclusions remain editable on the separate system-wide page.
+  Repository saves use the existing `/api/repositories/{id}/generation-excluded-locales` endpoint;
+  they cannot re-enable globally excluded locales. Rules outside current target membership and
+  overlapping global/repository rules remain saved. Unsaved effective exclusions are labeled as
+  a preview. Translation membership and AI automation locale exclusions remain separate controls.

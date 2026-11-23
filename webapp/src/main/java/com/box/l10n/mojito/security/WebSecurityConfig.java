@@ -213,6 +213,8 @@ public class WebSecurityConfig {
                 .hasRole("ADMIN")
                 .requestMatchers("/api/monitoring/**")
                 .hasRole("ADMIN")
+                .requestMatchers("/api/repositories/*/translation-context")
+                .hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/ai-translate/automation")
                 .hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/ai-translate/automation/runs")

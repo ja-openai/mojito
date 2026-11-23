@@ -50,6 +50,7 @@ public class WebSecurityConfigAuthorizationTest {
       "/api/repositories/7/generation-excluded-locales";
   private static final String GLOBAL_GENERATION_EXCLUSIONS_PATH =
       "/api/generation-excluded-locales";
+  private static final String TRANSLATION_CONTEXT_PATH = "/api/repositories/7/translation-context";
   private static final String TARGET_LOCALES_PATH = "/api/repositories/7/target-locales";
   private static final String AGENT_PROPOSAL_PATH = "/api/agent-reviews/projects/7/proposals/901";
   private static final List<String> HUMAN_REVIEW_ACTIONS =
@@ -63,6 +64,23 @@ public class WebSecurityConfigAuthorizationTest {
   public void setup() {
     mockMvc =
         MockMvcBuilders.webAppContextSetup(applicationContext).apply(springSecurity()).build();
+  }
+
+  @Test
+  public void onlyAdministratorsCanReadOrChangeRepositoryTranslationContext() throws Exception {
+    for (var request : List.of(get(TRANSLATION_CONTEXT_PATH), put(TRANSLATION_CONTEXT_PATH))) {
+      mockMvc.perform(request.with(user("test").roles("ADMIN"))).andExpect(status().isOk());
+    }
+    for (String role : List.of("USER", "TRANSLATOR", "PM")) {
+      mockMvc
+          .perform(get(TRANSLATION_CONTEXT_PATH).with(user("test").roles(role)))
+          .andExpect(status().isForbidden());
+      mockMvc
+          .perform(put(TRANSLATION_CONTEXT_PATH).with(user("test").roles(role)))
+          .andExpect(status().isForbidden());
+    }
+    mockMvc.perform(get(TRANSLATION_CONTEXT_PATH)).andExpect(status().isForbidden());
+    mockMvc.perform(put(TRANSLATION_CONTEXT_PATH)).andExpect(status().isForbidden());
   }
 
   @Test
@@ -297,6 +315,7 @@ public class WebSecurityConfigAuthorizationTest {
     @GetMapping({
       GENERATION_EXCLUSIONS_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
+      TRANSLATION_CONTEXT_PATH,
       TARGET_LOCALES_PATH
     })
     String getGenerationExclusions() {
@@ -306,6 +325,7 @@ public class WebSecurityConfigAuthorizationTest {
     @PutMapping({
       GENERATION_EXCLUSIONS_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
+      TRANSLATION_CONTEXT_PATH,
       TARGET_LOCALES_PATH
     })
     String updateGenerationExclusions() {

@@ -4,8 +4,10 @@ import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.json.ObjectMapper;
+import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.ZonedDateTime;
 import java.util.Comparator;
@@ -20,8 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AiTranslateAutomationConfigService {
-
-  private static final int DEFAULT_SOURCE_TEXT_MAX_COUNT_PER_LOCALE = 100;
 
   private final AiTranslateAutomationConfigRepository repository;
   private final ObjectMapper objectMapper;
@@ -68,18 +68,9 @@ public class AiTranslateAutomationConfigService {
     }
   }
 
+  @Transactional(readOnly = true)
   public Config getConfig() {
-    AiTranslateAutomationConfigEntity entity = repository.findFirstByOrderByIdAsc();
-    if (entity == null) {
-      return new Config(
-          false,
-          List.of(),
-          List.of(),
-          DEFAULT_SOURCE_TEXT_MAX_COUNT_PER_LOCALE,
-          null,
-          Map.of(),
-          Map.of());
-    }
+    AiTranslateAutomationConfigEntity entity = getSingleton(false);
 
     List<Long> repositoryIds = decodeRepositoryIds(entity.getRepositoryIdsJson());
     return new Config(
@@ -121,17 +112,102 @@ public class AiTranslateAutomationConfigService {
         repository.getName(), savedType);
   }
 
+  @Transactional(readOnly = true)
   public ZonedDateTime getLastModifiedDate() {
-    AiTranslateAutomationConfigEntity entity = repository.findFirstByOrderByIdAsc();
-    return entity == null ? null : entity.getLastModifiedDate();
+    return getSingleton(false).getLastModifiedDate();
+  }
+
+  public enum ContextSource {
+    REPOSITORY,
+    DEPLOYMENT,
+    DEFAULT
+  }
+
+  @JsonInclude(JsonInclude.Include.ALWAYS)
+  public record RepositoryContext(
+      String overrideMode,
+      String fallbackMode,
+      ContextSource fallbackSource,
+      String effectiveMode,
+      ContextSource effectiveSource) {}
+
+  @Transactional(readOnly = true)
+  public RepositoryContext getRepositoryContext(Long repositoryId)
+      throws RepositoryWithIdNotFoundException {
+    Repository selectedRepository = getRepository(repositoryId);
+    String overrideMode =
+        decodeRelatedStringsTypes(getSingleton(false).getRelatedStringsTypeByRepositoryIdJson())
+            .get(repositoryId);
+    return describeRepositoryContext(selectedRepository, overrideMode);
+  }
+
+  @Transactional
+  public RepositoryContext updateRepositoryContext(Long repositoryId, String overrideMode)
+      throws RepositoryWithIdNotFoundException {
+    Repository selectedRepository = getRepository(repositoryId);
+    String normalizedMode =
+        overrideMode == null
+            ? null
+            : AiTranslateRelatedStringsProvider.Type.fromString(overrideMode.trim()).name();
+    AiTranslateAutomationConfigEntity entity = getSingleton(true);
+    Map<Long, String> contextModes =
+        new TreeMap<>(decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson()));
+    if (!Objects.equals(contextModes.get(repositoryId), normalizedMode)) {
+      if (normalizedMode == null) {
+        contextModes.remove(repositoryId);
+      } else {
+        contextModes.put(repositoryId, normalizedMode);
+      }
+      entity.setRelatedStringsTypeByRepositoryIdJson(
+          objectMapper.writeValueAsStringUnchecked(contextModes));
+      // Keep the existing scheduling eligibility signal when a repository default changes.
+      entity.setLastModifiedDate(ZonedDateTime.now());
+      repository.save(entity);
+    }
+    return describeRepositoryContext(selectedRepository, normalizedMode);
+  }
+
+  private RepositoryContext describeRepositoryContext(
+      Repository selectedRepository, String overrideMode) {
+    String fallbackMode =
+        aiTranslateConfigurationProperties.resolveRelatedStringsType(
+            selectedRepository.getName(), null);
+    ContextSource fallbackSource =
+        aiTranslateConfigurationProperties
+                .getRelatedStringsTypeByRepository()
+                .containsKey(selectedRepository.getName())
+            ? ContextSource.DEPLOYMENT
+            : ContextSource.DEFAULT;
+    return new RepositoryContext(
+        overrideMode,
+        fallbackMode,
+        fallbackSource,
+        overrideMode == null ? fallbackMode : overrideMode,
+        overrideMode == null ? fallbackSource : ContextSource.REPOSITORY);
+  }
+
+  private Repository getRepository(Long repositoryId) throws RepositoryWithIdNotFoundException {
+    return repositoryRepository
+        .findNoGraphById(repositoryId)
+        .filter(selectedRepository -> !Boolean.TRUE.equals(selectedRepository.getDeleted()))
+        .orElseThrow(() -> new RepositoryWithIdNotFoundException(repositoryId));
+  }
+
+  private AiTranslateAutomationConfigEntity getSingleton(boolean forUpdate) {
+    List<AiTranslateAutomationConfigEntity> configs =
+        forUpdate ? repository.findAllForUpdate() : repository.findAllByOrderByIdAsc();
+    if (configs.size() != 1) {
+      throw new IllegalStateException(
+          "Expected exactly one AI translation automation configuration row, found "
+              + configs.size()
+              + ". Apply the configuration seed migration or repair duplicate rows.");
+    }
+    return configs.get(0);
   }
 
   @Transactional
   public Config updateConfig(Config config) {
-    AiTranslateAutomationConfigEntity entity = repository.findFirstByOrderByIdAsc();
-    if (entity == null) {
-      entity = new AiTranslateAutomationConfigEntity();
-    }
+    AiTranslateAutomationConfigEntity entity = getSingleton(true);
 
     List<Long> normalizedRepositoryIds = normalizeRepositoryIds(config.repositoryIds());
     List<Long> normalizedExcludedRepositoryIds =
@@ -147,19 +223,16 @@ public class AiTranslateAutomationConfigService {
                 config.excludedLocaleTagsByRepositoryId(), savedLocaleExclusions);
     Map<Long, String> savedRelatedStringsTypes =
         decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson());
-    Map<Long, String> normalizedRelatedStringsTypes =
-        config.relatedStringsTypeByRepositoryId() == null
-            ? savedRelatedStringsTypes
-            : normalizeRelatedStringsTypes(
-                config.relatedStringsTypeByRepositoryId(), savedRelatedStringsTypes);
+    if (config.relatedStringsTypeByRepositoryId() != null
+        && !config.relatedStringsTypeByRepositoryId().equals(savedRelatedStringsTypes)) {
+      throw new RepositoryTranslationContextConflictException();
+    }
     entity.setEnabled(config.enabled());
     entity.setRepositoryIdsJson(objectMapper.writeValueAsStringUnchecked(normalizedRepositoryIds));
     entity.setExcludedRepositoryIdsJson(
         objectMapper.writeValueAsStringUnchecked(normalizedExcludedRepositoryIds));
     entity.setExcludedLocaleTagsByRepositoryIdJson(
         objectMapper.writeValueAsStringUnchecked(normalizedLocaleExclusions));
-    entity.setRelatedStringsTypeByRepositoryIdJson(
-        objectMapper.writeValueAsStringUnchecked(normalizedRelatedStringsTypes));
     entity.setSourceTextMaxCountPerLocale(
         normalizeSourceTextMaxCountPerLocale(config.sourceTextMaxCountPerLocale()));
     entity.setCronExpression(normalizeCronExpression(config.cronExpression()));
@@ -172,7 +245,7 @@ public class AiTranslateAutomationConfigService {
         entity.getSourceTextMaxCountPerLocale(),
         entity.getCronExpression(),
         normalizedLocaleExclusions,
-        normalizedRelatedStringsTypes);
+        savedRelatedStringsTypes);
   }
 
   private Map<Long, String> decodeRelatedStringsTypes(String json) {
@@ -180,32 +253,6 @@ public class AiTranslateAutomationConfigService {
       return Map.of();
     }
     return objectMapper.readValueUnchecked(json, new TypeReference<Map<Long, String>>() {});
-  }
-
-  private Map<Long, String> normalizeRelatedStringsTypes(
-      Map<Long, String> relatedStringsTypeByRepositoryId,
-      Map<Long, String> savedRelatedStringsTypes) {
-    Map<Long, String> normalized = new TreeMap<>();
-    for (var entry : relatedStringsTypeByRepositoryId.entrySet()) {
-      Long repositoryId = entry.getKey();
-      String type = entry.getValue();
-      if (type == null || type.isBlank()) {
-        throw new IllegalArgumentException(
-            "Related strings mode is required for repository " + repositoryId);
-      }
-      String normalizedType = AiTranslateRelatedStringsProvider.Type.fromString(type.trim()).name();
-      // Preserve unchanged rules even if their repository was deleted since the config was saved.
-      if (repositoryId == null
-          || (!normalizedType.equals(savedRelatedStringsTypes.get(repositoryId))
-              && repositoryRepository
-                  .findNoGraphById(repositoryId)
-                  .filter(repo -> !Boolean.TRUE.equals(repo.getDeleted()))
-                  .isEmpty())) {
-        throw new IllegalArgumentException("Repository not found: " + repositoryId);
-      }
-      normalized.put(repositoryId, normalizedType);
-    }
-    return normalized;
   }
 
   private Map<Long, List<String>> decodeLocaleExclusions(String json) {

@@ -52,10 +52,14 @@ public class AiTranslateAutomationSchedulerServiceTest {
 
   @Before
   public void setUp() {
+    AiTranslateAutomationConfigRepository configs =
+        Mockito.mock(AiTranslateAutomationConfigRepository.class);
+    when(configs.findAllByOrderByIdAsc())
+        .thenReturn(List.of(new com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity()));
     aiTranslateAutomationConfigService =
         Mockito.spy(
             new AiTranslateAutomationConfigService(
-                Mockito.mock(AiTranslateAutomationConfigRepository.class),
+                configs,
                 new ObjectMapper(),
                 repositoryRepository,
                 Mockito.mock(LocaleService.class),

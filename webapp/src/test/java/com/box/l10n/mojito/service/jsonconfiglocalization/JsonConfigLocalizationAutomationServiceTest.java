@@ -77,7 +77,7 @@ public class JsonConfigLocalizationAutomationServiceTest {
     AiTranslateAutomationConfigEntity automationConfig = new AiTranslateAutomationConfigEntity();
     automationConfig.setRelatedStringsTypeByRepositoryIdJson(
         mapper.writeValueAsStringUnchecked(savedOverrides));
-    when(configRepository.findFirstByOrderByIdAsc()).thenReturn(automationConfig);
+    when(configRepository.findAllByOrderByIdAsc()).thenReturn(List.of(automationConfig));
     AiTranslateAutomationConfigService automationConfigService =
         new AiTranslateAutomationConfigService(
             configRepository, mapper, repositoryRepository, mock(LocaleService.class), properties);

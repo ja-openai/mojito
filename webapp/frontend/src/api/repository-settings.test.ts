@@ -2,7 +2,12 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchRepositoryTargetLocales, updateRepositoryTargetLocales } from './repository-settings';
+import {
+  fetchRepositoryTargetLocales,
+  fetchRepositoryTranslationContext,
+  updateRepositoryTargetLocales,
+  updateRepositoryTranslationContext,
+} from './repository-settings';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -48,6 +53,55 @@ describe('repository target locales API', () => {
     await expect(fetchRepositoryTargetLocales(7)).rejects.toThrow('fr-CA still inherits from fr');
     await expect(updateRepositoryTargetLocales(7, [])).rejects.toThrow(
       'fr-CA still inherits from fr',
+    );
+  });
+});
+
+describe('repository translation context API', () => {
+  const settings = {
+    overrideMode: null,
+    fallbackMode: 'ASSET',
+    fallbackSource: 'DEPLOYMENT',
+    effectiveMode: 'ASSET',
+    effectiveSource: 'DEPLOYMENT',
+  };
+
+  it('loads the selected repository override and resolved default', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(settings));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchRepositoryTranslationContext(7)).resolves.toEqual(settings);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/repositories/7/translation-context', {
+      credentials: 'same-origin',
+    });
+  });
+
+  it.each([null, 'NONE', 'USAGES', 'ASSET', 'ID_PREFIX'])(
+    'writes only the selected override %s, preserving explicit null and NONE',
+    async (overrideMode) => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(settings));
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(updateRepositoryTranslationContext(7, overrideMode)).resolves.toEqual(settings);
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/repositories/7/translation-context', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ overrideMode }),
+      });
+    },
+  );
+
+  it('surfaces load and save failures', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockImplementation(() =>
+          Promise.resolve(new Response('Repository unavailable', { status: 404 })),
+        ),
+    );
+    await expect(fetchRepositoryTranslationContext(7)).rejects.toThrow('Repository unavailable');
+    await expect(updateRepositoryTranslationContext(7, null)).rejects.toThrow(
+      'Repository unavailable',
     );
   });
 });

@@ -31,6 +31,14 @@ import org.mockito.ArgumentCaptor;
 
 public class AiTranslateLegacyBatchServiceTest {
 
+  private AiTranslateAutomationConfigRepository seededConfigRepository() {
+    AiTranslateAutomationConfigRepository configs =
+        mock(AiTranslateAutomationConfigRepository.class);
+    when(configs.findAllByOrderByIdAsc())
+        .thenReturn(List.of(new com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity()));
+    return configs;
+  }
+
   @Test
   public void batchRequestsCarryIdentityGlossaryProtectionAndPerStringPluralGuidance() {
     TextUnitSearcher textUnitSearcher = mock(TextUnitSearcher.class);
@@ -50,7 +58,7 @@ public class AiTranslateLegacyBatchServiceTest {
             mock(StructuredBlobStorage.class),
             new AiTranslateConfigurationProperties(),
             new AiTranslateAutomationConfigService(
-                mock(AiTranslateAutomationConfigRepository.class),
+                seededConfigRepository(),
                 mapper,
                 repositoryRepository,
                 mock(LocaleService.class),
@@ -234,7 +242,7 @@ public class AiTranslateLegacyBatchServiceTest {
             mock(StructuredBlobStorage.class),
             new AiTranslateConfigurationProperties(),
             new AiTranslateAutomationConfigService(
-                mock(AiTranslateAutomationConfigRepository.class),
+                seededConfigRepository(),
                 mapper,
                 repositoryRepository,
                 mock(LocaleService.class),
@@ -368,7 +376,7 @@ public class AiTranslateLegacyBatchServiceTest {
             structuredBlobStorage,
             new AiTranslateConfigurationProperties(),
             new AiTranslateAutomationConfigService(
-                mock(AiTranslateAutomationConfigRepository.class),
+                seededConfigRepository(),
                 new ObjectMapper(),
                 repositoryRepository,
                 mock(LocaleService.class),

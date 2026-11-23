@@ -54,11 +54,12 @@ with existing clients. The schema migration must be applied with the backend rel
 
 ## Repository translation context
 
-The same page also manages **Translation context by repository** with `USAGES`, `ASSET`, `ID_PREFIX`,
-and `NONE` choices. These defaults apply to direct requests that inherit the repository default,
+**Settings → System → Repository settings → Translation context** manages `USAGES`, `ASSET`,
+`ID_PREFIX`, and `NONE` choices for the selected repository, with its own save and reset. The
+automation page links to Repository settings. These defaults apply to direct requests that inherit the repository default,
 JSON-config localization automation, scheduled runs, and **Run now**. An explicit request choice
 takes precedence. Context choices apply independently of the automation scope, and changing that
-scope preserves them. Removing a choice restores the deployment fallback, or `USAGES` when none is
+scope preserves them. **Use server default** restores the deployment fallback, or `USAGES` when none is
 configured. Saving uses the same eligibility reconsideration described above; already queued tasks
 keep their captured mode.
 
@@ -66,24 +67,40 @@ Migration `V130__AI_Translate_Repository_Context.sql` adds
 `related_strings_type_by_repository_id_json` to `ai_translate_automation_config`. Together with
 `V131__Asset_Text_Unit_Context_Position.sql`, it follows the released V129 generation settings
 migration so existing databases can apply the context changes in order. The column uses the existing
-JSON-text storage pattern, with repository IDs as keys and context modes as values. The same settings
-API exposes `relatedStringsTypeByRepositoryId`:
+JSON-text storage pattern, with repository IDs as keys and context modes as values. The admin-only
+`GET` and `PUT /api/repositories/{id}/translation-context` endpoint owns context updates:
 
 ```json
-{ "relatedStringsTypeByRepositoryId": { "42": "ASSET", "43": "ID_PREFIX" } }
+{ "overrideMode": "ASSET" }
 ```
 
-New choices require a current repository and a supported mode. Unchanged choices for unavailable
-repositories remain saved and visible by ID. Omitting the field preserves saved choices; an empty
-map clears them. See [AI translation quality](032-ai-translation-quality.md#repository-context-defaults)
-for resolution order and context boundaries.
+Send `{"overrideMode": null}` to clear only the selected repository's override; omitting the field
+is rejected. Responses include `overrideMode`, `fallbackMode`, `fallbackSource`, `effectiveMode`, and
+`effectiveSource`, distinguishing repository, deployment, and built-in defaults. New choices require
+a current repository and a supported mode. Other entries, including unavailable repositories, remain
+untouched.
+
+Automation responses retain `relatedStringsTypeByRepositoryId` for compatibility. Automation PUT
+preserves context when that field is omitted. An unchanged map is accepted as a no-op; a differing
+map returns HTTP 409 with guidance to reload and use Repository settings. This prevents an old
+automation-page draft from overwriting a newer repository choice.
+
+Both writers lock the same configuration row before reading and updating it. V132 seeds disabled
+defaults only when the configuration table is empty, providing a stable lock target without changing
+V130 or existing settings. Apply the migration before the matching backend, and complete the backend
+rollout before editing settings: older instances do not participate in this writer protocol.
+Missing or multiple configuration rows are errors rather than silently
+creating or selecting another configuration. Context changes advance the existing configuration
+modification date without rescheduling cron. The existing eligibility limitations above still apply.
+See [AI translation quality](032-ai-translation-quality.md#repository-context-defaults) for resolution
+order and context boundaries.
 
 ## Validation
 
 Database-independent service and scheduler tests cover normalization, per-repository scope,
 exact-locale matching, all-locales-excluded handling, settings changes, and old-client updates.
-Frontend behavior tests cover repository selection, saved exclusions and context choices, clearing,
-and the shared save flow. An isolated HSQL test executes V130 and verifies that context JSON survives
-JPA commit and reload while preserving existing settings. The local settings page and context menu
-are also checked in the browser. Applying the migration to a deployed database and exercising a
-deployed automation remain release-time checks.
+Frontend behavior tests cover repository selection, saved exclusions, context inheritance and `NONE`,
+independent saves, draft preservation, and automation saves omitting context. Isolated HSQL tests cover
+migration initialization, persisted context, and concurrent configuration writers. The local settings
+page is checked in the browser using synthetic data. Applying migrations to a deployed database and
+exercising deployed automation remain release-time checks.

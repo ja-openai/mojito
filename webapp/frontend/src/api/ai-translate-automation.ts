@@ -13,7 +13,6 @@ export type ApiAiTranslateAutomationConfigUpdate = {
   repositoryIds: number[];
   excludedRepositoryIds: number[];
   excludedLocaleTagsByRepositoryId: Record<string, string[]>;
-  relatedStringsTypeByRepositoryId: Record<string, string>;
   sourceTextMaxCountPerLocale: number;
   cronExpression: string | null;
 };

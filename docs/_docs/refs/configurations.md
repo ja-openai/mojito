@@ -137,17 +137,26 @@ The default server configuration of {{ site.mojito_green }} to run on port 8080.
 ### AI translation context
 
 AI Translate uses `USAGES` for every repository by default. Configure repository overrides under
-**Settings → System → AI translation automation → Translation context by repository**. Add a
-repository, choose its mode, and click **Save**. Saved choices apply immediately to subsequent
+**Settings → System → Repository settings → Translation context**. Select a
+repository, choose its mode, and save that section. Saved choices apply immediately to subsequent
 requests, including repositories outside the automation scope, without restarting the application.
 
 The choices are stored in the database as a JSON map in
 `ai_translate_automation_config.related_strings_type_by_repository_id_json`, keyed by repository ID.
 Migration `V130__AI_Translate_Repository_Context.sql` adds this nullable text column; existing rows
-start with no overrides. The admin-only `GET` and `PUT /api/ai-translate/automation` expose it as
-`relatedStringsTypeByRepositoryId`, for example `{"42":"ASSET","43":"ID_PREFIX"}`. Omitting the
-field preserves saved choices for older clients; an empty map clears them. Removing a repository's
-choice restores its server default.
+start with no overrides. The admin-only `GET` and `PUT` endpoint
+`/api/repositories/{id}/translation-context` reads and updates one repository's choice. Send
+`{"overrideMode":"ASSET"}` to set it or `{"overrideMode":null}` to restore the server default;
+omitting `overrideMode` is rejected. Responses include the saved override, fallback mode and origin,
+and effective mode and origin. **Use server default** and explicit `NONE` are distinct choices.
+
+The automation API still returns `relatedStringsTypeByRepositoryId` for compatibility, but automation
+updates must omit it or send the unchanged map. A differing map returns HTTP 409; reload and use
+Repository settings to change context. Other repositories' choices remain untouched by a repository
+save. V132 seeds disabled automation defaults only when no configuration exists, so repository and
+automation saves can lock the same row safely. Apply it with the matching backend release. Complete
+the backend rollout before editing settings; older backend instances do not use the shared lock or
+reject stale context-map writes.
 
 Deployment configuration can also provide fallback defaults by repository name. These only apply
 when no database override is saved and require an application restart to change:

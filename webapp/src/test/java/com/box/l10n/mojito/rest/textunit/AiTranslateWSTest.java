@@ -240,7 +240,7 @@ public class AiTranslateWSTest {
     ObjectMapper mapper = new ObjectMapper();
     AiTranslateAutomationConfigEntity config = new AiTranslateAutomationConfigEntity();
     config.setRelatedStringsTypeByRepositoryIdJson(mapper.writeValueAsStringUnchecked(overrides));
-    when(configRepository.findFirstByOrderByIdAsc()).thenReturn(config);
+    when(configRepository.findAllByOrderByIdAsc()).thenReturn(List.of(config));
     ws.aiTranslateAutomationConfigService =
         new AiTranslateAutomationConfigService(
             configRepository,
