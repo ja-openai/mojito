@@ -5,7 +5,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fetchLocales } from '../../api/locales';
+import { fetchRepositories } from '../../api/repositories';
 import {
+  applyGlobalTranslationLocales,
   fetchGlobalTranslationLocales,
   updateGlobalTranslationLocales,
 } from '../../api/translation-locales';
@@ -17,10 +19,12 @@ vi.mock('../../hooks/useUser', () => ({
   useUser: () => ({ role: currentRole }),
 }));
 vi.mock('../../api/translation-locales', () => ({
+  applyGlobalTranslationLocales: vi.fn(),
   fetchGlobalTranslationLocales: vi.fn(),
   updateGlobalTranslationLocales: vi.fn(),
 }));
 vi.mock('../../api/locales', () => ({ fetchLocales: vi.fn() }));
+vi.mock('../../api/repositories', () => ({ fetchRepositories: vi.fn() }));
 
 function renderPage() {
   const queryClient = new QueryClient({
@@ -47,6 +51,15 @@ const localeButton = () => screen.getByRole('button', { name: 'Translation local
 const french = () => screen.getByRole('checkbox', { name: /^French\s*fr\b/ });
 const japanese = () => screen.getByRole('checkbox', { name: /^Japanese\s*ja\b/ });
 const english = () => screen.getByRole('checkbox', { name: /^English\s*en\b/ });
+const repositoryButton = () => screen.getByRole('button', { name: 'Repositories' });
+const applyButton = () => screen.getByRole('button', { name: 'Apply saved global locales' });
+
+async function chooseRepository(name = 'Website') {
+  await waitFor(() => expect(repositoryButton()).toBeEnabled());
+  await userEvent.click(repositoryButton());
+  await userEvent.click(screen.getByRole('checkbox', { name: new RegExp(`^${name}\\b`) }));
+  await userEvent.click(repositoryButton());
+}
 
 async function waitForLoaded() {
   await waitFor(() => expect(localeButton()).toBeEnabled());
@@ -63,6 +76,14 @@ describe('AdminTranslationLocalesPage', () => {
       { bcp47Tag: 'ja' },
     ]);
     vi.mocked(updateGlobalTranslationLocales).mockImplementation((tags) => Promise.resolve(tags));
+    vi.mocked(fetchRepositories).mockResolvedValue([
+      { id: 7, name: 'Website' },
+      { id: 8, name: 'Email' },
+      { id: 9, name: 'Managed glossary', isGlossary: true },
+    ]);
+    vi.mocked(applyGlobalTranslationLocales).mockImplementation((repositoryIds) =>
+      Promise.resolve({ repositoryIds, globalLocaleTags: ['fr'] }),
+    );
   });
 
   it('loads saved locale selections and saves additions and removals explicitly', async () => {
@@ -186,6 +207,201 @@ describe('AdminTranslationLocalesPage', () => {
     expect(vi.mocked(updateGlobalTranslationLocales).mock.calls[0][0]).toEqual(['fr', 'ja']);
   });
 
+  it('applies to selected repositories and reflects the saved list returned by the server', async () => {
+    vi.mocked(applyGlobalTranslationLocales).mockResolvedValue({
+      repositoryIds: [7],
+      globalLocaleTags: ['ja'],
+    });
+    const { queryClient } = renderPage();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    await waitForLoaded();
+    expect(applyButton()).toBeDisabled();
+    await chooseRepository();
+    expect(screen.getByText(/1 repository selected/)).toHaveTextContent(
+      'Any locale overrides on these repositories will be removed.',
+    );
+    await userEvent.click(applyButton());
+
+    expect(
+      await screen.findByText(/Applied the saved global list to 1 repository/),
+    ).toHaveTextContent('Selected repositories now inherit global translation locales.');
+    expect(vi.mocked(applyGlobalTranslationLocales).mock.calls.map(([ids]) => ids)).toEqual([[7]]);
+    expect(updateGlobalTranslationLocales).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(['global-translation-locales'])).toEqual(['ja']);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['repository-target-locales'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['repositories'] });
+    expect(
+      screen.getByRole('group', { name: 'Saved global translation locales' }),
+    ).toHaveTextContent('ja');
+    expect(screen.getByText(/0 repositories selected/)).toBeInTheDocument();
+    expect(applyButton()).toBeDisabled();
+    await userEvent.click(localeButton());
+    expect(japanese()).toBeChecked();
+    expect(french()).not.toBeChecked();
+  });
+
+  it('selects all available normal repositories explicitly and can clear the selection', async () => {
+    renderPage();
+    await waitForLoaded();
+    await waitFor(() => expect(repositoryButton()).toBeEnabled());
+    await userEvent.click(repositoryButton());
+    expect(screen.queryByRole('checkbox', { name: /^Managed glossary\b/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Select all' }));
+    expect(screen.getByText(/2 repositories selected/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(applyButton()).toBeDisabled();
+    expect(applyGlobalTranslationLocales).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Select all' }));
+    await userEvent.click(repositoryButton());
+    await userEvent.click(applyButton());
+    await waitFor(() =>
+      expect(vi.mocked(applyGlobalTranslationLocales).mock.calls.map(([ids]) => ids)).toEqual([
+        [7, 8],
+      ]),
+    );
+  });
+
+  it('keeps the selection after an apply error and retries only those repositories', async () => {
+    vi.mocked(applyGlobalTranslationLocales).mockRejectedValueOnce(
+      new Error('Repository update rejected'),
+    );
+    renderPage();
+    await waitForLoaded();
+    await chooseRepository('Email');
+    await userEvent.click(applyButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Repository update rejected');
+    expect(applyButton()).toBeEnabled();
+    expect(screen.getByText(/1 repository selected/)).toBeInTheDocument();
+    await userEvent.click(applyButton());
+    await screen.findByText(/Applied the saved global list to 1 repository/);
+    expect(vi.mocked(applyGlobalTranslationLocales).mock.calls.map(([ids]) => ids)).toEqual([
+      [8],
+      [8],
+    ]);
+  });
+
+  it('requires saving or resetting a global draft before applying', async () => {
+    renderPage();
+    await waitForLoaded();
+    await chooseRepository();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+    expect(applyButton()).toBeDisabled();
+    expect(
+      screen.getByText('Save or reset the global locale draft before applying.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('group', { name: 'Saved global translation locales' }),
+    ).toHaveTextContent('fr');
+    await userEvent.click(applyButton());
+    expect(applyGlobalTranslationLocales).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Reset draft' }));
+    expect(applyButton()).toBeEnabled();
+    await userEvent.click(localeButton());
+    await userEvent.click(japanese());
+    await userEvent.click(localeButton());
+    expect(applyButton()).toBeDisabled();
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(applyButton()).toBeEnabled());
+    expect(
+      screen.getByRole('group', { name: 'Saved global translation locales' }),
+    ).toHaveTextContent('fr, ja');
+    expect(applyGlobalTranslationLocales).not.toHaveBeenCalled();
+  });
+
+  it('allows applying an empty saved list and explains that no targets will remain', async () => {
+    vi.mocked(fetchGlobalTranslationLocales).mockResolvedValue([]);
+    vi.mocked(applyGlobalTranslationLocales).mockResolvedValue({
+      repositoryIds: [7],
+      globalLocaleTags: [],
+    });
+    renderPage();
+    await waitForLoaded();
+    expect(
+      screen.getByRole('group', { name: 'Saved global translation locales' }),
+    ).toHaveTextContent('None — selected repositories will have no target locales.');
+    await chooseRepository();
+    expect(applyButton()).toBeEnabled();
+    await userEvent.click(applyButton());
+    await screen.findByText(/Applied the saved global list to 1 repository/);
+    expect(vi.mocked(applyGlobalTranslationLocales).mock.calls.map(([ids]) => ids)).toEqual([[7]]);
+  });
+
+  it('disables global editing and repeat application while a bulk request is pending', async () => {
+    let finishApply!: (result: { repositoryIds: number[]; globalLocaleTags: string[] }) => void;
+    vi.mocked(applyGlobalTranslationLocales).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishApply = resolve;
+        }),
+    );
+    renderPage();
+    await waitForLoaded();
+    await chooseRepository();
+    await userEvent.click(applyButton());
+    expect(screen.getByRole('button', { name: 'Applying…' })).toBeDisabled();
+    expect(localeButton()).toBeDisabled();
+    expect(saveButton()).toBeDisabled();
+    expect(repositoryButton()).toBeDisabled();
+    act(() => {
+      finishApply({ repositoryIds: [7], globalLocaleTags: ['fr'] });
+    });
+    await waitFor(() => expect(localeButton()).toBeEnabled());
+    expect(applyGlobalTranslationLocales).toHaveBeenCalledTimes(1);
+  });
+
+  it('prevents application during a global save', async () => {
+    let finishSave!: (tags: string[]) => void;
+    vi.mocked(updateGlobalTranslationLocales).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishSave = resolve;
+        }),
+    );
+    renderPage();
+    await waitForLoaded();
+    await chooseRepository();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+    await userEvent.click(saveButton());
+    expect(applyButton()).toBeDisabled();
+    expect(repositoryButton()).toBeDisabled();
+    act(() => {
+      finishSave([]);
+    });
+    await waitFor(() => expect(applyButton()).toBeEnabled());
+  });
+
+  it('removes stale repository selections after the available repositories refresh', async () => {
+    const { queryClient } = renderPage();
+    await waitForLoaded();
+    await chooseRepository();
+    act(() => {
+      queryClient.setQueryData(['repositories'], [{ id: 8, name: 'Email' }]);
+    });
+    await waitFor(() => expect(applyButton()).toBeDisabled());
+    expect(screen.getByText(/0 repositories selected/)).toBeInTheDocument();
+    await userEvent.click(repositoryButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Select all' }));
+    await userEvent.click(repositoryButton());
+    await userEvent.click(applyButton());
+    await waitFor(() =>
+      expect(vi.mocked(applyGlobalTranslationLocales).mock.calls.map(([ids]) => ids)).toEqual([
+        [8],
+      ]),
+    );
+  });
+
+  it('disables bulk actions after a repository load failure and allows retrying', async () => {
+    vi.mocked(fetchRepositories).mockRejectedValueOnce(new Error('Repositories unavailable'));
+    renderPage();
+    await waitForLoaded();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Repositories unavailable');
+    expect(repositoryButton()).toBeDisabled();
+    expect(applyButton()).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry repositories' }));
+    await chooseRepository();
+    expect(applyButton()).toBeEnabled();
+  });
+
   it.each(['ROLE_PM', 'ROLE_TRANSLATOR', 'ROLE_USER'])(
     'redirects %s without fetching global settings or the locale catalog',
     async (role) => {
@@ -195,6 +411,8 @@ describe('AdminTranslationLocalesPage', () => {
       await screen.findByRole('heading', { name: 'My settings destination' });
       expect(fetchGlobalTranslationLocales).not.toHaveBeenCalled();
       expect(fetchLocales).not.toHaveBeenCalled();
+      expect(fetchRepositories).not.toHaveBeenCalled();
+      expect(applyGlobalTranslationLocales).not.toHaveBeenCalled();
       expect(updateGlobalTranslationLocales).not.toHaveBeenCalled();
     },
   );

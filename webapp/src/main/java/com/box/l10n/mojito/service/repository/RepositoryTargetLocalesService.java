@@ -5,6 +5,7 @@ import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.rest.repository.RepositoryTargetLocalesResponse;
 import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
+import com.box.l10n.mojito.service.glossary.GlossaryRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -21,16 +22,54 @@ public class RepositoryTargetLocalesService {
   private final LocaleService locales;
   private final RepositoryService repositoryService;
   private final TranslationLocaleSettingsStore settings;
+  private final GlossaryRepository glossaries;
 
   public RepositoryTargetLocalesService(
       RepositoryRepository repositories,
       LocaleService locales,
       RepositoryService repositoryService,
-      TranslationLocaleSettingsStore settings) {
+      TranslationLocaleSettingsStore settings,
+      GlossaryRepository glossaries) {
     this.repositories = repositories;
     this.locales = locales;
     this.repositoryService = repositoryService;
     this.settings = settings;
+    this.glossaries = glossaries;
+  }
+
+  public record ApplyGlobalLocalesResult(List<Long> repositoryIds, List<String> globalLocaleTags) {}
+
+  /** Adopt the saved global list atomically for an explicit selection of ordinary repositories. */
+  @Transactional(rollbackFor = RepositoryLocaleCreationException.class)
+  public ApplyGlobalLocalesResult applyGlobalLocaleTags(List<Long> repositoryIds)
+      throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
+    // This must precede any read that could establish a repeatable-read transaction snapshot.
+    List<String> global = settings.lockLocaleTags();
+    if (repositoryIds == null || repositoryIds.isEmpty()) {
+      throw new IllegalArgumentException("Select at least one repository");
+    }
+    if (repositoryIds.stream().anyMatch(id -> id == null || id <= 0)) {
+      throw new IllegalArgumentException("Repository IDs must be positive integers");
+    }
+    List<Long> selectedIds = repositoryIds.stream().distinct().sorted().toList();
+    Set<Long> glossaryIds = new LinkedHashSet<>(glossaries.findBackingRepositoryIds());
+    List<Repository> selected = new ArrayList<>();
+    for (Long id : selectedIds) {
+      Repository repository = getRepository(id, true);
+      if (Boolean.TRUE.equals(repository.getHidden()) || glossaryIds.contains(id)) {
+        throw new IllegalArgumentException(
+            "Repository " + repository.getName() + " must use its own locale list");
+      }
+      validateMembership(repository, inheritedTargets(repository, global));
+      selected.add(repository);
+    }
+    // All selections and retained parent relationships are valid before any membership changes.
+    for (Repository repository : selected) {
+      applyMembership(repository, inheritedTargets(repository, global));
+      repository.setTargetLocalesOverride(false);
+      repositories.save(repository);
+    }
+    return new ApplyGlobalLocalesResult(selectedIds, global);
   }
 
   @Transactional(readOnly = true)

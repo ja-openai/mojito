@@ -17,6 +17,7 @@ import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.RepositoryLocaleStatistic;
 import com.box.l10n.mojito.service.assetintegritychecker.AssetIntegrityCheckerRepository;
 import com.box.l10n.mojito.service.drop.exporter.DropExporterConfig;
+import com.box.l10n.mojito.service.glossary.GlossaryRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.repository.statistics.RepositoryLocaleStatisticRepository;
@@ -201,6 +202,38 @@ public class RepositoryLocaleDefaultsTest {
     locale.setId(ids.getAndIncrement());
     repository.getRepositoryLocales().add(locale);
     return locale;
+  }
+
+  @Test
+  public void bulkAdoptionKeepsRetainedLocaleRowsAndTheirSettings() throws Exception {
+    Repository repository = service.createRepository("example");
+    repository.setTargetLocalesOverride(true);
+    RepositoryLocale source = findLocale(repository, "en");
+    RepositoryLocale french = existing(repository, "fr", source, true);
+    RepositoryLocale canadian = existing(repository, "fr-CA", french, false);
+    Long frenchId = french.getId();
+    Long canadianId = canadian.getId();
+    when(service.translationLocaleSettings.lockLocaleTags())
+        .thenReturn(List.of("en", "fr", "fr-CA", "ja"));
+    var targetLocales =
+        new RepositoryTargetLocalesService(
+            service.repositoryRepository,
+            service.localeService,
+            service,
+            service.translationLocaleSettings,
+            mock(GlossaryRepository.class));
+
+    targetLocales.applyGlobalLocaleTags(List.of(repository.getId()));
+
+    assertThat(repository.isTargetLocalesOverride()).isFalse();
+    assertThat(findLocale(repository, "fr")).isSameAs(french);
+    assertThat(french.getId()).isEqualTo(frenchId);
+    assertThat(findLocale(repository, "fr-CA")).isSameAs(canadian);
+    assertThat(canadian.getId()).isEqualTo(canadianId);
+    assertThat(canadian.getParentLocale()).isSameAs(french);
+    assertThat(canadian.isToBeFullyTranslated()).isFalse();
+    assertThat(findLocale(repository, "ja").getParentLocale()).isSameAs(source);
+    verify(service.aiTranslateAutomationConfigService).markTranslationLocalesChanged();
   }
 
   @Test

@@ -20,6 +20,7 @@ import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.rest.repository.GlobalTranslationLocalesWS;
 import com.box.l10n.mojito.rest.repository.RepositoryTargetLocalesWS;
+import com.box.l10n.mojito.service.glossary.GlossaryRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,10 +49,12 @@ public class RepositoryTargetLocalesTest {
   private final RepositoryService repositoryService = mock(RepositoryService.class);
   private final TranslationLocaleSettingsStore settings =
       mock(TranslationLocaleSettingsStore.class);
+  private final GlossaryRepository glossaries = mock(GlossaryRepository.class);
   private final Repository repository = new Repository();
   private final Map<String, Locale> catalog = new LinkedHashMap<>();
   private final RepositoryTargetLocalesService targetLocales =
-      new RepositoryTargetLocalesService(repositories, locales, repositoryService, settings);
+      new RepositoryTargetLocalesService(
+          repositories, locales, repositoryService, settings, glossaries);
   private MockMvc mvc;
 
   @Before

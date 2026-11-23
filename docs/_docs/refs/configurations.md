@@ -142,6 +142,14 @@ locales**. In **Repository settings → Translation locales**, choose **Use glob
 An empty override means no translation targets. Each repository's source locale is omitted
 from the inherited list.
 
+On the global page, open **Repositories** and select repositories individually or use **Select all**.
+**Select all** adds the visible results; clear the search filter to select every eligible repository.
+**Clear** inside the dropdown empties the entire selection. Apply the saved global list to replace
+the selected repositories' overrides and switch them to inheritance, including future global
+changes. Save or reset any edits to the global list before applying it.
+Glossary backing repositories are excluded because their locale lists are managed by glossaries.
+Applying an empty global list leaves the selected repositories with no target locales.
+
 Global edits update the actual membership of inheriting repositories. Retained locale IDs,
 locale-parent relationships and partial-translation requirements are preserved. New targets
 inherit from the source and require full translation. A save that would remove a parent still
@@ -155,6 +163,12 @@ Use `GET`/`PUT /api/translation-locales` for the global array.
 `PUT /api/repositories/{id}/target-locales/override` to inherit, or send a complete array in that
 property to override. Omitting the property is rejected. The original array endpoint,
 `PUT /api/repositories/{id}/target-locales`, remains supported and selects an explicit override.
+
+Administrators can also use `POST /api/translation-locales/apply` with a nonempty
+`{"repositoryIds":[1,2]}` selection. The response contains the applied `repositoryIds` and saved
+`globalLocaleTags`. IDs are deduplicated; deleted, hidden, missing, or glossary backing repositories
+are rejected. Every selected repository is validated before any update, and a failure rolls back
+the batch. This operation uses the saved global list without changing it.
 
 The global list starts empty. Migration V133 preserves existing repositories' lists as explicit
 overrides; it does not enroll them in the new default. New ordinary repositories inherit unless

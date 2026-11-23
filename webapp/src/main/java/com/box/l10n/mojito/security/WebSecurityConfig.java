@@ -326,6 +326,8 @@ public class WebSecurityConfig {
                     "/api/repositories/*/generation-excluded-locales/override",
                     "/api/generation-excluded-locales")
                 .hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/translation-locales/apply")
+                .hasRole("ADMIN")
                 // Read-only is OK for everyone
                 .requestMatchers(HttpMethod.GET, "/api/**")
                 .authenticated()

@@ -5,15 +5,21 @@ import { useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 
 import {
+  applyGlobalTranslationLocales,
   fetchGlobalTranslationLocales,
   updateGlobalTranslationLocales,
 } from '../../api/translation-locales';
 import { LocaleMultiSelect } from '../../components/LocaleMultiSelect';
+import { RepositoryMultiSelect } from '../../components/RepositoryMultiSelect';
 import { useLocales } from '../../hooks/useLocales';
-import { REPOSITORIES_QUERY_KEY } from '../../hooks/useRepositories';
+import { REPOSITORIES_QUERY_KEY, useRepositories } from '../../hooks/useRepositories';
 import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
+import {
+  useRepositorySelection,
+  useRepositorySelectionOptions,
+} from '../../utils/repositorySelection';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
 const QUERY_KEY = ['global-translation-locales'];
@@ -35,6 +41,13 @@ function TranslationLocalesForm() {
     staleTime: 30_000,
   });
   const locales = useLocales();
+  const repositories = useRepositories();
+  const allRepositoryOptions = useRepositorySelectionOptions(repositories.data);
+  const repositoryOptions = useMemo(
+    () => allRepositoryOptions.filter((repository) => !repository.isGlossary),
+    [allRepositoryOptions],
+  );
+  const repositorySelection = useRepositorySelection({ options: repositoryOptions });
   const resolveLocaleName = useLocaleDisplayNameResolver();
   const [draft, setDraft] = useState<string[] | null>(null);
   const selectedTags = draft ?? settings.data ?? EMPTY_LOCALES;
@@ -56,11 +69,36 @@ function TranslationLocalesForm() {
       void queryClient.invalidateQueries({ queryKey: REPOSITORIES_QUERY_KEY });
     },
   });
-  const disabled = settings.data === undefined || locales.data === undefined || save.isPending;
+  const apply = useMutation({
+    mutationFn: applyGlobalTranslationLocales,
+    onSuccess: async (result) => {
+      await queryClient.cancelQueries({ queryKey: QUERY_KEY });
+      queryClient.setQueryData(QUERY_KEY, result.globalLocaleTags);
+      setDraft(null);
+      repositorySelection.setSelection([]);
+      void queryClient.invalidateQueries({ queryKey: ['repository-target-locales'] });
+      void queryClient.invalidateQueries({ queryKey: REPOSITORIES_QUERY_KEY });
+    },
+  });
+  const busy = save.isPending || apply.isPending;
+  const disabled =
+    settings.data === undefined ||
+    settings.isError ||
+    locales.data === undefined ||
+    locales.isError ||
+    busy;
+  const repositoriesDisabled = repositories.data === undefined || repositories.isError || busy;
+  const applyDisabled =
+    disabled || repositoriesDisabled || dirty || repositorySelection.selectedIds.length === 0;
 
   function changeSelection(tags: string[]) {
     setDraft(tags);
     save.reset();
+  }
+
+  function changeRepositories(ids: number[]) {
+    repositorySelection.onChangeSelection(ids);
+    apply.reset();
   }
 
   return (
@@ -109,7 +147,7 @@ function TranslationLocalesForm() {
                 <button
                   type="button"
                   className="settings-button settings-button--ghost"
-                  disabled={settings.isFetching || locales.isFetching || save.isPending}
+                  disabled={settings.isFetching || locales.isFetching || busy}
                   onClick={() => {
                     if (settings.isError) void settings.refetch();
                     if (locales.isError) void locales.refetch();
@@ -157,6 +195,83 @@ function TranslationLocalesForm() {
           {save.isSuccess || dirty ? (
             <p className="settings-hint" role="status">
               {dirty ? 'You have unsaved changes.' : 'Changes saved.'}
+            </p>
+          ) : null}
+        </section>
+        <section className="settings-card" aria-labelledby="apply-translation-locales-title">
+          <div className="settings-card__header">
+            <h2 id="apply-translation-locales-title">Apply global locales to repositories</h2>
+          </div>
+          <p className="settings-page__hint">
+            Replace the selected repositories' locale overrides with the saved global list. These
+            repositories will also follow future changes to the global list.
+          </p>
+          <p className="settings-hint" role="group" aria-label="Saved global translation locales">
+            Saved global locales:{' '}
+            {settings.data === undefined
+              ? 'Unavailable'
+              : settings.data.length > 0
+                ? settings.data.join(', ')
+                : 'None — selected repositories will have no target locales.'}
+          </p>
+          <div className="settings-field">
+            <RepositoryMultiSelect
+              options={repositoryOptions}
+              selectedIds={repositorySelection.selectedIds}
+              onChange={changeRepositories}
+              disabled={repositoriesDisabled}
+            />
+            <p className="settings-hint">
+              {repositorySelection.selectedIds.length}{' '}
+              {repositorySelection.selectedIds.length === 1 ? 'repository' : 'repositories'}
+              {' selected. Any locale overrides on these repositories will be removed. '}
+              Each repository's source locale is excluded automatically. Glossary repositories are
+              not included.
+            </p>
+          </div>
+          {repositories.isLoading ? (
+            <p className="settings-hint" role="status">
+              Loading repositories…
+            </p>
+          ) : null}
+          {repositories.isError ? (
+            <div className="settings-field">
+              <p className="settings-hint is-error" role="alert">
+                {repositories.error.message}
+              </p>
+              <button
+                type="button"
+                className="settings-button settings-button--ghost"
+                disabled={repositories.isFetching || busy}
+                onClick={() => void repositories.refetch()}
+              >
+                Retry repositories
+              </button>
+            </div>
+          ) : null}
+          {dirty ? (
+            <p className="settings-hint">Save or reset the global locale draft before applying.</p>
+          ) : null}
+          {apply.isError ? (
+            <p className="settings-hint is-error" role="alert">
+              {apply.error.message}
+            </p>
+          ) : null}
+          <div className="settings-actions settings-actions--wrap">
+            <button
+              type="button"
+              className="settings-button settings-button--primary"
+              disabled={applyDisabled}
+              onClick={() => apply.mutate(repositorySelection.selectedIds)}
+            >
+              {apply.isPending ? 'Applying…' : 'Apply saved global locales'}
+            </button>
+          </div>
+          {apply.isSuccess ? (
+            <p className="settings-hint" role="status">
+              Applied the saved global list to {apply.data.repositoryIds.length}{' '}
+              {apply.data.repositoryIds.length === 1 ? 'repository' : 'repositories'}. Selected
+              repositories now inherit global translation locales.
             </p>
           ) : null}
         </section>

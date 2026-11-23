@@ -84,6 +84,13 @@ Repository settings
   repositories' actual locale membership, excluding each repository's source locale. Existing
   repositories migrate as explicit overrides; new ordinary repositories inherit an initially
   empty global list. Managed glossary repositories keep explicit locale membership.
+- The global page also applies the saved list to selected repositories. The **Repositories**
+  dropdown provides **Select all** for the visible results and **Clear** for the entire selection.
+  Clear the search filter to select every eligible repository. Applying replaces their overrides
+  and enables inheritance for future global changes. Save or reset an unsaved global draft first.
+  The request sends explicit selected IDs to `POST /api/translation-locales/apply`; hidden,
+  deleted, and glossary backing repositories are ineligible. The operation validates the entire
+  selection before changing any repository.
 - Target locale reads use `/api/repositories/{id}/target-locales`; override writes use its
   `/override` endpoint with `overrideLocaleTags` (null inherits, an array replaces). The legacy
   array PUT remains an explicit replacement. The source locale, retained targets' inheritance

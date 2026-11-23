@@ -54,6 +54,8 @@ public class WebSecurityConfigAuthorizationTest {
   private static final String TARGET_LOCALES_PATH = "/api/repositories/7/target-locales";
   private static final String TARGET_LOCALES_OVERRIDE_PATH = TARGET_LOCALES_PATH + "/override";
   private static final String GLOBAL_TRANSLATION_LOCALES_PATH = "/api/translation-locales";
+  private static final String APPLY_TRANSLATION_LOCALES_PATH =
+      GLOBAL_TRANSLATION_LOCALES_PATH + "/apply";
   private static final String GENERATION_SETTINGS_PATH = GENERATION_EXCLUSIONS_PATH + "/settings";
   private static final String GENERATION_OVERRIDE_PATH = GENERATION_EXCLUSIONS_PATH + "/override";
   private static final String AGENT_PROPOSAL_PATH = "/api/agent-reviews/projects/7/proposals/901";
@@ -179,6 +181,19 @@ public class WebSecurityConfigAuthorizationTest {
       }
       mockMvc.perform(get(path)).andExpect(status().isForbidden());
     }
+  }
+
+  @Test
+  public void onlyAdministratorsCanApplyGlobalTranslationLocales() throws Exception {
+    mockMvc
+        .perform(post(APPLY_TRANSLATION_LOCALES_PATH).with(user("test").roles("ADMIN")))
+        .andExpect(status().isOk());
+    for (String role : List.of("USER", "TRANSLATOR", "PM")) {
+      mockMvc
+          .perform(post(APPLY_TRANSLATION_LOCALES_PATH).with(user("test").roles(role)))
+          .andExpect(status().isForbidden());
+    }
+    mockMvc.perform(post(APPLY_TRANSLATION_LOCALES_PATH)).andExpect(status().isForbidden());
   }
 
   @Test
@@ -363,6 +378,11 @@ public class WebSecurityConfigAuthorizationTest {
       TARGET_LOCALES_PATH
     })
     String updateGenerationExclusions() {
+      return "ok";
+    }
+
+    @PostMapping(APPLY_TRANSLATION_LOCALES_PATH)
+    public String applyTranslationLocales() {
       return "ok";
     }
 
