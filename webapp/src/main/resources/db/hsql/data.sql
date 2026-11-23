@@ -2754,3 +2754,11 @@ insert into plural_form_for_locale (locale_id, plural_form_id) values (1640,5);
 
 insert into ai_translate_automation_config (enabled, source_text_max_count_per_locale)
 select false, 100 from ai_translate_automation_config having count(*) = 0;
+
+insert into global_settings (id, generation_excluded_locale_tags_json) values (1, '[]');
+
+-- The global settings row is inserted by SQL, so seed its first Envers revision too.
+insert into revinfo (revtstmp) values (unix_millis(current_timestamp));
+insert into global_settings_aud (id, rev, revtype, generation_excluded_locale_tags_json, generation_excluded_locale_tags_mod)
+select id, identity(), 0, generation_excluded_locale_tags_json, true from global_settings;
+insert into revchanges (rev, entityname) values (identity(), 'com.box.l10n.mojito.entity.GlobalSettings');

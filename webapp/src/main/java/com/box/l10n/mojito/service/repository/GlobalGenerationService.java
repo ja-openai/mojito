@@ -1,6 +1,6 @@
 package com.box.l10n.mojito.service.repository;
 
-import com.box.l10n.mojito.entity.GlobalGenerationSettings;
+import com.box.l10n.mojito.entity.GlobalSettings;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -9,34 +9,29 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class GlobalGenerationService {
 
-  private final GlobalGenerationSettingsRepository globalGenerationSettingsRepository;
+  private final GlobalSettingsRepository globalSettingsRepository;
   private final LocaleService localeService;
 
   public GlobalGenerationService(
-      GlobalGenerationSettingsRepository globalGenerationSettingsRepository,
-      LocaleService localeService) {
-    this.globalGenerationSettingsRepository = globalGenerationSettingsRepository;
+      GlobalSettingsRepository globalSettingsRepository, LocaleService localeService) {
+    this.globalSettingsRepository = globalSettingsRepository;
     this.localeService = localeService;
   }
 
   @Transactional(readOnly = true)
   public List<String> getExcludedLocaleTags() {
-    return getSettings().getExcludedLocaleTags();
+    return getSettings().getGenerationExcludedLocaleTags();
   }
 
   @Transactional
   public List<String> updateExcludedLocaleTags(List<String> localeTags) {
     List<String> exclusions =
         GenerationExcludedLocaleTags.normalize(localeTags, localeService, null);
-    var settings = getSettings();
-    settings.setExcludedLocaleTags(exclusions);
-    globalGenerationSettingsRepository.save(settings);
+    getSettings().setGenerationExcludedLocaleTags(exclusions);
     return exclusions;
   }
 
-  private GlobalGenerationSettings getSettings() {
-    return globalGenerationSettingsRepository
-        .findById(GlobalGenerationSettings.ID)
-        .orElseGet(GlobalGenerationSettings::new);
+  private GlobalSettings getSettings() {
+    return globalSettingsRepository.findById(GlobalSettings.ID).orElseThrow();
   }
 }

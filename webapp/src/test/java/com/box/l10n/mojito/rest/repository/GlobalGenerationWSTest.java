@@ -9,11 +9,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.box.l10n.mojito.entity.GlobalGenerationSettings;
+import com.box.l10n.mojito.entity.GlobalSettings;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.GlobalGenerationService;
-import com.box.l10n.mojito.service.repository.GlobalGenerationSettingsRepository;
+import com.box.l10n.mojito.service.repository.GlobalSettingsRepository;
 import java.util.List;
 import java.util.Optional;
 import org.junit.Before;
@@ -32,8 +32,8 @@ public class GlobalGenerationWSTest {
 
   @Before
   public void setUp() {
-    var settings = mock(GlobalGenerationSettingsRepository.class);
-    when(settings.findById(1L)).thenReturn(Optional.of(new GlobalGenerationSettings()));
+    var settings = mock(GlobalSettingsRepository.class);
+    when(settings.findById(GlobalSettings.ID)).thenReturn(Optional.of(new GlobalSettings()));
     service = new GlobalGenerationService(settings, locales);
     when(locales.findByBcp47Tag("en")).thenReturn(locale("en"));
     when(locales.findByBcp47Tag("fr-FR")).thenReturn(locale("fr-FR"));
