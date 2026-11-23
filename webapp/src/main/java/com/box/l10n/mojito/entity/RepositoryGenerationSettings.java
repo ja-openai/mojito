@@ -7,6 +7,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.util.List;
 
+/** A row is a complete override, including an empty list. No row means use global exclusions. */
 @Entity
 @Table(name = "repository_generation_settings")
 public class RepositoryGenerationSettings {

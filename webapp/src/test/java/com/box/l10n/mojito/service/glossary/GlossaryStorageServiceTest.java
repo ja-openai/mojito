@@ -60,7 +60,8 @@ public class GlossaryStorageServiceTest {
     Repository repository = new Repository();
     repository.setName("glossary-core-glossary");
 
-    when(repositoryService.createRepository(anyString(), anyString(), any(), eq(false)))
+    when(repositoryService.createRepositoryWithLocaleOverride(
+            anyString(), anyString(), any(), eq(false)))
         .thenReturn(repository);
 
     Repository created = glossaryStorageService.createManagedBackingRepository("Core Glossary");
@@ -69,7 +70,7 @@ public class GlossaryStorageServiceTest {
 
     ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
     verify(repositoryService)
-        .createRepository(
+        .createRepositoryWithLocaleOverride(
             nameCaptor.capture(),
             eq("Managed glossary backing repository for Core Glossary"),
             eq(defaultLocale),

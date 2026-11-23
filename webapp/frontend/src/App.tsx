@@ -61,6 +61,7 @@ import {
   AdminTermIndexTermsPage,
 } from './page/settings/AdminTermIndexExplorerPage';
 import { AdminTranslationIncidentsPage } from './page/settings/AdminTranslationIncidentsPage';
+import { AdminTranslationLocalesPage } from './page/settings/AdminTranslationLocalesPage';
 import { AdminUserBatchPage } from './page/settings/AdminUserBatchPage';
 import { AdminUserDetailPage } from './page/settings/AdminUserDetailPage';
 import { AdminUserSettingsPage } from './page/settings/AdminUserSettingsPage';
@@ -266,6 +267,10 @@ export function App() {
             <Route path="/settings/system" element={<AdminSettingsPage />} />
             <Route path="/settings/system/generation" element={<AdminGenerationSettingsPage />} />
             <Route path="/settings/system/repositories" element={<AdminRepositorySettingsPage />} />
+            <Route
+              path="/settings/system/translation-locales"
+              element={<AdminTranslationLocalesPage />}
+            />
             <Route path="/settings/teams" element={<AdminTeamsPage />} />
             <Route
               path="/settings/team"

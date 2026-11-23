@@ -5,14 +5,13 @@ import { useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
 import {
-  fetchGenerationExcludedLocales,
-  fetchRepositoryGenerationExcludedLocales,
-  updateRepositoryGenerationExcludedLocales,
+  fetchRepositoryGenerationExclusions,
+  updateRepositoryGenerationExclusionOverride,
 } from '../../api/generation-settings';
 import {
   fetchRepositoryTargetLocales,
   fetchRepositoryTranslationContext,
-  updateRepositoryTargetLocales,
+  updateRepositoryTargetLocaleOverride,
   updateRepositoryTranslationContext,
 } from '../../api/repository-settings';
 import { LocaleMultiSelect } from '../../components/LocaleMultiSelect';
@@ -27,6 +26,14 @@ import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
 const EMPTY_LOCALES: string[] = [];
+const LOCALE_MODES = [
+  { value: 'GLOBAL', label: 'Use global locales' },
+  { value: 'OVERRIDE', label: 'Override locale list' },
+];
+const EXCLUSION_MODES = [
+  { value: 'GLOBAL', label: 'Use global exclusions' },
+  { value: 'OVERRIDE', label: 'Override exclusions' },
+];
 const CONTEXT_OPTIONS = [
   { value: 'DEFAULT', label: 'Use server default' },
   { value: 'USAGES', label: 'Shared usage paths within this asset' },
@@ -76,14 +83,23 @@ function RepositorySettingsForm({
     enabled: repositoryId !== null,
     staleTime: 30_000,
   });
-  const [draft, setDraft] = useState<string[] | null>(null);
-  const selectedTags = draft ?? settings.data?.targetLocaleTags ?? EMPTY_LOCALES;
-  const dirty =
-    settings.data !== undefined && !hasSameSet(selectedTags, settings.data.targetLocaleTags);
+  const [draft, setDraft] = useState<{
+    inherit: boolean;
+    targetLocaleTags: string[];
+  } | null>(null);
   const sourceTag = settings.data?.sourceLocaleTag;
-  const generationSourceTag =
-    sourceTag ??
-    repositories.data?.find((item) => item.id === repositoryId)?.sourceLocale?.bcp47Tag;
+  const savedOverride = settings.data?.overrideLocaleTags;
+  const inherited = draft?.inherit ?? savedOverride === null;
+  const overrideTags =
+    draft?.targetLocaleTags ?? savedOverride ?? settings.data?.targetLocaleTags ?? EMPTY_LOCALES;
+  const globalTags = (settings.data?.globalLocaleTags ?? EMPTY_LOCALES).filter(
+    (tag) => tag !== sourceTag,
+  );
+  const selectedTags = inherited ? globalTags : overrideTags;
+  const dirty =
+    settings.data !== undefined &&
+    (inherited !== (savedOverride === null) ||
+      (!inherited && !hasSameSet(overrideTags, savedOverride ?? EMPTY_LOCALES)));
   const localeOptions = useMemo(
     () =>
       [...new Set([...(locales.data ?? []).map((locale) => locale.bcp47Tag), ...selectedTags])]
@@ -93,7 +109,8 @@ function RepositorySettingsForm({
     [locales.data, selectedTags, sourceTag, resolveLocaleName],
   );
   const save = useMutation({
-    mutationFn: (tags: string[]) => updateRepositoryTargetLocales(repositoryId as number, tags),
+    mutationFn: (tags: string[] | null) =>
+      updateRepositoryTargetLocaleOverride(repositoryId as number, tags),
     onSuccess: async (saved) => {
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(queryKey, saved);
@@ -128,20 +145,29 @@ function RepositorySettingsForm({
   const generationQueryKey = ['repository-generation-excluded-locales', repositoryId];
   const generation = useQuery({
     queryKey: generationQueryKey,
-    queryFn: () => fetchRepositoryGenerationExcludedLocales(repositoryId as number),
+    queryFn: () => fetchRepositoryGenerationExclusions(repositoryId as number),
     enabled: repositoryId !== null,
     staleTime: 30_000,
   });
-  const globalGeneration = useQuery({
-    queryKey: ['generation-excluded-locales'],
-    queryFn: fetchGenerationExcludedLocales,
-    enabled: repositoryId !== null,
-    staleTime: 30_000,
-  });
-  const [generationDraft, setGenerationDraft] = useState<string[] | null>(null);
-  const selectedExclusions = generationDraft ?? generation.data ?? EMPTY_LOCALES;
+  const [generationDraft, setGenerationDraft] = useState<{
+    inherit: boolean;
+    localeTags: string[];
+  } | null>(null);
+  const savedGenerationOverride = generation.data?.overrideLocaleTags;
+  const generationInherited = generationDraft?.inherit ?? savedGenerationOverride === null;
+  const generationOverrideTags =
+    generationDraft?.localeTags ??
+    savedGenerationOverride ??
+    generation.data?.effectiveLocaleTags ??
+    EMPTY_LOCALES;
+  const selectedExclusions = generationInherited
+    ? (generation.data?.globalLocaleTags ?? EMPTY_LOCALES)
+    : generationOverrideTags;
   const generationDirty =
-    generation.data !== undefined && !hasSameSet(selectedExclusions, generation.data);
+    generation.data !== undefined &&
+    (generationInherited !== (savedGenerationOverride === null) ||
+      (!generationInherited &&
+        !hasSameSet(generationOverrideTags, savedGenerationOverride ?? EMPTY_LOCALES)));
   const generationOptions = useMemo(
     () =>
       [
@@ -150,14 +176,13 @@ function RepositorySettingsForm({
           ...selectedExclusions,
         ]),
       ]
-        .filter((tag) => tag !== generationSourceTag)
         .sort((first, second) => first.localeCompare(second))
         .map((tag) => ({ tag, label: resolveLocaleName(tag) })),
-    [locales.data, selectedExclusions, generationSourceTag, resolveLocaleName],
+    [locales.data, selectedExclusions, resolveLocaleName],
   );
   const saveGeneration = useMutation({
-    mutationFn: (tags: string[]) =>
-      updateRepositoryGenerationExcludedLocales(repositoryId as number, tags),
+    mutationFn: (tags: string[] | null) =>
+      updateRepositoryGenerationExclusionOverride(repositoryId as number, tags),
     onSuccess: async (saved) => {
       await queryClient.cancelQueries({ queryKey: generationQueryKey });
       queryClient.setQueryData(generationQueryKey, saved);
@@ -165,14 +190,8 @@ function RepositorySettingsForm({
     },
   });
   const generationDisabled =
-    generation.data === undefined ||
-    locales.data === undefined ||
-    !generationSourceTag ||
-    saveGeneration.isPending;
-  const effectiveExclusions =
-    globalGeneration.data !== undefined && generation.data !== undefined
-      ? [...new Set([...globalGeneration.data, ...selectedExclusions])].sort()
-      : null;
+    generation.data === undefined || locales.data === undefined || saveGeneration.isPending;
+  const effectiveExclusions = generation.data !== undefined ? [...selectedExclusions].sort() : null;
   const anySaving = save.isPending || saveContext.isPending || saveGeneration.isPending;
   const anyDirty = dirty || contextDirty || generationDirty;
 
@@ -229,30 +248,58 @@ function RepositorySettingsForm({
                 <h2 id="repository-locales-title">Translation locales</h2>
               </div>
               <p className="settings-page__hint">
-                Choose the target locales available for translation. Existing inheritance and
-                translation requirements are preserved. New locales inherit from the source locale.
+                Use the global list or define a complete list for this repository. An override
+                replaces the global list and does not receive later global changes.
+              </p>
+              <p className="settings-hint">
+                <Link to="/settings/system/translation-locales">
+                  Edit global translation locales
+                </Link>
               </p>
               {sourceTag ? (
                 <p className="settings-hint">
                   Source locale: {resolveLocaleName(sourceTag)} (<code>{sourceTag}</code>)
                 </p>
               ) : null}
+              <SingleSelectDropdown
+                label="Locale list"
+                buttonAriaLabel="Translation locale mode"
+                options={LOCALE_MODES}
+                value={inherited ? 'GLOBAL' : 'OVERRIDE'}
+                onChange={(mode) => {
+                  setDraft({ inherit: mode === 'GLOBAL', targetLocaleTags: overrideTags });
+                  save.reset();
+                }}
+                searchable={false}
+                disabled={disabled}
+              />
               <div className="settings-field">
                 <LocaleMultiSelect
                   label="Target locales"
                   options={localeOptions}
                   selectedTags={selectedTags}
                   onChange={(tags) => {
-                    setDraft(tags);
+                    setDraft({ inherit: false, targetLocaleTags: tags });
                     save.reset();
                   }}
-                  disabled={disabled}
+                  disabled={disabled || inherited}
                   showAllSelectedSummary={false}
                 />
                 <p className="settings-hint">
-                  Leave empty to remove all target locales. To remove an inherited parent locale,
-                  remove its dependent locales too.
+                  {inherited
+                    ? 'Changes to the global list apply automatically. The source locale is excluded.'
+                    : 'An empty override removes all target locales. To remove an inherited parent locale, remove its dependent locales too.'}
                 </p>
+                {settings.data ? (
+                  <p
+                    className="settings-hint"
+                    role="group"
+                    aria-label="Effective translation locales"
+                  >
+                    {dirty ? 'Target locales after saving: ' : 'Effective translation locales: '}
+                    {selectedTags.length > 0 ? selectedTags.join(', ') : 'None'}
+                  </p>
+                ) : null}
               </div>
               {settings.isLoading || locales.isLoading ? (
                 <p className="settings-hint" role="status">
@@ -289,7 +336,7 @@ function RepositorySettingsForm({
                   type="button"
                   className="settings-button settings-button--primary"
                   disabled={disabled || !dirty}
-                  onClick={() => save.mutate(selectedTags)}
+                  onClick={() => save.mutate(inherited ? null : overrideTags)}
                 >
                   {save.isPending ? 'Saving…' : 'Save changes'}
                 </button>
@@ -426,32 +473,49 @@ function RepositorySettingsForm({
               >
                 <span className="settings-field__label">Global exclusions</span>
                 <p className="settings-hint">
-                  {globalGeneration.data !== undefined
-                    ? globalGeneration.data.join(', ') || 'None'
+                  {generation.data !== undefined
+                    ? generation.data.globalLocaleTags.join(', ') || 'None'
                     : 'Unavailable'}
                 </p>
                 <p className="settings-hint">
-                  These apply to all repositories and cannot be re-enabled here.{' '}
+                  Repositories without an override use these exclusions.{' '}
                   <Link to="/settings/system/generation">Manage global exclusions</Link>.
                 </p>
               </div>
+              <SingleSelectDropdown
+                label="Exclusion list"
+                buttonAriaLabel="Generation exclusion mode"
+                options={EXCLUSION_MODES}
+                value={generationInherited ? 'GLOBAL' : 'OVERRIDE'}
+                onChange={(mode) => {
+                  setGenerationDraft({
+                    inherit: mode === 'GLOBAL',
+                    localeTags: generationOverrideTags,
+                  });
+                  saveGeneration.reset();
+                }}
+                searchable={false}
+                disabled={generationDisabled}
+              />
               <div className="settings-field">
-                <span className="settings-field__label">Additional repository exclusions</span>
+                <span className="settings-field__label">Excluded locales</span>
                 <LocaleMultiSelect
-                  label="Additional repository exclusions"
-                  buttonAriaLabel="Additional repository exclusions"
+                  label="Excluded locales"
+                  buttonAriaLabel="Repository generation exclusions"
                   options={generationOptions}
                   selectedTags={selectedExclusions}
                   onChange={(tags) => {
-                    setGenerationDraft(tags);
+                    setGenerationDraft({ inherit: false, localeTags: tags });
                     saveGeneration.reset();
                   }}
-                  disabled={generationDisabled}
+                  disabled={generationDisabled || generationInherited}
                   showAllSelectedSummary={false}
                 />
               </div>
               <p className="settings-hint">
-                Clearing these removes only repository exclusions. Global exclusions still apply.
+                {generationInherited
+                  ? 'Changes to global exclusions apply automatically.'
+                  : 'This complete list replaces global exclusions. An empty override removes generation exclusions for this repository.'}
               </p>
               <div
                 className="settings-field"
@@ -463,7 +527,7 @@ function RepositorySettingsForm({
                 </span>
                 <p className="settings-hint">
                   {effectiveExclusions === null
-                    ? 'Unavailable until both exclusion lists load.'
+                    ? 'Unavailable until generation settings load.'
                     : effectiveExclusions.join(', ') || 'None'}
                 </p>
               </div>
@@ -471,40 +535,29 @@ function RepositorySettingsForm({
                 Parallel pulls skip excluded locales. Other pulls fail if they request an excluded
                 locale.
               </p>
-              {generation.isLoading || globalGeneration.isLoading ? (
+              {generation.isLoading ? (
                 <p className="settings-hint" role="status">
                   Loading generation exclusions…
                 </p>
               ) : null}
-              {generation.isError || globalGeneration.isError ? (
+              {generation.isError ? (
                 <div className="settings-field">
                   <p className="settings-hint is-error" role="alert">
-                    {generation.error?.message ?? globalGeneration.error?.message}
+                    {generation.error.message}
                   </p>
                   <div className="settings-actions">
                     <button
                       type="button"
                       className="settings-button settings-button--ghost"
-                      disabled={
-                        generation.isFetching ||
-                        globalGeneration.isFetching ||
-                        saveGeneration.isPending
-                      }
+                      disabled={generation.isFetching || saveGeneration.isPending}
                       onClick={() => {
                         if (generation.isError) void generation.refetch();
-                        if (globalGeneration.isError) void globalGeneration.refetch();
                       }}
                     >
                       Retry generation exclusions
                     </button>
                   </div>
                 </div>
-              ) : null}
-              {!generationSourceTag && !settings.isLoading ? (
-                <p className="settings-hint">
-                  Load translation locales above to identify the protected source locale before
-                  editing exclusions.
-                </p>
               ) : null}
               {saveGeneration.isError ? (
                 <p className="settings-hint is-error" role="alert">
@@ -516,7 +569,9 @@ function RepositorySettingsForm({
                   type="button"
                   className="settings-button settings-button--primary"
                   disabled={generationDisabled || !generationDirty}
-                  onClick={() => saveGeneration.mutate(selectedExclusions)}
+                  onClick={() =>
+                    saveGeneration.mutate(generationInherited ? null : generationOverrideTags)
+                  }
                 >
                   {saveGeneration.isPending ? 'Saving exclusions…' : 'Save exclusions'}
                 </button>

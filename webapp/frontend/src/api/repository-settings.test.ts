@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchRepositoryTargetLocales,
   fetchRepositoryTranslationContext,
+  updateRepositoryTargetLocaleOverride,
   updateRepositoryTargetLocales,
   updateRepositoryTranslationContext,
 } from './repository-settings';
@@ -54,6 +55,45 @@ describe('repository target locales API', () => {
     await expect(updateRepositoryTargetLocales(7, [])).rejects.toThrow(
       'fr-CA still inherits from fr',
     );
+  });
+
+  it.each([
+    { overrideLocaleTags: null },
+    { overrideLocaleTags: [] },
+    { overrideLocaleTags: ['fr', 'ja'] },
+  ])(
+    'saves the full override $overrideLocaleTags while distinguishing inheritance from no targets',
+    async ({ overrideLocaleTags }) => {
+      const settings = {
+        sourceLocaleTag: 'en',
+        targetLocaleTags: overrideLocaleTags ?? ['fr'],
+        globalLocaleTags: ['fr'],
+        overrideLocaleTags,
+      };
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(settings));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(updateRepositoryTargetLocaleOverride(7, overrideLocaleTags)).resolves.toEqual(
+        settings,
+      );
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+        '/api/repositories/7/target-locales/override',
+        {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ overrideLocaleTags }),
+        },
+      );
+    },
+  );
+
+  it('preserves an override save error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(new Response('Locale conflict', { status: 409 })),
+    );
+    await expect(updateRepositoryTargetLocaleOverride(7, null)).rejects.toThrow('Locale conflict');
   });
 });
 

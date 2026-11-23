@@ -48,6 +48,31 @@ public class AiTranslateAutomationConfigServiceTest {
   }
 
   @Test
+  public void localeMembershipChangesInvalidateTheAutomationWatermarkWithoutChangingPolicy() {
+    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
+    ZonedDateTime previous = ZonedDateTime.now().minusDays(1);
+    entity.setLastModifiedDate(previous);
+    entity.setRepositoryIdsJson("[7]");
+    entity.setExcludedLocaleTagsByRepositoryIdJson("{\"7\":[\"fr\"]}");
+    stubConfig(entity);
+
+    service.markTranslationLocalesChanged();
+
+    assertTrue(entity.getLastModifiedDate().isAfter(previous));
+    assertEquals("[7]", entity.getRepositoryIdsJson());
+    assertEquals("{\"7\":[\"fr\"]}", entity.getExcludedLocaleTagsByRepositoryIdJson());
+    verify(repository).findAllForUpdate();
+    verify(repository).save(entity);
+  }
+
+  @Test
+  public void localeMembershipDoesNotRequireAutomationToHaveBeenConfigured() {
+    when(repository.findAllForUpdate()).thenReturn(List.of());
+    service.markTranslationLocalesChanged();
+    verify(repository, never()).save(any());
+  }
+
+  @Test
   public void updateConfigStoresOneRepositoryScopeMode() {
     AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     entity.setRepositoryIdsJson("[4,2]");

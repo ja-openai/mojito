@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -45,9 +46,9 @@ public class RepositoryGenerationWSTest {
   private final RepositoryGenerationSettingsRepository settingsRepository =
       mock(RepositoryGenerationSettingsRepository.class);
   private final Map<Long, RepositoryGenerationSettings> settingsRows = new HashMap<>();
+  private final GlobalGenerationService global = mock(GlobalGenerationService.class);
   private final RepositoryGenerationService service =
-      new RepositoryGenerationService(
-          repositories, locales, mock(GlobalGenerationService.class), settingsRepository);
+      new RepositoryGenerationService(repositories, locales, global, settingsRepository);
   private MockMvc mvc;
 
   @Before
@@ -58,6 +59,8 @@ public class RepositoryGenerationWSTest {
     Locale english = locale("en");
     repository.setSourceLocale(english);
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.of(repository));
+    when(repositories.findNoGraphByIdForUpdate(7L)).thenReturn(Optional.of(repository));
+    when(global.getExcludedLocaleTags()).thenReturn(List.of("ja-JP"));
     when(locales.findByBcp47Tag("en")).thenReturn(english);
     when(locales.findByBcp47Tag("fr-FR")).thenReturn(locale("fr-FR"));
     when(locales.findByBcp47Tag("FR-fr")).thenReturn(locale("fr-FR"));
@@ -71,6 +74,14 @@ public class RepositoryGenerationWSTest {
               settingsRows.put(saved.getRepositoryId(), saved);
               return saved;
             });
+    doAnswer(
+            invocation -> {
+              RepositoryGenerationSettings deleted = invocation.getArgument(0);
+              settingsRows.remove(deleted.getRepositoryId());
+              return null;
+            })
+        .when(settingsRepository)
+        .delete(any(RepositoryGenerationSettings.class));
     mvc = MockMvcBuilders.standaloneSetup(new RepositoryGenerationWS(service)).build();
   }
 
@@ -127,8 +138,7 @@ public class RepositoryGenerationWSTest {
   public void invalidInputsDoNotChangeOrSaveExistingExclusions() throws Exception {
     storeSettings(7L, List.of("ja-JP"));
     for (String payload :
-        List.of(
-            "null", "[null]", "[\" \"]", "[\"unknown\"]", "[\"en\"]", "[\"fr-FR\",\"unknown\"]")) {
+        List.of("null", "[null]", "[\" \"]", "[\"unknown\"]", "[\"fr-FR\",\"unknown\"]")) {
       mvc.perform(put(PATH).contentType(MediaType.APPLICATION_JSON).content(payload))
           .andExpect(status().isBadRequest());
       assertEquals(List.of("ja-JP"), settingsRows.get(7L).getExcludedLocaleTags());
@@ -140,16 +150,16 @@ public class RepositoryGenerationWSTest {
   @Test
   public void validationReportsTheFirstInvalidLocaleWithoutWritingSettings() {
     assertEquals(
-        "The source locale cannot be excluded from generation",
+        "Excluded locale tags must not be blank",
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.updateExcludedLocaleTags(7L, List.of("en", "unknown")))
+                () -> service.updateExcludedLocaleTags(7L, List.of(" ", "unknown")))
             .getMessage());
     assertEquals(
         "Unknown excluded locale: unknown",
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.updateExcludedLocaleTags(7L, List.of("unknown", "en")))
+                () -> service.updateExcludedLocaleTags(7L, List.of("unknown", " ")))
             .getMessage());
     verifyNoInteractions(settingsRepository);
   }
@@ -157,14 +167,28 @@ public class RepositoryGenerationWSTest {
   @Test
   public void missingAndDeletedRepositoriesReturnNotFound() throws Exception {
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.empty());
+    when(repositories.findNoGraphByIdForUpdate(7L)).thenReturn(Optional.empty());
     mvc.perform(get(PATH)).andExpect(status().isNotFound());
     mvc.perform(put(PATH).contentType(MediaType.APPLICATION_JSON).content("[]"))
+        .andExpect(status().isNotFound());
+    mvc.perform(get(PATH + "/settings")).andExpect(status().isNotFound());
+    mvc.perform(
+            put(PATH + "/override")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"overrideLocaleTags\":null}"))
         .andExpect(status().isNotFound());
 
     repository.setDeleted(true);
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.of(repository));
+    when(repositories.findNoGraphByIdForUpdate(7L)).thenReturn(Optional.of(repository));
     mvc.perform(get(PATH)).andExpect(status().isNotFound());
     mvc.perform(put(PATH).contentType(MediaType.APPLICATION_JSON).content("[]"))
+        .andExpect(status().isNotFound());
+    mvc.perform(get(PATH + "/settings")).andExpect(status().isNotFound());
+    mvc.perform(
+            put(PATH + "/override")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"overrideLocaleTags\":[]}"))
         .andExpect(status().isNotFound());
     verifyNoInteractions(settingsRepository);
   }
@@ -184,6 +208,80 @@ public class RepositoryGenerationWSTest {
     mapper.readerForUpdating(repository).readValue("{\"generationExcludedLocaleTags\":[]}");
     assertEquals(List.of("fr-FR"), settingsRows.get(7L).getExcludedLocaleTags());
     verifyNoInteractions(settingsRepository);
+  }
+
+  @Test
+  public void globalDefaultsApplyUntilReplacedAndNullRestoresLiveInheritance() throws Exception {
+    mvc.perform(get(PATH + "/settings"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.globalLocaleTags[0]").value("ja-JP"))
+        .andExpect(jsonPath("$.overrideLocaleTags").isEmpty())
+        .andExpect(jsonPath("$.effectiveLocaleTags[0]").value("ja-JP"));
+    assertEquals(java.util.Set.of("ja-JP"), service.getEffectiveExcludedLocaleTags(repository));
+
+    mvc.perform(
+            put(PATH + "/override")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"overrideLocaleTags\":[\"fr-FR\"]}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.overrideLocaleTags[0]").value("fr-FR"))
+        .andExpect(jsonPath("$.effectiveLocaleTags.length()").value(1))
+        .andExpect(jsonPath("$.effectiveLocaleTags[0]").value("fr-FR"));
+    when(global.getExcludedLocaleTags()).thenReturn(List.of("en", "ja-JP"));
+    assertEquals(java.util.Set.of("fr-FR"), service.getEffectiveExcludedLocaleTags(repository));
+
+    mvc.perform(
+            put(PATH + "/override")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"overrideLocaleTags\":null}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.overrideLocaleTags").isEmpty())
+        .andExpect(jsonPath("$.effectiveLocaleTags.length()").value(2));
+    assertFalse(settingsRows.containsKey(7L));
+    assertEquals(
+        java.util.Set.of("en", "ja-JP"), service.getEffectiveExcludedLocaleTags(repository));
+  }
+
+  @Test
+  public void explicitEmptyOverrideReenablesEvenGloballyExcludedSourceExports() throws Exception {
+    when(global.getExcludedLocaleTags()).thenReturn(List.of("en", "ja-JP"));
+    assertEquals(
+        java.util.Set.of("en", "ja-JP"), service.getEffectiveExcludedLocaleTags(repository));
+    mvc.perform(
+            put(PATH + "/override")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"overrideLocaleTags\":[]}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.overrideLocaleTags").isArray())
+        .andExpect(jsonPath("$.effectiveLocaleTags").isEmpty());
+    assertEquals(java.util.Set.of(), service.getEffectiveExcludedLocaleTags(repository));
+    assertEquals(List.of(), settingsRows.get(7L).getExcludedLocaleTags());
+
+    mvc.perform(put(PATH).contentType(MediaType.APPLICATION_JSON).content("[\"en\"]"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0]").value("en"));
+    assertEquals(java.util.Set.of("en"), service.getEffectiveExcludedLocaleTags(repository));
+    mvc.perform(put(PATH).contentType(MediaType.APPLICATION_JSON).content("[]"))
+        .andExpect(status().isOk());
+    assertEquals(java.util.Set.of(), service.getEffectiveExcludedLocaleTags(repository));
+    assertFalse(settingsRows.isEmpty());
+  }
+
+  @Test
+  public void invalidOverrideRequestsNeverResetAnExistingReplacement() throws Exception {
+    storeSettings(7L, List.of("fr-FR"));
+    for (String payload :
+        List.of(
+            "null",
+            "{}",
+            "{\"overrideLocaleTags\":[\"unknown\"]}",
+            "{\"overrideLocaleTags\":[null]}")) {
+      mvc.perform(put(PATH + "/override").contentType(MediaType.APPLICATION_JSON).content(payload))
+          .andExpect(status().isBadRequest());
+      assertEquals(List.of("fr-FR"), settingsRows.get(7L).getExcludedLocaleTags());
+    }
+    verify(settingsRepository, never()).save(any());
+    verify(settingsRepository, never()).delete(any(RepositoryGenerationSettings.class));
   }
 
   private void storeSettings(Long repositoryId, List<String> tags) {

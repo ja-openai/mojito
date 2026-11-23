@@ -2,6 +2,7 @@ package com.box.l10n.mojito.rest.repository;
 
 import com.box.l10n.mojito.service.repository.RepositoryLocaleCreationException;
 import com.box.l10n.mojito.service.repository.RepositoryTargetLocalesService;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -33,6 +34,15 @@ public class RepositoryTargetLocalesWS {
       @PathVariable Long repositoryId, @RequestBody List<String> tags)
       throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
     return service.updateTargetLocales(repositoryId, tags);
+  }
+
+  public record OverrideRequest(@JsonProperty(required = true) List<String> overrideLocaleTags) {}
+
+  @PutMapping("/override")
+  public RepositoryTargetLocalesResponse updateOverride(
+      @PathVariable Long repositoryId, @RequestBody OverrideRequest request)
+      throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
+    return service.updateOverride(repositoryId, request.overrideLocaleTags());
   }
 
   @ExceptionHandler({IllegalArgumentException.class, RepositoryLocaleCreationException.class})

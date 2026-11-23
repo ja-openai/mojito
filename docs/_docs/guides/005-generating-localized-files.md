@@ -58,24 +58,26 @@ bye = Goodbye.  Have a nice day!
 ### Withholding a locale from generation
 
 Administrators can open **System Settings → Localized file generation**, choose excluded locales,
-and select **Save changes**. The list applies to all current and future repositories. The picker
+and select **Save changes**. Repositories without an override use this list. The picker
 includes the full locale catalog, so exclusions can be saved before a locale is enabled on a repo.
 **Clear selection** followed by **Save changes** removes global exclusions; **Reset draft** discards
 unsaved edits. Locales remain available for translation, review, imports, and inheritance.
 
-For additional repository exclusions, open **System Settings → Repository settings**, select a
-repository, and use **File generation / pull**. This section shows the read-only global list, the
-repository's additional exclusions, and their effective union. Save changes in that section to
-update only repository exclusions; use its link to edit the system-wide list. An unsaved union is
-shown as a preview. Rules remain saved even when a locale is not a translation target, or is also
-globally excluded. Translation locales and AI automation locale exclusions are separate settings.
+For repository exclusions, open **System Settings → Repository settings**, select a repository,
+and use **File generation / pull**. Choose **Use global exclusions** to follow global changes, or
+**Override exclusions** to replace the global exclusions for this repository. An empty
+override excludes nothing, even when the global list is nonempty. Save changes in that section to
+update only this setting; use its link to edit the global list. Rules remain saved even when a
+locale is not a translation target. Translation locales and AI automation locale exclusions are
+separate settings.
 
-The API supports global settings and additional per-repository exclusions:
+The API supports global settings and complete per-repository overrides:
 
 | Scope | Endpoint |
 | --- | --- |
 | Global | `/api/generation-excluded-locales` |
-| Repository | `/api/repositories/{repositoryId}/generation-excluded-locales` |
+| Repository effective settings (GET) | `/api/repositories/{repositoryId}/generation-excluded-locales/settings` |
+| Repository override (PUT) | `/api/repositories/{repositoryId}/generation-excluded-locales/override` |
 
 Authenticated users can `GET` the saved list. Administrators can replace it with `PUT`, for example:
 
@@ -86,12 +88,22 @@ Content-Type: application/json
 ["he"]
 ```
 
-Lists start empty; `PUT []` clears that scope. Global and repository lists are combined, so clearing
-a repository list cannot override a global exclusion. Tags must exist in Mojito's locale catalog.
-Repository rules cannot exclude their source locale; global rules apply wherever a locale is
-requested, including as a source locale. Rules survive repository locale updates and re-onboarding.
+The repository settings response contains `globalLocaleTags`, `overrideLocaleTags`, and
+`effectiveLocaleTags`. Send `{"overrideLocaleTags":null}` to inherit or
+`{"overrideLocaleTags":[]}` to exclude nothing. A nonempty array replaces the entire exclusion list.
+The `overrideLocaleTags` property is required. The original repository GET/PUT endpoint without a
+suffix still accepts arrays: PUT now saves a complete override, and GET returns that override or
+`[]` when inheriting. Use the settings endpoint to distinguish those two states.
+
+Global lists start empty; global `PUT []` clears the global list. Tags must exist in Mojito's locale
+catalog. Both scopes may exclude the source locale when it is requested for export. Rules survive
+repository locale updates and re-onboarding.
 Matching uses the canonical locale, not the output filename alias: excluding `fr` does not exclude
 `fr-CA`.
+
+V134 preserves existing effective exclusions: repositories with additional exclusions receive an
+explicit override containing their previous global-plus-repository union; repositories with no
+additional exclusions inherit. Global edits subsequently affect only inheriting repositories.
 
 Existing Java and native CLIs need no update. Parallel pulls omit excluded locales, including
 explicit locale mappings and source-less pulls. If all requested locales are excluded, the pull

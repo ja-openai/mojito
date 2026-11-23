@@ -4,6 +4,7 @@ import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.rest.View;
 import com.box.l10n.mojito.service.drop.exporter.DropExporterType;
 import com.box.l10n.mojito.service.repository.RepositoryService;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.*;
@@ -128,6 +129,19 @@ public class Repository extends AuditableEntity {
   @Column(name = "hidden", nullable = false)
   @JsonView(View.Repository.class)
   private Boolean hidden = false;
+
+  /** Explicit membership is independent from the global translation-locale list. */
+  @Column(name = "target_locales_override", nullable = false)
+  @JsonIgnore
+  private boolean targetLocalesOverride;
+
+  public boolean isTargetLocalesOverride() {
+    return targetLocalesOverride;
+  }
+
+  public void setTargetLocalesOverride(boolean targetLocalesOverride) {
+    this.targetLocalesOverride = targetLocalesOverride;
+  }
 
   public User getCreatedByUser() {
     return createdByUser;

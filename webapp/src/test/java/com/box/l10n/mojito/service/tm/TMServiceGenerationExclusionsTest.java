@@ -87,18 +87,32 @@ public class TMServiceGenerationExclusionsTest {
   }
 
   @Test
-  public void clearingGlobalExclusionsKeepsRepositoryExclusions() throws Exception {
+  public void repositoryOverrideReplacesRatherThanAddsToGlobalExclusions() throws Exception {
     Repository repository = repository(7L);
     excludeLocales(repository, List.of("ja"));
     when(global.getExcludedLocaleTags()).thenReturn(List.of("fr"));
-    assertThatThrownBy(() -> generate(asset(repository), "fr", null))
-        .isInstanceOf(LocaleGenerationExcludedException.class);
+    assertThat(generate(asset(repository), "fr", null)).isEqualTo("{}");
     assertThatThrownBy(() -> generate(asset(repository), "ja", null))
         .isInstanceOf(LocaleGenerationExcludedException.class);
 
     when(global.getExcludedLocaleTags()).thenReturn(List.of());
     assertThat(generate(asset(repository), "fr", null)).isEqualTo("{}");
     assertThatThrownBy(() -> generate(asset(repository), "ja", null))
+        .isInstanceOf(LocaleGenerationExcludedException.class);
+  }
+
+  @Test
+  public void explicitEmptyOverrideAllowsSourceExportsExcludedByTheGlobalList() throws Exception {
+    Repository repository = repository(7L);
+    repository.setSourceLocale(locale("fr").getLocale());
+    when(global.getExcludedLocaleTags()).thenReturn(List.of("fr"));
+    assertThatThrownBy(() -> generate(asset(repository), "fr", null))
+        .isInstanceOf(LocaleGenerationExcludedException.class);
+
+    excludeLocales(repository, List.of());
+    assertThat(generate(asset(repository), "fr", null)).isEqualTo("{}");
+    excludeLocales(repository, List.of("fr"));
+    assertThatThrownBy(() -> generate(asset(repository), "fr", null))
         .isInstanceOf(LocaleGenerationExcludedException.class);
   }
 

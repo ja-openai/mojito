@@ -248,6 +248,20 @@ public class AiTranslateAutomationConfigService {
         savedRelatedStringsTypes);
   }
 
+  /** Reconsider untranslated backlog after target membership changes without editing policy. */
+  @Transactional
+  public void markTranslationLocalesChanged() {
+    List<AiTranslateAutomationConfigEntity> configs = repository.findAllForUpdate();
+    // Embedded installations can use repository locales without configuring automation.
+    if (configs.isEmpty()) return;
+    if (configs.size() != 1) {
+      throw new IllegalStateException("Expected one AI translation automation configuration row");
+    }
+    AiTranslateAutomationConfigEntity entity = configs.get(0);
+    entity.setLastModifiedDate(ZonedDateTime.now());
+    repository.save(entity);
+  }
+
   private Map<Long, String> decodeRelatedStringsTypes(String json) {
     if (json == null || json.isBlank()) {
       return Map.of();

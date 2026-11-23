@@ -134,6 +134,34 @@ The default server configuration of {{ site.mojito_green }} to run on port 8080.
 
 	server.port=8080
 
+### Translation locales
+
+Administrators configure the shared target locale list under **System Settings → Translation
+locales**. In **Repository settings → Translation locales**, choose **Use global locales** or
+**Override locale list**. An override replaces the entire global list; it does not add to it.
+An empty override means no translation targets. Each repository's source locale is omitted
+from the inherited list.
+
+Global edits update the actual membership of inheriting repositories. Retained locale IDs,
+locale-parent relationships and partial-translation requirements are preserved. New targets
+inherit from the source and require full translation. A save that would remove a parent still
+needed by a retained child fails atomically, leaving the global list and repository lists intact.
+Membership changes also mark the AI translation automation configuration as changed, so the next
+sweep reconsiders repositories previously recorded as having no remaining work.
+
+Use `GET`/`PUT /api/translation-locales` for the global array.
+`GET /api/repositories/{id}/target-locales` returns `sourceLocaleTag`, effective `targetLocaleTags`,
+`globalLocaleTags` and `overrideLocaleTags`. Send `{"overrideLocaleTags":null}` to
+`PUT /api/repositories/{id}/target-locales/override` to inherit, or send a complete array in that
+property to override. Omitting the property is rejected. The original array endpoint,
+`PUT /api/repositories/{id}/target-locales`, remains supported and selects an explicit override.
+
+The global list starts empty. Migration V133 preserves existing repositories' lists as explicit
+overrides; it does not enroll them in the new default. New ordinary repositories inherit unless
+created with explicit locales. Managed glossary repositories retain explicit membership.
+Choose a global list before switching existing repositories to inheritance. File-generation
+exclusions are a separate setting and do not remove translation or review access.
+
 ### AI translation context
 
 AI Translate uses `USAGES` for every repository by default. Configure repository overrides under

@@ -60,3 +60,13 @@ CREATE TABLE IF NOT EXISTS repository_generation_settings (
     repository_id BIGINT NOT NULL PRIMARY KEY,
     excluded_locale_tags_json LONGVARCHAR NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS translation_locale_settings (
+    id BIGINT NOT NULL PRIMARY KEY,
+    target_locale_tags_json LONGVARCHAR NOT NULL
+);
+MERGE INTO translation_locale_settings AS settings
+USING (VALUES (1, '[]')) AS defaults (id, target_locale_tags_json)
+ON settings.id = defaults.id
+WHEN NOT MATCHED THEN INSERT (id, target_locale_tags_json)
+    VALUES (defaults.id, defaults.target_locale_tags_json);

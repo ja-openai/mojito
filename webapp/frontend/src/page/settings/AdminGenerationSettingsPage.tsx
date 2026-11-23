@@ -51,6 +51,7 @@ function GenerationSettingsForm() {
       await queryClient.cancelQueries({ queryKey: QUERY_KEY });
       queryClient.setQueryData(QUERY_KEY, saved);
       setDraft(null);
+      void queryClient.invalidateQueries({ queryKey: ['repository-generation-excluded-locales'] });
     },
   });
   const disabled = settings.data === undefined || locales.data === undefined || save.isPending;
@@ -74,9 +75,9 @@ function GenerationSettingsForm() {
             <h2 id="generation-exclusions-title">Excluded locales</h2>
           </div>
           <p className="settings-page__hint">
-            Exclude locales from localized file generation across all repositories, including
-            locales added to a repository later. Translations and review remain available. Existing
-            generated files are not deleted.
+            Choose exclusions for repositories using the global list, including locales added later.
+            Repositories with an override keep their own complete exclusion list. Translations and
+            review remain available. Existing generated files are not deleted.
           </p>
           <p className="settings-hint is-warning">
             Parallel pulls skip excluded locales. Other pulls fail if they request an excluded
@@ -93,7 +94,8 @@ function GenerationSettingsForm() {
               showAllSelectedSummary={false}
             />
             <p className="settings-hint">
-              Leave empty to remove global exclusions. Repository-specific exclusions still apply.
+              Leave empty to remove exclusions for inheriting repositories. Repository overrides
+              remain unchanged.
             </p>
           </div>
           {settings.isLoading || locales.isLoading ? (

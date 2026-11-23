@@ -130,13 +130,24 @@ public class GenerateMultiLocalizedAssetJobTest {
   }
 
   @Test
-  public void globalAndRepositoryExclusionsCanTogetherExcludeAllChildren() throws Exception {
+  public void repositoryOverrideCanAllowAChildExcludedGlobally() throws Exception {
     when(global.getExcludedLocaleTags()).thenReturn(List.of("locale-4"));
     excludeLocales(List.of("locale-3"));
 
-    assertThat(job.call(input).getGenerateLocalizedAssetJobIds()).isEmpty();
-    verify(global).getExcludedLocaleTags();
-    verifyNoInteractions(scheduler);
+    assertThat(job.call(input).getGenerateLocalizedAssetJobIds()).containsOnlyKeys("alias");
+    verify(scheduler).scheduleJob(any());
+  }
+
+  @Test
+  public void explicitEmptyOverrideAllowsAllChildrenIncludingAGloballyExcludedSource()
+      throws Exception {
+    when(global.getExcludedLocaleTags()).thenReturn(List.of("locale-3", "locale-4"));
+    repository.setSourceLocale(
+        job.repositoryLocaleRepository.findByRepositoryIdAndLocaleId(1L, 3L).getLocale());
+    excludeLocales(List.of());
+    assertThat(job.call(input).getGenerateLocalizedAssetJobIds())
+        .containsOnlyKeys("locale-3", "alias");
+    verify(scheduler, times(2)).scheduleJob(any());
   }
 
   @Test

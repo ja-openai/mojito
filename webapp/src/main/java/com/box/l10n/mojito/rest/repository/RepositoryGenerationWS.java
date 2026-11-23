@@ -1,6 +1,8 @@
 package com.box.l10n.mojito.rest.repository;
 
 import com.box.l10n.mojito.service.repository.RepositoryGenerationService;
+import com.box.l10n.mojito.service.repository.RepositoryGenerationService.Settings;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +28,25 @@ public class RepositoryGenerationWS {
       throws RepositoryWithIdNotFoundException {
     return repositoryGenerationService.getExcludedLocaleTags(repositoryId);
   }
+
+  @GetMapping("/settings")
+  public Settings getSettings(@PathVariable Long repositoryId)
+      throws RepositoryWithIdNotFoundException {
+    return repositoryGenerationService.getSettings(repositoryId);
+  }
+
+  @PutMapping("/override")
+  public Settings updateOverride(
+      @PathVariable Long repositoryId, @RequestBody OverrideRequest request)
+      throws RepositoryWithIdNotFoundException {
+    try {
+      return repositoryGenerationService.updateOverride(repositoryId, request.overrideLocaleTags());
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+    }
+  }
+
+  public record OverrideRequest(@JsonProperty(required = true) List<String> overrideLocaleTags) {}
 
   @PutMapping
   public List<String> updateExcludedLocaleTags(

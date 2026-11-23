@@ -78,17 +78,29 @@ Repository settings
   and File generation / pull. Each section has its own save, reset, loading, and error state.
   Saving one section preserves the others' drafts. Switching repositories confirms discarding
   unsaved changes from any section and is disabled while any section is saving.
-- Target locale reads and writes use `/api/repositories/{id}/target-locales`, avoiding the legacy
-  whole-repository update. The source locale, retained targets' inheritance and partial-translation
-  flags, integrity checkers, and generation exclusions are preserved. New targets inherit from
-  the source and require full translation. Removing a parent needed by a retained child is rejected.
+- `/settings/system/translation-locales` manages the global translation locale list. Repository
+  Translation locales chooses **Use global locales** or **Override locale list**, with a complete
+  replacement list; an empty override means no target locales. Global changes update inherited
+  repositories' actual locale membership, excluding each repository's source locale. Existing
+  repositories migrate as explicit overrides; new ordinary repositories inherit an initially
+  empty global list. Managed glossary repositories keep explicit locale membership.
+- Target locale reads use `/api/repositories/{id}/target-locales`; override writes use its
+  `/override` endpoint with `overrideLocaleTags` (null inherits, an array replaces). The legacy
+  array PUT remains an explicit replacement. The source locale, retained targets' inheritance
+  and partial-translation flags, integrity checkers, and generation exclusions are preserved.
+  New targets inherit from the source and require full translation. Removing a parent needed
+  by a retained child is rejected; global saves validate every inherited repository atomically.
 - Translation context uses the narrow `/api/repositories/{id}/translation-context` endpoint. It
   displays the saved override, server fallback, and effective related-string mode. Use server
   default removes the override; `NONE` explicitly disables related strings. These defaults apply
   to AI Translate callers beyond scheduled automation. See [AI translation quality](032-ai-translation-quality.md#repository-context-defaults).
-- File generation / pull displays global exclusions, editable additional repository exclusions,
-  and their effective union. Global exclusions remain editable on the separate system-wide page.
-  Repository saves use the existing `/api/repositories/{id}/generation-excluded-locales` endpoint;
-  they cannot re-enable globally excluded locales. Rules outside current target membership and
-  overlapping global/repository rules remain saved. Unsaved effective exclusions are labeled as
-  a preview. Translation membership and AI automation locale exclusions remain separate controls.
+- File generation / pull uses the same inherit-or-replace choice for exclusions. A complete
+  repository override can re-enable globally excluded locales; an empty override excludes none.
+  Global exclusions remain editable on the separate system-wide page. Repository settings reads
+  use `/api/repositories/{id}/generation-excluded-locales/settings`; `/override` writes accept
+  `overrideLocaleTags` (null inherits, an array replaces). Rules can include any catalog locale,
+  including the source, because generation can explicitly export a source locale. Migration
+  preserves existing effective exclusions by freezing nonempty old additional lists with their
+  global exclusions; repositories without additions inherit. Rules outside current target
+  membership remain saved. Unsaved effective exclusions are labeled as a preview. Translation
+  membership and AI automation locale exclusions remain separate controls.
