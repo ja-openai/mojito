@@ -15,10 +15,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.box.l10n.mojito.entity.GlobalSettings;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
+import com.box.l10n.mojito.json.ObjectMapper;
+import com.box.l10n.mojito.rest.repository.GlobalTranslationLocalesWS;
 import com.box.l10n.mojito.rest.repository.RepositoryTargetLocalesWS;
+import com.box.l10n.mojito.service.glossary.GlossaryRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,10 +49,15 @@ public class RepositoryTargetLocalesTest {
   private final RepositoryRepository repositories = mock(RepositoryRepository.class);
   private final LocaleService locales = mock(LocaleService.class);
   private final RepositoryService repositoryService = mock(RepositoryService.class);
+  private final GlobalSettingsRepository globalSettingsRepository =
+      mock(GlobalSettingsRepository.class);
+  private final GlossaryRepository glossaryRepository = mock(GlossaryRepository.class);
+  private final GlobalSettings globalSettings = new GlobalSettings();
   private final Repository repository = new Repository();
   private final Map<String, Locale> catalog = new LinkedHashMap<>();
   private final RepositoryTargetLocalesService targetLocales =
-      new RepositoryTargetLocalesService(repositories, locales, repositoryService);
+      new RepositoryTargetLocalesService(
+          repositories, locales, repositoryService, globalSettingsRepository, glossaryRepository);
   private MockMvc mvc;
 
   @Before
@@ -66,14 +75,35 @@ public class RepositoryTargetLocalesTest {
                         locale -> locale.getBcp47Tag().equalsIgnoreCase(invocation.getArgument(0)))
                     .findFirst()
                     .orElse(null));
+    when(globalSettingsRepository.readForMembershipChange()).thenReturn(globalSettings);
+    when(globalSettingsRepository.lockForTranslationLocaleChange()).thenReturn(globalSettings);
+    when(globalSettingsRepository.findById(GlobalSettings.ID))
+        .thenReturn(Optional.of(globalSettings));
     repository.setId(7L);
+    repository.overrideTargetLocales(true);
     repository.setSourceLocale(catalog.get("en"));
     RepositoryLocale root = addExisting("en", null, false);
     RepositoryLocale french = addExisting("fr", root, true);
     addExisting("fr-CA", french, false);
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.of(repository));
     when(repositories.findNoGraphByIdForUpdate(7L)).thenReturn(Optional.of(repository));
-    mvc = MockMvcBuilders.standaloneSetup(new RepositoryTargetLocalesWS(targetLocales)).build();
+    mvc =
+        MockMvcBuilders.standaloneSetup(
+                new RepositoryTargetLocalesWS(targetLocales),
+                new GlobalTranslationLocalesWS(targetLocales))
+            .build();
+  }
+
+  @Test
+  public void repositoryJsonKeepsTheTargetLocaleOverridePrivate() throws Exception {
+    var mapper = ObjectMapper.withNoFailOnUnknownProperties();
+    var entity = new Repository();
+    entity.overrideTargetLocales(true);
+
+    assertThat(mapper.readTree(mapper.writeValueAsBytes(entity)).has("targetLocalesOverride"))
+        .isFalse();
+    mapper.readerForUpdating(entity).readValue("{\"targetLocalesOverride\":false}");
+    assertThat(entity.overridesTargetLocales()).isTrue();
   }
 
   @Test
@@ -198,5 +228,60 @@ public class RepositoryTargetLocalesTest {
         new RepositoryLocale(repository, catalog.get(tag), fullyTranslated, parent);
     repository.getRepositoryLocales().add(locale);
     return locale;
+  }
+
+  @Test
+  public void nullOverrideInheritsGlobalWhileEmptyOverrideIsExplicitlyEmpty() throws Exception {
+    globalSettings.setTranslationTargetLocaleTags(List.of("en", "fr", "fr-CA", "ja"));
+    mvc.perform(
+            put(PATH + "/override")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"overrideLocaleTags\":null}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.targetLocaleTags").value(contains("fr", "fr-CA", "ja")))
+        .andExpect(jsonPath("$.globalLocaleTags").value(contains("en", "fr", "fr-CA", "ja")))
+        .andExpect(jsonPath("$.overrideLocaleTags").value(org.hamcrest.Matchers.nullValue()));
+    assertThat(repository.overridesTargetLocales()).isFalse();
+    verify(repositoryService)
+        .updateRepositoryTargetLocales(repository, Set.of("fr", "fr-CA", "ja"));
+
+    mvc.perform(
+            put(PATH + "/override")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"overrideLocaleTags\":[]}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.targetLocaleTags").isEmpty())
+        .andExpect(jsonPath("$.overrideLocaleTags").isEmpty());
+    assertThat(repository.overridesTargetLocales()).isTrue();
+  }
+
+  @Test
+  public void visibleGlossaryKeepsItsManagedLocaleList() throws Exception {
+    when(glossaryRepository.existsByBackingRepositoryId(7L)).thenReturn(true);
+    mvc.perform(
+            put(PATH + "/override")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"overrideLocaleTags\":null}"))
+        .andExpect(status().isBadRequest());
+    assertThat(repository.overridesTargetLocales()).isTrue();
+    verifyNoInteractions(repositoryService);
+  }
+
+  @Test
+  public void missingOverridePropertyDoesNotImplicitlyResetToGlobal() throws Exception {
+    mvc.perform(put(PATH + "/override").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isBadRequest());
+    verifyNoInteractions(repositoryService);
+    assertThat(repository.overridesTargetLocales()).isTrue();
+  }
+
+  @Test
+  public void globalLocaleEndpointAcceptsTheCanonicalizedList() throws Exception {
+    mvc.perform(
+            put("/api/translation-locales")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("[\" fr \",\"FR\",\"ja\"]"))
+        .andExpect(status().isOk())
+        .andExpect(content().json("[\"fr\",\"ja\"]"));
   }
 }

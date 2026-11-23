@@ -9,7 +9,7 @@ import {
   updateGenerationExcludedLocales,
 } from '../../api/generation-settings';
 import { fetchLocales } from '../../api/locales';
-import { AdminGenerationSettingsPage } from './AdminGenerationSettingsPage';
+import { AdminGlobalLocaleSettingsPage } from './AdminGlobalLocaleSettingsPage';
 
 let currentRole = 'ROLE_ADMIN';
 
@@ -30,7 +30,10 @@ function renderPage() {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/settings/system/generation']}>
         <Routes>
-          <Route path="/settings/system/generation" element={<AdminGenerationSettingsPage />} />
+          <Route
+            path="/settings/system/generation"
+            element={<AdminGlobalLocaleSettingsPage setting="generation" />}
+          />
           <Route path="/settings/me" element={<h1>My settings destination</h1>} />
         </Routes>
       </MemoryRouter>

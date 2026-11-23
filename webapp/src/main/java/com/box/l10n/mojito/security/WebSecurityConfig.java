@@ -322,6 +322,8 @@ public class WebSecurityConfig {
                 .requestMatchers(
                     HttpMethod.PUT,
                     "/api/repositories/*/target-locales",
+                    "/api/repositories/*/target-locales/override",
+                    "/api/translation-locales",
                     "/api/repositories/*/generation-excluded-locales",
                     "/api/repositories/*/generation-excluded-locales/override",
                     "/api/generation-excluded-locales")

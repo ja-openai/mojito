@@ -134,6 +134,23 @@ The default server configuration of {{ site.mojito_green }} to run on port 8080.
 
 	server.port=8080
 
+### Translation locales
+
+Under **System Settings → Translation locales**, administrators set the target locales for
+repositories that inherit the global list. A repository skips its own source locale.
+In **Repository settings → Translation locales**, choose **Override locale list** to supply
+a complete replacement. An empty override gives that repository no translation targets.
+
+The global list starts empty. Existing repositories keep their target lists as explicit
+overrides on upgrade. New ordinary repositories inherit the global list unless given their
+own targets. Managed glossary repositories keep their explicit targets.
+
+Use `GET` and `PUT /api/translation-locales` to read or save the global array of tags.
+`GET /api/repositories/{id}/target-locales` returns the effective, global and override lists.
+Send `{"overrideLocaleTags":null}` to `PUT /api/repositories/{id}/target-locales/override`
+to inherit, or supply an array to replace the list. The original array PUT at
+`/api/repositories/{id}/target-locales` still saves an explicit target list.
+
 ### AI translation context
 
 AI Translate uses `USAGES` for every repository by default. Configure repository overrides under

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchRepositoryTargetLocales,
   fetchRepositoryTranslationContext,
-  updateRepositoryTargetLocales,
+  updateRepositoryTargetLocaleOverride,
   updateRepositoryTranslationContext,
 } from './repository-settings';
 
@@ -23,23 +23,6 @@ describe('repository target locales API', () => {
     });
   });
 
-  it.each([{ tags: ['fr', 'ja'] }, { tags: [] }])(
-    'saves a raw target list without patching repository metadata',
-    async ({ tags }) => {
-      const settings = { sourceLocaleTag: 'en', targetLocaleTags: tags };
-      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(settings));
-      vi.stubGlobal('fetch', fetchMock);
-
-      await expect(updateRepositoryTargetLocales(7, tags)).resolves.toEqual(settings);
-      expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/repositories/7/target-locales', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(tags),
-      });
-    },
-  );
-
   it('preserves server errors for reads and writes', async () => {
     vi.stubGlobal(
       'fetch',
@@ -51,10 +34,41 @@ describe('repository target locales API', () => {
     );
 
     await expect(fetchRepositoryTargetLocales(7)).rejects.toThrow('fr-CA still inherits from fr');
-    await expect(updateRepositoryTargetLocales(7, [])).rejects.toThrow(
+    await expect(updateRepositoryTargetLocaleOverride(7, [])).rejects.toThrow(
       'fr-CA still inherits from fr',
     );
   });
+
+  it.each([
+    { overrideLocaleTags: null },
+    { overrideLocaleTags: [] },
+    { overrideLocaleTags: ['fr', 'ja'] },
+  ])(
+    'saves the full override $overrideLocaleTags while distinguishing inheritance from no targets',
+    async ({ overrideLocaleTags }) => {
+      const settings = {
+        sourceLocaleTag: 'en',
+        targetLocaleTags: overrideLocaleTags ?? ['fr'],
+        globalLocaleTags: ['fr'],
+        overrideLocaleTags,
+      };
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(settings));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(updateRepositoryTargetLocaleOverride(7, overrideLocaleTags)).resolves.toEqual(
+        settings,
+      );
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+        '/api/repositories/7/target-locales/override',
+        {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ overrideLocaleTags }),
+        },
+      );
+    },
+  );
 });
 
 describe('repository translation context API', () => {

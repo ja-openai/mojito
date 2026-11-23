@@ -264,6 +264,18 @@ export function AdminSettingsPage() {
                 type="button"
                 className="settings-directory__card"
                 onClick={() => {
+                  void navigate('/settings/system/translation-locales');
+                }}
+              >
+                <div className="settings-directory__title">Global translation locales</div>
+                <div className="settings-directory__description">
+                  Set the default target locales for repositories without an override.
+                </div>
+              </button>
+              <button
+                type="button"
+                className="settings-directory__card"
+                onClick={() => {
                   void navigate('/settings/system/generation');
                 }}
               >

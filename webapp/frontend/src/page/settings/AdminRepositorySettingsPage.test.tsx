@@ -15,7 +15,7 @@ import {
   fetchRepositoryTranslationContext,
   type RepositoryTargetLocales,
   type RepositoryTranslationContext,
-  updateRepositoryTargetLocales,
+  updateRepositoryTargetLocaleOverride,
   updateRepositoryTranslationContext,
 } from '../../api/repository-settings';
 import { AdminRepositorySettingsPage } from './AdminRepositorySettingsPage';
@@ -26,7 +26,7 @@ vi.mock('../../api/locales', () => ({ fetchLocales: vi.fn() }));
 vi.mock('../../api/repositories', () => ({ fetchRepositories: vi.fn() }));
 vi.mock('../../api/repository-settings', () => ({
   fetchRepositoryTargetLocales: vi.fn(),
-  updateRepositoryTargetLocales: vi.fn(),
+  updateRepositoryTargetLocaleOverride: vi.fn(),
   fetchRepositoryTranslationContext: vi.fn(),
   updateRepositoryTranslationContext: vi.fn(),
 }));
@@ -82,6 +82,21 @@ function renderPage() {
   return queryClient;
 }
 
+function targetSettings(
+  targetLocaleTags: string[],
+  overrideLocaleTags: string[] | null = targetLocaleTags,
+  globalLocaleTags = ['en', 'fr', 'ja'],
+): RepositoryTargetLocales {
+  return { sourceLocaleTag: 'en', targetLocaleTags, overrideLocaleTags, globalLocaleTags };
+}
+
+const localeModeButton = () => screen.getByRole('button', { name: 'Translation locale mode' });
+async function chooseLocaleMode(name: string) {
+  await waitFor(() => expect(localeModeButton()).toBeEnabled());
+  await userEvent.click(localeModeButton());
+  await userEvent.click(screen.getByRole('button', { name }));
+}
+
 const repositoryButton = () => screen.getByRole('button', { name: 'Repository' });
 const localeButton = () => screen.getByRole('button', { name: 'Target locales' });
 const saveButton = () => screen.getByRole('button', { name: 'Save changes' });
@@ -89,7 +104,7 @@ const french = () => screen.getByRole('checkbox', { name: /^French\s*fr\b/ });
 const canadianFrench = () => screen.getByRole('checkbox', { name: /^French \(Canada\)\s*fr-CA\b/ });
 const japanese = () => screen.getByRole('checkbox', { name: /^Japanese\s*ja\b/ });
 
-async function chooseRepository(name = 'First repository') {
+async function chooseRepository(name: string | RegExp = 'First repository') {
   await waitFor(() => expect(repositoryButton()).toBeEnabled());
   await userEvent.click(repositoryButton());
   await userEvent.click(screen.getByRole('button', { name }));
@@ -122,13 +137,10 @@ describe('AdminRepositorySettingsPage', () => {
       ['en', 'fr', 'fr-CA', 'ja'].map((bcp47Tag) => ({ bcp47Tag })),
     );
     vi.mocked(fetchRepositoryTargetLocales).mockImplementation((id) =>
-      Promise.resolve({
-        sourceLocaleTag: 'en',
-        targetLocaleTags: id === 7 ? ['fr', 'fr-CA'] : ['ja'],
-      }),
+      Promise.resolve(targetSettings(id === 7 ? ['fr', 'fr-CA'] : ['ja'])),
     );
-    vi.mocked(updateRepositoryTargetLocales).mockImplementation((_id, targetLocaleTags) =>
-      Promise.resolve({ sourceLocaleTag: 'en', targetLocaleTags }),
+    vi.mocked(updateRepositoryTargetLocaleOverride).mockImplementation((_id, overrideLocaleTags) =>
+      Promise.resolve(targetSettings(overrideLocaleTags ?? ['fr', 'ja'], overrideLocaleTags)),
     );
   });
 
@@ -149,16 +161,37 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(canadianFrench());
     await userEvent.click(japanese());
     await userEvent.click(localeButton());
-    expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     await userEvent.click(saveButton());
 
     await waitFor(() => expect(saveButton()).toBeDisabled());
-    expect(vi.mocked(updateRepositoryTargetLocales).mock.calls[0]).toEqual([7, ['fr', 'ja']]);
+    expect(vi.mocked(updateRepositoryTargetLocaleOverride).mock.calls[0]).toEqual([
+      7,
+      ['fr', 'ja'],
+    ]);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['repositories'] });
     await userEvent.click(localeButton());
     expect(french()).toBeChecked();
     expect(japanese()).toBeChecked();
     expect(canadianFrench()).not.toBeChecked();
+  });
+
+  it('keeps glossary targets explicit while allowing generation inheritance', async () => {
+    vi.mocked(fetchRepositories).mockResolvedValue([
+      { id: 7, name: 'First repository', isGlossary: true },
+    ]);
+    renderPage();
+    await chooseRepository(/First repository.*Glossary/);
+    await waitFor(() => expect(localeButton()).toBeEnabled());
+    expect(
+      screen.queryByRole('button', { name: 'Translation locale mode' }),
+    ).not.toBeInTheDocument();
+    expect(localeButton()).toBeEnabled();
+    await chooseGenerationMode('Use global exclusions');
+    await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
+    await screen.findByText('Exclusions saved.');
+    expect(updateRepositoryGenerationExclusionOverride).toHaveBeenCalledWith(7, null);
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
   });
 
   it('supports clearing all targets and resetting an unsaved draft', async () => {
@@ -168,7 +201,7 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(localeButton());
     await userEvent.click(screen.getByRole('button', { name: 'Reset draft' }));
     expect(saveButton()).toBeDisabled();
-    expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     await userEvent.click(localeButton());
     expect(french()).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
@@ -176,11 +209,110 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(saveButton());
 
     await waitFor(() => expect(saveButton()).toBeDisabled());
-    expect(vi.mocked(updateRepositoryTargetLocales).mock.calls[0]).toEqual([7, []]);
+    expect(vi.mocked(updateRepositoryTargetLocaleOverride).mock.calls[0]).toEqual([7, []]);
+    expect(localeModeButton()).toHaveTextContent('Override locale list');
+  });
+
+  it('shows inherited targets without the source and seeds a complete override from the global list', async () => {
+    vi.mocked(fetchRepositoryTargetLocales).mockResolvedValue(targetSettings(['fr', 'ja'], null));
+    renderPage();
+    await chooseRepository();
+    await waitFor(() => expect(localeModeButton()).toBeEnabled());
+    expect(localeModeButton()).toHaveTextContent('Use global locales');
+    expect(localeButton()).toBeDisabled();
+    expect(screen.getByRole('group', { name: 'Effective translation locales' })).toHaveTextContent(
+      'Effective translation locales: fr, ja',
+    );
+    expect(screen.getByRole('link', { name: 'Edit global translation locales' })).toHaveAttribute(
+      'href',
+      '/settings/system/translation-locales',
+    );
+    await chooseLocaleMode('Override locale list');
+    await userEvent.click(localeButton());
+    expect(french()).toBeChecked();
+    expect(japanese()).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: /^English\s*en\b/ })).not.toBeInTheDocument();
+    await userEvent.click(french());
+    await userEvent.click(localeButton());
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(saveButton()).toBeDisabled());
+    expect(updateRepositoryTargetLocaleOverride).toHaveBeenLastCalledWith(7, ['ja']);
+    expect(localeModeButton()).toHaveTextContent('Override locale list');
+  });
+
+  it('saves global inheritance as null and retains that choice after a failed save', async () => {
+    vi.mocked(updateRepositoryTargetLocaleOverride).mockRejectedValueOnce(
+      new Error('Locale update rejected'),
+    );
+    await loadedPage();
+    await chooseLocaleMode('Use global locales');
+    expect(localeButton()).toBeDisabled();
+    await userEvent.click(saveButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Locale update rejected');
+    expect(localeModeButton()).toHaveTextContent('Use global locales');
+    expect(saveButton()).toBeEnabled();
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(saveButton()).toBeDisabled());
+    expect(vi.mocked(updateRepositoryTargetLocaleOverride).mock.calls).toEqual([
+      [7, null],
+      [7, null],
+    ]);
+    expect(localeButton()).toBeDisabled();
+  });
+
+  it('preserves an override draft when switching modes and resets to the latest inherited list', async () => {
+    vi.mocked(fetchRepositoryTargetLocales).mockResolvedValue(targetSettings(['fr', 'ja'], null));
+    const queryClient = renderPage();
+    await chooseRepository();
+    await chooseLocaleMode('Override locale list');
+    await userEvent.click(localeButton());
+    await userEvent.click(french());
+    await userEvent.click(localeButton());
+    await chooseLocaleMode('Use global locales');
+    await chooseLocaleMode('Override locale list');
+    await userEvent.click(localeButton());
+    expect(french()).not.toBeChecked();
+    expect(japanese()).toBeChecked();
+    act(() => {
+      queryClient.setQueryData(
+        ['repository-target-locales', 7],
+        targetSettings(['fr-CA'], null, ['en', 'fr-CA']),
+      );
+    });
+    expect(japanese()).toBeChecked();
+    expect(canadianFrench()).not.toBeChecked();
+    await userEvent.click(localeButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Reset draft' }));
+    expect(localeModeButton()).toHaveTextContent('Use global locales');
+    expect(localeButton()).toBeDisabled();
+    expect(screen.getByRole('group', { name: 'Effective translation locales' })).toHaveTextContent(
+      'Effective translation locales: fr-CA',
+    );
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it('refreshes an inherited list without creating a draft', async () => {
+    vi.mocked(fetchRepositoryTargetLocales).mockResolvedValue(targetSettings(['fr'], null, ['fr']));
+    const queryClient = renderPage();
+    await chooseRepository();
+    await waitFor(() => expect(localeModeButton()).toBeEnabled());
+    act(() => {
+      queryClient.setQueryData(
+        ['repository-target-locales', 7],
+        targetSettings(['fr', 'ja'], null),
+      );
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole('group', { name: 'Effective translation locales' }),
+      ).toHaveTextContent('fr, ja'),
+    );
+    expect(saveButton()).toBeDisabled();
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
   });
 
   it('retains the failed draft and allows retrying a rejected save', async () => {
-    vi.mocked(updateRepositoryTargetLocales).mockRejectedValueOnce(
+    vi.mocked(updateRepositoryTargetLocaleOverride).mockRejectedValueOnce(
       new Error('fr-CA still inherits from fr'),
     );
     await loadedPage();
@@ -196,7 +328,7 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(saveButton());
 
     await waitFor(() => expect(saveButton()).toBeDisabled());
-    expect(vi.mocked(updateRepositoryTargetLocales).mock.calls).toEqual([
+    expect(vi.mocked(updateRepositoryTargetLocaleOverride).mock.calls).toEqual([
       [7, ['fr-CA']],
       [7, ['fr-CA']],
     ]);
@@ -212,7 +344,7 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry locales' }));
     await waitFor(() => expect(localeButton()).toBeEnabled());
     expect(fetchRepositoryTargetLocales).toHaveBeenLastCalledWith(7);
-    expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
   });
 
   it('retries a failed repository list without saving configuration', async () => {
@@ -222,7 +354,7 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry repositories' }));
     await chooseRepository();
     await waitFor(() => expect(localeButton()).toBeEnabled());
-    expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
   });
 
   it('requires the locale catalog to load before editing and allows retrying', async () => {
@@ -237,7 +369,7 @@ describe('AdminRepositorySettingsPage', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Retry locales' }));
     await waitFor(() => expect(localeButton()).toBeEnabled());
-    expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
   });
 
   it('confirms a dirty repository switch and never carries the old draft to another repository', async () => {
@@ -264,12 +396,15 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(localeButton());
     await userEvent.click(saveButton());
     await waitFor(() => expect(saveButton()).toBeDisabled());
-    expect(vi.mocked(updateRepositoryTargetLocales).mock.calls[0]).toEqual([8, ['ja', 'fr']]);
+    expect(vi.mocked(updateRepositoryTargetLocaleOverride).mock.calls[0]).toEqual([
+      8,
+      ['ja', 'fr'],
+    ]);
   });
 
   it('prevents repository switching while saving', async () => {
     let finishSave!: (settings: RepositoryTargetLocales) => void;
-    vi.mocked(updateRepositoryTargetLocales).mockReturnValue(
+    vi.mocked(updateRepositoryTargetLocaleOverride).mockReturnValue(
       new Promise((resolve) => {
         finishSave = resolve;
       }),
@@ -282,7 +417,7 @@ describe('AdminRepositorySettingsPage', () => {
     expect(repositoryButton()).toBeDisabled();
     expect(localeButton()).toBeDisabled();
     act(() => {
-      finishSave({ sourceLocaleTag: 'en', targetLocaleTags: ['fr', 'fr-CA', 'ja'] });
+      finishSave(targetSettings(['fr', 'fr-CA', 'ja']));
     });
     await waitFor(() => expect(repositoryButton()).toBeEnabled());
   });
@@ -292,10 +427,7 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(localeButton());
     await userEvent.click(japanese());
     act(() => {
-      queryClient.setQueryData(['repository-target-locales', 7], {
-        sourceLocaleTag: 'en',
-        targetLocaleTags: ['fr'],
-      });
+      queryClient.setQueryData(['repository-target-locales', 7], targetSettings(['fr']));
     });
     expect(canadianFrench()).toBeChecked();
     expect(japanese()).toBeChecked();
@@ -323,7 +455,7 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save context' }));
     await screen.findByText('Context saved.');
     expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, 'NONE');
-    expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
     expect(saveButton()).toBeEnabled();
     await chooseContext('Use server default');
@@ -372,7 +504,7 @@ describe('AdminRepositorySettingsPage', () => {
       'pt',
       'fr',
     ]);
-    expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
     await userEvent.click(exclusionsButton());
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
@@ -521,7 +653,7 @@ describe('AdminRepositorySettingsPage', () => {
       expect(fetchRepositoryTargetLocales).not.toHaveBeenCalled();
       expect(fetchRepositoryTranslationContext).not.toHaveBeenCalled();
       expect(fetchRepositoryGenerationExclusions).not.toHaveBeenCalled();
-      expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
+      expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     },
   );
 });

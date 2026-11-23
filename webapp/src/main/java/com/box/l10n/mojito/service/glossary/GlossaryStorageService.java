@@ -56,7 +56,7 @@ public class GlossaryStorageService {
     for (int attempt = 0; attempt < BACKING_REPOSITORY_CREATE_ATTEMPTS; attempt++) {
       String candidateName = attempt == 0 ? baseName : appendUniqueSuffix(baseName, randomSuffix());
       try {
-        return repositoryService.createRepository(
+        return repositoryService.createRepositoryWithLocaleOverride(
             candidateName,
             "Managed glossary backing repository for " + glossaryName,
             localeService.getDefaultLocale(),

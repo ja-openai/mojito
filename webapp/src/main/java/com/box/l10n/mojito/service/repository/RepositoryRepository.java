@@ -40,6 +40,8 @@ public interface RepositoryRepository
   @Query("select repository from Repository repository where repository.id = :id")
   Optional<Repository> findNoGraphByIdForUpdate(@Param("id") Long id);
 
+  List<Repository> findByDeletedFalseAndHiddenFalseAndTargetLocalesOverrideFalseOrderByIdAsc();
+
   @Override
   List<Repository> findAll(Specification<Repository> s, Sort sort);
 

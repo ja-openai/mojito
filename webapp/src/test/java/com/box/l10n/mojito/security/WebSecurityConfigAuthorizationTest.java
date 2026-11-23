@@ -52,6 +52,8 @@ public class WebSecurityConfigAuthorizationTest {
       "/api/generation-excluded-locales";
   private static final String TRANSLATION_CONTEXT_PATH = "/api/repositories/7/translation-context";
   private static final String TARGET_LOCALES_PATH = "/api/repositories/7/target-locales";
+  private static final String TARGET_LOCALES_OVERRIDE_PATH = TARGET_LOCALES_PATH + "/override";
+  private static final String GLOBAL_TRANSLATION_LOCALES_PATH = "/api/translation-locales";
   private static final String GENERATION_OVERRIDE_PATH = GENERATION_EXCLUSIONS_PATH + "/override";
   private static final String AGENT_PROPOSAL_PATH = "/api/agent-reviews/projects/7/proposals/901";
   private static final List<String> HUMAN_REVIEW_ACTIONS =
@@ -158,26 +160,28 @@ public class WebSecurityConfigAuthorizationTest {
   }
 
   @Test
-  public void onlyAdministratorsCanChangeRepositoryGenerationOverrides() throws Exception {
-    mockMvc
-        .perform(put(GENERATION_OVERRIDE_PATH).with(user("test").roles("ADMIN")))
-        .andExpect(status().isOk());
-    for (String role : List.of("USER", "TRANSLATOR", "PM")) {
-      mockMvc
-          .perform(put(GENERATION_OVERRIDE_PATH).with(user("test").roles(role)))
-          .andExpect(status().isForbidden());
+  public void onlyAdministratorsCanChangeLocaleDefaultsAndOverrides() throws Exception {
+    for (String path :
+        List.of(
+            TARGET_LOCALES_OVERRIDE_PATH,
+            GLOBAL_TRANSLATION_LOCALES_PATH,
+            GENERATION_OVERRIDE_PATH)) {
+      mockMvc.perform(put(path).with(user("test").roles("ADMIN"))).andExpect(status().isOk());
+      for (String role : List.of("USER", "TRANSLATOR", "PM")) {
+        mockMvc.perform(put(path).with(user("test").roles(role))).andExpect(status().isForbidden());
+      }
+      mockMvc.perform(put(path)).andExpect(status().isForbidden());
     }
-    mockMvc.perform(put(GENERATION_OVERRIDE_PATH)).andExpect(status().isForbidden());
   }
 
   @Test
-  public void authenticatedUsersCanReadRepositoryGenerationOverrides() throws Exception {
-    for (String role : List.of("USER", "TRANSLATOR", "PM", "ADMIN")) {
-      mockMvc
-          .perform(get(GENERATION_OVERRIDE_PATH).with(user("test").roles(role)))
-          .andExpect(status().isOk());
+  public void authenticatedUsersCanReadLocaleDefaultsAndExclusionSettings() throws Exception {
+    for (String path : List.of(GLOBAL_TRANSLATION_LOCALES_PATH, GENERATION_OVERRIDE_PATH)) {
+      for (String role : List.of("USER", "TRANSLATOR", "PM", "ADMIN")) {
+        mockMvc.perform(get(path).with(user("test").roles(role))).andExpect(status().isOk());
+      }
+      mockMvc.perform(get(path)).andExpect(status().isForbidden());
     }
-    mockMvc.perform(get(GENERATION_OVERRIDE_PATH)).andExpect(status().isForbidden());
   }
 
   @Test
@@ -347,6 +351,7 @@ public class WebSecurityConfigAuthorizationTest {
     @GetMapping({
       GENERATION_EXCLUSIONS_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
+      GLOBAL_TRANSLATION_LOCALES_PATH,
       GENERATION_OVERRIDE_PATH,
       TRANSLATION_CONTEXT_PATH,
       TARGET_LOCALES_PATH
@@ -358,6 +363,8 @@ public class WebSecurityConfigAuthorizationTest {
     @PutMapping({
       GENERATION_EXCLUSIONS_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
+      GLOBAL_TRANSLATION_LOCALES_PATH,
+      TARGET_LOCALES_OVERRIDE_PATH,
       GENERATION_OVERRIDE_PATH,
       TRANSLATION_CONTEXT_PATH,
       TARGET_LOCALES_PATH

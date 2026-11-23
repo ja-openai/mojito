@@ -12,7 +12,7 @@ import {
   fetchRepositoryTargetLocales,
   fetchRepositoryTranslationContext,
   type RepositoryTranslationContextMode,
-  updateRepositoryTargetLocales,
+  updateRepositoryTargetLocaleOverride,
   updateRepositoryTranslationContext,
 } from '../../api/repository-settings';
 import { LocaleMultiSelect } from '../../components/LocaleMultiSelect';
@@ -217,9 +217,10 @@ function RepositorySettingsForm({
     repositoryId,
     'repository-target-locales',
     fetchRepositoryTargetLocales,
-    updateRepositoryTargetLocales,
-    (data) => data.targetLocaleTags,
-    hasSameSet,
+    (id, list: LocaleList) =>
+      updateRepositoryTargetLocaleOverride(id, list.inherit ? null : list.tags),
+    (data) => localeList(data.overrideLocaleTags, data.targetLocaleTags),
+    sameLocaleList,
     () => void queryClient.invalidateQueries({ queryKey: REPOSITORIES_QUERY_KEY }),
   );
   const context = useRepositorySetting(
@@ -239,9 +240,8 @@ function RepositorySettingsForm({
     (data) => localeList(data.overrideLocaleTags, data.effectiveLocaleTags),
     sameLocaleList,
   );
-  const sourceTag =
-    targets.query.data?.sourceLocaleTag ??
-    repositories.data?.find((item) => item.id === repositoryId)?.sourceLocale?.bcp47Tag;
+  const repository = repositories.data?.find((item) => item.id === repositoryId);
+  const sourceTag = targets.query.data?.sourceLocaleTag ?? repository?.sourceLocale?.bcp47Tag;
   function localeOptions(selected: string[], exclude?: string) {
     const tags = [...(locales.data ?? []).map((locale) => locale.bcp47Tag), ...selected];
     return [...new Set(tags)]
@@ -253,6 +253,9 @@ function RepositorySettingsForm({
   const targetsDisabled = targets.value === undefined || !locales.data || targets.pending;
   const contextDisabled = !context.query.data || context.pending;
   const exclusionsDisabled = !exclusions.value || !locales.data || exclusions.pending;
+  const targetTags = targets.value?.inherit
+    ? (targets.query.data?.globalLocaleTags ?? []).filter((tag) => tag !== sourceTag)
+    : (targets.value?.tags ?? []);
   const globalExclusions = exclusions.query.data?.globalLocaleTags;
   const excludedTags = exclusions.value?.inherit
     ? (globalExclusions ?? [])
@@ -305,18 +308,55 @@ function RepositorySettingsForm({
                   Source locale: {resolveLocaleName(sourceTag)} (<code>{sourceTag}</code>)
                 </p>
               )}
+              {repository?.isGlossary ? (
+                <p className="settings-hint">
+                  Glossary repositories use their own translation locales.
+                </p>
+              ) : (
+                <>
+                  <Link to="/settings/system/translation-locales">
+                    Edit global translation locales
+                  </Link>
+                  <SingleSelectDropdown
+                    label="Translation locale list"
+                    buttonAriaLabel="Translation locale mode"
+                    options={[
+                      { value: 'GLOBAL', label: 'Use global locales' },
+                      { value: 'OVERRIDE', label: 'Override locale list' },
+                    ]}
+                    value={targets.value?.inherit ? 'GLOBAL' : 'OVERRIDE'}
+                    onChange={(mode) =>
+                      targets.edit({ inherit: mode === 'GLOBAL', tags: targets.value?.tags ?? [] })
+                    }
+                    searchable={false}
+                    disabled={targetsDisabled}
+                  />
+                </>
+              )}
               <LocaleMultiSelect
                 label="Target locales"
-                options={localeOptions(targets.value ?? [], sourceTag)}
-                selectedTags={targets.value ?? []}
-                onChange={targets.edit}
-                disabled={targetsDisabled}
+                options={localeOptions(targetTags, sourceTag)}
+                selectedTags={targetTags}
+                onChange={(tags) => targets.edit({ inherit: false, tags })}
+                disabled={targetsDisabled || targets.value?.inherit}
                 showAllSelectedSummary={false}
               />
               <p className="settings-hint">
                 New locales inherit from the source locale. To remove a parent locale, remove its
                 dependent locales first.
               </p>
+              {targets.query.data && (
+                <p
+                  className="settings-hint"
+                  role="group"
+                  aria-label="Effective translation locales"
+                >
+                  {targets.dirty
+                    ? 'Target locales after saving: '
+                    : 'Effective translation locales: '}
+                  {targetTags.join(', ') || 'None'}
+                </p>
+              )}
               <LoadStatus label="locales" queries={[targets.query, locales]} />
               <SectionActions label="changes" setting={targets} disabled={targetsDisabled} />
             </section>

@@ -8,29 +8,58 @@ import {
   fetchGenerationExcludedLocales,
   updateGenerationExcludedLocales,
 } from '../../api/generation-settings';
+import {
+  fetchGlobalTranslationLocales,
+  updateGlobalTranslationLocales,
+} from '../../api/translation-locales';
 import { LocaleMultiSelect } from '../../components/LocaleMultiSelect';
 import { useLocales } from '../../hooks/useLocales';
+import { REPOSITORIES_QUERY_KEY } from '../../hooks/useRepositories';
 import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
-const QUERY_KEY = ['generation-excluded-locales'];
+const LOCALE_SETTINGS = {
+  generation: {
+    title: 'Localized file generation',
+    label: 'Excluded locales',
+    description:
+      'Choose the file generation exclusions for repositories using the global list. Translations and review remain available, and existing generated files are kept.',
+    hint: 'Leave empty to remove exclusions for inheriting repositories.',
+    queryKey: ['generation-excluded-locales'],
+    load: fetchGenerationExcludedLocales,
+    save: updateGenerationExcludedLocales,
+    invalidate: [['repository-generation-excluded-locales']],
+  },
+  translation: {
+    title: 'Global translation locales',
+    label: 'Translation locales',
+    description:
+      'Saving updates the target locales of repositories that use the global list. Repositories with an override keep their own list.',
+    hint: "Each repository's source locale is excluded automatically. An empty list leaves inheriting repositories with no target locales.",
+    queryKey: ['global-translation-locales'],
+    load: fetchGlobalTranslationLocales,
+    save: updateGlobalTranslationLocales,
+    invalidate: [['repository-target-locales'], REPOSITORIES_QUERY_KEY],
+  },
+};
+
+type LocaleSetting = keyof typeof LOCALE_SETTINGS;
 const EMPTY_LOCALES: string[] = [];
 
-export function AdminGenerationSettingsPage() {
+export function AdminGlobalLocaleSettingsPage({ setting }: { setting: LocaleSetting }) {
   const user = useUser();
-  if (user.role !== 'ROLE_ADMIN') {
-    return <Navigate to="/settings/me" replace />;
-  }
-  return <GenerationSettingsForm />;
+  if (user.role !== 'ROLE_ADMIN') return <Navigate to="/settings/me" replace />;
+  return <LocaleSettingsForm key={setting} setting={setting} />;
 }
 
-function GenerationSettingsForm() {
+function LocaleSettingsForm({ setting }: { setting: LocaleSetting }) {
+  const config = LOCALE_SETTINGS[setting];
   const queryClient = useQueryClient();
   const settings = useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: fetchGenerationExcludedLocales,
+    queryKey: config.queryKey,
+    queryFn: config.load,
     staleTime: 30_000,
   });
   const locales = useLocales();
@@ -46,12 +75,12 @@ function GenerationSettingsForm() {
     [locales.data, resolveLocaleName, selectedTags],
   );
   const save = useMutation({
-    mutationFn: updateGenerationExcludedLocales,
+    mutationFn: config.save,
     onSuccess: async (saved) => {
-      await queryClient.cancelQueries({ queryKey: QUERY_KEY });
-      queryClient.setQueryData(QUERY_KEY, saved);
+      await queryClient.cancelQueries({ queryKey: config.queryKey });
+      queryClient.setQueryData(config.queryKey, saved);
       setDraft(null);
-      void queryClient.invalidateQueries({ queryKey: ['repository-generation-excluded-locales'] });
+      for (const queryKey of config.invalidate) void queryClient.invalidateQueries({ queryKey });
     },
   });
   const disabled = settings.data === undefined || locales.data === undefined || save.isPending;
@@ -67,38 +96,35 @@ function GenerationSettingsForm() {
         backTo="/settings/system"
         backLabel="Back to system settings"
         context="System settings"
-        title="Localized file generation"
+        title={config.title}
       />
       <div className="settings-page">
-        <section className="settings-card" aria-labelledby="generation-exclusions-title">
+        <section className="settings-card" aria-labelledby="locale-list-title">
           <div className="settings-card__header">
-            <h2 id="generation-exclusions-title">Excluded locales</h2>
+            <h2 id="locale-list-title">{config.label}</h2>
           </div>
-          <p className="settings-page__hint">
-            Choose the file generation exclusions for repositories using the global list.
-            Translations and review remain available, and existing generated files are kept.
-          </p>
-          <p className="settings-hint is-warning">
-            Parallel pulls skip excluded locales. Other pulls fail if they request an excluded
-            locale.
-          </p>
+          <p className="settings-page__hint">{config.description}</p>
+          {setting === 'generation' && (
+            <p className="settings-hint is-warning">
+              Parallel pulls skip excluded locales. Other pulls fail if they request an excluded
+              locale.
+            </p>
+          )}
           <div className="settings-field">
             <LocaleMultiSelect
-              label="Excluded locales"
-              buttonAriaLabel="Excluded locales"
+              label={config.label}
+              buttonAriaLabel={config.label}
               options={options}
               selectedTags={selectedTags}
               onChange={changeSelection}
               disabled={disabled}
               showAllSelectedSummary={false}
             />
-            <p className="settings-hint">
-              Leave empty to remove exclusions for inheriting repositories.
-            </p>
+            <p className="settings-hint">{config.hint}</p>
           </div>
           {settings.isLoading || locales.isLoading ? (
             <p className="settings-hint" role="status">
-              Loading generation settings and locales…
+              Loading locales…
             </p>
           ) : null}
           {settings.isError || locales.isError ? (

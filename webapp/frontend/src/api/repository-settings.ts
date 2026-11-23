@@ -1,6 +1,8 @@
 export type RepositoryTargetLocales = {
   sourceLocaleTag: string;
   targetLocaleTags: string[];
+  globalLocaleTags: string[];
+  overrideLocaleTags: string[] | null;
 };
 
 export type RepositoryTranslationContextMode = 'USAGES' | 'ASSET' | 'ID_PREFIX' | 'NONE';
@@ -53,19 +55,19 @@ export async function fetchRepositoryTargetLocales(
   return (await response.json()) as RepositoryTargetLocales;
 }
 
-export async function updateRepositoryTargetLocales(
+export async function updateRepositoryTargetLocaleOverride(
   repositoryId: number,
-  localeTags: string[],
+  overrideLocaleTags: string[] | null,
 ): Promise<RepositoryTargetLocales> {
-  const response = await fetch(`/api/repositories/${repositoryId}/target-locales`, {
+  const response = await fetch(`/api/repositories/${repositoryId}/target-locales/override`, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(localeTags),
+    body: JSON.stringify({ overrideLocaleTags }),
   });
   if (!response.ok) {
     const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to save repository locales');
+    throw new Error(message || 'Failed to save repository locale override');
   }
   return (await response.json()) as RepositoryTargetLocales;
 }

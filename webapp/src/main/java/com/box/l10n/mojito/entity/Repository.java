@@ -129,6 +129,18 @@ public class Repository extends AuditableEntity {
   @JsonView(View.Repository.class)
   private Boolean hidden = false;
 
+  /** Explicit membership is independent from the global translation-locale list. */
+  @Column(name = "target_locales_override", nullable = false)
+  private boolean targetLocalesOverride;
+
+  public boolean overridesTargetLocales() {
+    return targetLocalesOverride;
+  }
+
+  public void overrideTargetLocales(boolean targetLocalesOverride) {
+    this.targetLocalesOverride = targetLocalesOverride;
+  }
+
   public User getCreatedByUser() {
     return createdByUser;
   }

@@ -14,6 +14,8 @@ public interface GlossaryRepository extends JpaRepository<Glossary, Long> {
 
   Optional<Glossary> findByNameIgnoreCase(String name);
 
+  boolean existsByBackingRepositoryId(Long repositoryId);
+
   @EntityGraph(attributePaths = "backingRepository")
   @Query("select g from Glossary g where lower(g.name) = lower(:name)")
   Optional<Glossary> findByNameIgnoreCaseWithBackingRepository(@Param("name") String name);
