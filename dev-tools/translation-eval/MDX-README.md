@@ -1,5 +1,9 @@
 # MDX translation experiment
 
+This is the historical Python comparison. The [Java evaluation runner](JAVA-README.md)
+can reuse these MDX fixtures through Mojito's current generation code. Whole-MDX and
+editorial-output arms below remain exploratory and are not production translation modes.
+
 This local, source-only experiment compares document representations and output
 granularity without changing Mojito translations. Its two short, synthetic MDX
 documents each contain six units. The default Japanese/French matrix has 108

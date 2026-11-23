@@ -1,5 +1,10 @@
 # Translation strategy comparison
 
+This is the historical Python comparison. Use the [Java evaluation runner](JAVA-README.md)
+to evaluate the same synthetic cases through Mojito's current context selection,
+request construction, and candidate validation. File/search transport and critic
+arms below remain separate experiments, not supported production configurations.
+
 This standalone Python experiment compares context, output grouping, file transport,
 retrieval and review. It uses a small common prompt, not the complete Mojito Java
 pipeline. It never imports translations or changes production configuration.

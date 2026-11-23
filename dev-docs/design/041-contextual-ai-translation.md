@@ -2,6 +2,15 @@
 
 November 5, 2026. Proposed redesign, informed by a synthetic pilot and a source audit at `9afdaffb81`. No production configuration, translation, or retrieval deployment was changed. The reported code-review advantage remains a hypothesis: concrete incidents were unavailable, and reviewers may also suggest preferences or incorrect changes. Missing incident links do not block the design. The pilot and its limits are recorded in the [context-quality report](../investigations/2026-11-05-translation-context-pilot.md).
 
+November 23 implementation update: the online service and the
+[Java evaluation runner](../../dev-tools/translation-eval/JAVA-README.md) now share
+`AiTranslateGeneration` for request preparation and candidate validation. The runner
+reuses the synthetic fixture families through production context providers, without
+database access or TM import. This does not implement the complete snapshot/change
+model, semantic retrieval, dependent edits, Learning workflow, or import freshness
+guards proposed below. Historical Python experiments do not establish Java pipeline
+parity and remain labeled exploratory.
+
 ## 1. Recommendation
 
 Make the translation task a coherent, versioned document or product surface with a selected write scope. Keep text-unit identity for storage, review, diffs and import, but stop making that identity determine how much the model can understand.

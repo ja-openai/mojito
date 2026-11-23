@@ -1,7 +1,8 @@
 # Translation evaluation and continuous learning
 
-Research and proposed design, 2026-09-03. This is a proposal, not an implemented evaluation
-runner or a claim of better translations. Local source was inspected at `4ecd28b3902f` with
+Original research and proposed design, 2026-09-03. Implementation updates are recorded below;
+the broader learning workflow is still a proposal, not a claim of better translations.
+Local source was inspected at `4ecd28b3902f` with
 existing working-tree changes; serving configuration, production data, and deployment were not
 inspected. No translation experiment or provider call was run for this research.
 
@@ -9,6 +10,15 @@ September 18 update: a [local executable pilot](../investigations/2026-09-18-tra
 now has saved inputs, real model outputs, and narrow requirement checks. It supports starting with
 the small **Compare this change** workflow described there. The broader architecture below remains
 a proposal; the pilot does not establish production linguistic gains or full generation parity.
+
+November 23 implementation: `AiTranslateGeneration` is the shared Java boundary for online
+production request preparation, response parsing, target fixes, format validation, and repair
+request construction. The [Java evaluation runner](../../dev-tools/translation-eval/JAVA-README.md)
+uses it with frozen synthetic storage inputs and the production context providers. It saves
+candidates outside TM and requires neither a running server nor a database. The former Python
+comparisons remain historical exploratory tools. This is a generation evaluation boundary;
+Learning integration, historical-case snapshots, independent human judgments, and controlled
+activation remain follow-up work.
 
 ## Recommendation
 
@@ -24,10 +34,10 @@ Mojito should own reviewed examples, product context, terminology, candidate con
 human comparisons, and release decisions. Reuse tools for execution and optimization rather than
 building another general-purpose evaluation platform.
 
-Start with a Promptfoo baseline connected to Mojito's actual generation path. Add a Python job
-using standalone GEPA for bounded optimization once the evaluators agree sufficiently with
-bilingual reviewers. Both use one versioned dataset/result contract and the same generation
-adapter. They are replaceable execution tools, not separate sources of quality evidence.
+Start with the Java runner connected to Mojito's actual generation path. Additional orchestration
+or bounded optimization tools can call that same boundary once the evaluators agree sufficiently
+with bilingual reviewers. They must reuse the frozen dataset/result contract and shared generation
+code rather than reconstruct Mojito's requests in another language.
 
 The objective is the best usable translation for each product surface and locale. Optimize the
 whole translation configuration: model/settings, prompt, glossary, context selection, and any
@@ -66,7 +76,7 @@ These are findings about the inspected local source, not production enrollment.
 | --- | --- | --- |
 | `AiTranslateEvaluationService` and admin Learning page | Attempt-to-review evidence, unchanged acceptance, edit distance, model/prompt cohorts | Fixed datasets, controlled comparisons, uncertainty, experiment results |
 | `AiTranslateTextUnitAttemptRepository` | Exact attempted, reviewed, and accepted variant joins, matching unit/locale | Immutable label snapshots and explicit eligibility/adjudication |
-| `AiTranslateService` | Prompt, locale rules, glossary, related strings, screenshots, configurable generation | A snapshot-based generation boundary that never imports eval outputs |
+| `AiTranslateService` and `AiTranslateGeneration` | Shared request planning, parsing, candidate validation, and Java fixture replay without imports | Complete historical snapshot loading and integration with controlled Learning comparisons |
 | Attempt metadata and lineage blobs | Request groups, completion IDs, instructions hash, reasoning and verbosity | Complete configuration identity, context/assets snapshots, actual response metadata |
 | Review Projects | Existing translator access, product context, reviewer workflow | Blinded A/B judgments attached to eval outputs rather than current TM values |
 | Glossary services and integrity evaluators | Structured terminology and format-specific diagnostics | Versioned evaluation policies and independent expected terminology |

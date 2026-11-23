@@ -1,5 +1,9 @@
 # Visual and semantic translation challenges
 
+This is the historical Python comparison. The [Java evaluation runner](JAVA-README.md)
+reuses these fixtures and screenshots through Mojito's production generation code.
+Manually authored oracle facts and the separate critic below remain exploratory arms.
+
 This supplement asks which missing information changes a translation. It is an
 **information ablation**, not an equal-context comparison of inline text, attached
 files and retrieval. The main [strategy comparison](STRATEGY-README.md) tests those

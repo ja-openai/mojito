@@ -1,5 +1,9 @@
 # Local translation comparison
 
+For evaluations of Mojito's current Java generation path, use the
+[Java evaluation runner](JAVA-README.md). The Python runners below are retained as
+historical exploratory experiments; they do not establish production request parity.
+
 A small executable probe, not a production eval service. Python 3 standard library only;
 no database, Docker, Promptfoo installation, or Mojito server required. `run` executes locally
 and makes paid calls to the OpenAI Responses API using the existing `OPENAI_API_KEY` environment
