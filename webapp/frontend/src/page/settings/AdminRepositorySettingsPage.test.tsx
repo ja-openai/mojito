@@ -4,12 +4,20 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  fetchGenerationExcludedLocales,
+  fetchRepositoryGenerationExcludedLocales,
+  updateRepositoryGenerationExcludedLocales,
+} from '../../api/generation-settings';
 import { fetchLocales } from '../../api/locales';
 import { fetchRepositories } from '../../api/repositories';
 import {
   fetchRepositoryTargetLocales,
+  fetchRepositoryTranslationContext,
   type RepositoryTargetLocales,
+  type RepositoryTranslationContext,
   updateRepositoryTargetLocales,
+  updateRepositoryTranslationContext,
 } from '../../api/repository-settings';
 import { AdminRepositorySettingsPage } from './AdminRepositorySettingsPage';
 
@@ -20,7 +28,27 @@ vi.mock('../../api/repositories', () => ({ fetchRepositories: vi.fn() }));
 vi.mock('../../api/repository-settings', () => ({
   fetchRepositoryTargetLocales: vi.fn(),
   updateRepositoryTargetLocales: vi.fn(),
+  fetchRepositoryTranslationContext: vi.fn(),
+  updateRepositoryTranslationContext: vi.fn(),
 }));
+
+vi.mock('../../api/generation-settings', () => ({
+  fetchGenerationExcludedLocales: vi.fn(),
+  fetchRepositoryGenerationExcludedLocales: vi.fn(),
+  updateRepositoryGenerationExcludedLocales: vi.fn(),
+}));
+const defaultContext: RepositoryTranslationContext = {
+  overrideMode: null,
+  defaultMode: 'USAGES',
+};
+const contextButton = () => screen.getByRole('button', { name: 'Translation context' });
+const exclusionsButton = () =>
+  screen.getByRole('button', { name: 'Additional repository exclusions' });
+async function chooseContext(name: string) {
+  await waitFor(() => expect(contextButton()).toBeEnabled());
+  await userEvent.click(contextButton());
+  await userEvent.click(screen.getByRole('button', { name }));
+}
 
 function renderPage() {
   const queryClient = new QueryClient({
@@ -63,6 +91,15 @@ describe('AdminRepositorySettingsPage', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     currentRole = 'ROLE_ADMIN';
+    vi.mocked(fetchRepositoryTranslationContext).mockResolvedValue(defaultContext);
+    vi.mocked(updateRepositoryTranslationContext).mockImplementation((_id, overrideMode) =>
+      Promise.resolve({ ...defaultContext, overrideMode }),
+    );
+    vi.mocked(fetchGenerationExcludedLocales).mockResolvedValue(['en', 'ja']);
+    vi.mocked(fetchRepositoryGenerationExcludedLocales).mockResolvedValue(['fr']);
+    vi.mocked(updateRepositoryGenerationExcludedLocales).mockImplementation((_id, tags) =>
+      Promise.resolve(tags),
+    );
     vi.mocked(fetchRepositories).mockResolvedValue([
       { id: 7, name: 'First repository' },
       { id: 8, name: 'Second repository' },
@@ -256,6 +293,135 @@ describe('AdminRepositorySettingsPage', () => {
     expect(japanese()).not.toBeChecked();
   });
 
+  it('saves context independently and distinguishes server inheritance from explicit NONE', async () => {
+    await loadedPage();
+    expect(contextButton()).toHaveTextContent('Use server default');
+    expect(screen.getByText(/Effective context:/)).toHaveTextContent(
+      'Shared usage paths within this asset (server default)',
+    );
+    await userEvent.click(localeButton());
+    await userEvent.click(japanese());
+    await userEvent.click(localeButton());
+    await chooseContext('No related strings');
+    expect(screen.getByText(/After saving:/)).toHaveTextContent(
+      'No related strings (repository override)',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save context' }));
+    await screen.findByText('Context saved.');
+    expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, 'NONE');
+    expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryGenerationExcludedLocales).not.toHaveBeenCalled();
+    expect(saveButton()).toBeEnabled();
+    await chooseContext('Use server default');
+    await userEvent.click(screen.getByRole('button', { name: 'Save context' }));
+    await waitFor(() =>
+      expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, null),
+    );
+  });
+
+  it('keeps target and generation controls usable when context loading fails, then retries', async () => {
+    vi.mocked(fetchRepositoryTranslationContext).mockRejectedValueOnce(
+      new Error('Context unavailable'),
+    );
+    await loadedPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Context unavailable');
+    expect(contextButton()).toBeDisabled();
+    expect(localeButton()).toBeEnabled();
+    expect(exclusionsButton()).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry context' }));
+    await waitFor(() => expect(contextButton()).toBeEnabled());
+    expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
+  });
+
+  it('shows the generation union and saves only additional rules, retaining overlap and non-target tags', async () => {
+    vi.mocked(fetchRepositoryGenerationExcludedLocales).mockResolvedValue(['ja', 'pt']);
+    await loadedPage();
+    const effective = screen.getByRole('group', { name: 'Effective generation exclusions' });
+    expect(effective).toHaveTextContent('en, ja, pt');
+    expect(screen.getByRole('group', { name: 'Global generation exclusions' })).toHaveTextContent(
+      'en, ja',
+    );
+    await userEvent.click(exclusionsButton());
+    expect(screen.queryByRole('checkbox', { name: /^English\s*en\b/ })).not.toBeInTheDocument();
+    expect(japanese()).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Portuguese\s*pt\b/ })).toBeChecked();
+    await userEvent.click(french());
+    await userEvent.click(exclusionsButton());
+    expect(effective).toHaveTextContent('Effective exclusions after saving');
+    expect(effective).toHaveTextContent('en, fr, ja, pt');
+    await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
+    await screen.findByText('Exclusions saved.');
+    const [repositoryId, savedTags] = vi.mocked(updateRepositoryGenerationExcludedLocales).mock
+      .calls[0];
+    expect(repositoryId).toBe(7);
+    expect([...savedTags].sort()).toEqual(['fr', 'ja', 'pt']);
+    expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
+    await userEvent.click(exclusionsButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await userEvent.click(exclusionsButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
+    await waitFor(() =>
+      expect(updateRepositoryGenerationExcludedLocales).toHaveBeenLastCalledWith(7, []),
+    );
+    expect(effective).toHaveTextContent('en, ja');
+  });
+
+  it('does not present an effective exclusion list when global settings fail to load', async () => {
+    vi.mocked(fetchGenerationExcludedLocales).mockRejectedValueOnce(
+      new Error('Global exclusions unavailable'),
+    );
+    await loadedPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Global exclusions unavailable');
+    expect(
+      screen.getByRole('group', { name: 'Effective generation exclusions' }),
+    ).toHaveTextContent('Unavailable until both exclusion lists load.');
+    expect(localeButton()).toBeEnabled();
+    expect(contextButton()).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry generation exclusions' }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('group', { name: 'Effective generation exclusions' }),
+      ).toHaveTextContent('en, fr, ja'),
+    );
+  });
+
+  it.each(['context', 'generation'])(
+    'guards repository switching for a dirty %s section',
+    async (section) => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      await loadedPage();
+      if (section === 'context') {
+        await chooseContext('Same asset');
+      } else {
+        await userEvent.click(exclusionsButton());
+        await userEvent.click(japanese());
+        await userEvent.click(exclusionsButton());
+      }
+      await chooseRepository('Second repository');
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(repositoryButton()).toHaveTextContent('First repository');
+      confirm.mockReturnValue(true);
+      await chooseRepository('Second repository');
+      await waitFor(() => expect(contextButton()).toBeEnabled());
+      expect(contextButton()).toHaveTextContent('Use server default');
+      expect(screen.getByRole('button', { name: 'Save exclusions' })).toBeDisabled();
+    },
+  );
+
+  it('keeps a failed context edit available for retry', async () => {
+    vi.mocked(updateRepositoryTranslationContext).mockRejectedValueOnce(new Error('Save failed'));
+    await loadedPage();
+    await chooseContext('Shared ID prefix within this asset');
+    const save = screen.getByRole('button', { name: 'Save context' });
+    await userEvent.click(save);
+    await screen.findByText('Save failed');
+    expect(contextButton()).toHaveTextContent('Shared ID prefix within this asset');
+    await userEvent.click(save);
+    await screen.findByText('Context saved.');
+    expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, 'ID_PREFIX');
+  });
+
   it.each(['ROLE_PM', 'ROLE_TRANSLATOR', 'ROLE_USER'])(
     'redirects %s before fetching configuration or catalogs',
     async (role) => {
@@ -265,6 +431,9 @@ describe('AdminRepositorySettingsPage', () => {
       expect(fetchRepositories).not.toHaveBeenCalled();
       expect(fetchLocales).not.toHaveBeenCalled();
       expect(fetchRepositoryTargetLocales).not.toHaveBeenCalled();
+      expect(fetchRepositoryTranslationContext).not.toHaveBeenCalled();
+      expect(fetchRepositoryGenerationExcludedLocales).not.toHaveBeenCalled();
+      expect(fetchGenerationExcludedLocales).not.toHaveBeenCalled();
       expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
     },
   );

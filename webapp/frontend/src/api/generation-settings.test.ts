@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   fetchGenerationExcludedLocales,
+  fetchRepositoryGenerationExcludedLocales,
   updateGenerationExcludedLocales,
+  updateRepositoryGenerationExcludedLocales,
 } from './generation-settings';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -50,5 +52,25 @@ describe('global generation settings API', () => {
 
     await expect(fetchGenerationExcludedLocales()).rejects.toThrow();
     await expect(updateGenerationExcludedLocales([])).rejects.toThrow();
+  });
+});
+
+it('reads and clears the selected repository’s exclusions', async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(['fr']))
+    .mockResolvedValueOnce(Response.json([]));
+  vi.stubGlobal('fetch', fetchMock);
+
+  await expect(fetchRepositoryGenerationExcludedLocales(7)).resolves.toEqual(['fr']);
+  await expect(updateRepositoryGenerationExcludedLocales(7, [])).resolves.toEqual([]);
+
+  const path = '/api/repositories/7/generation-excluded-locales';
+  expect(fetchMock).toHaveBeenNthCalledWith(1, path, { credentials: 'same-origin' });
+  expect(fetchMock).toHaveBeenNthCalledWith(2, path, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: '[]',
   });
 });

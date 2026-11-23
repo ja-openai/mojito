@@ -20,6 +20,42 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 public class AiTranslateAutomationContextPersistenceTest {
 
   @Test
+  public void seedCreatesDisabledDefaultsAndPreservesExistingSettings() {
+    var dataSource =
+        new DriverManagerDataSource(
+            "jdbc:hsqldb:mem:automation-seed-" + UUID.randomUUID() + ";sql.syntax_mys=true",
+            "sa",
+            "");
+    var jdbc = new JdbcTemplate(dataSource);
+    try {
+      new ResourceDatabasePopulator(
+              new ClassPathResource("db/migration/V75__AI_Translate_Automation_Config.sql"))
+          .execute(dataSource);
+      var seed =
+          new ResourceDatabasePopulator(
+              new ClassPathResource("db/migration/V134__Seed_AI_Translate_Automation_Config.sql"));
+      seed.execute(dataSource);
+      assertEquals(
+          Integer.valueOf(100),
+          jdbc.queryForObject(
+              "select source_text_max_count_per_locale from ai_translate_automation_config"
+                  + " where enabled = false and last_modified_date is null",
+              Integer.class));
+
+      jdbc.update("update ai_translate_automation_config set id = 42, enabled = true");
+      seed.execute(dataSource);
+      assertEquals(
+          Long.valueOf(42),
+          jdbc.queryForObject("select id from ai_translate_automation_config", Long.class));
+      assertEquals(
+          Boolean.TRUE,
+          jdbc.queryForObject("select enabled from ai_translate_automation_config", Boolean.class));
+    } finally {
+      jdbc.execute("shutdown");
+    }
+  }
+
+  @Test
   public void migrationPreservesExistingSettingsAndContextSurvivesCommitAndReload() {
     var dataSource =
         new DriverManagerDataSource(

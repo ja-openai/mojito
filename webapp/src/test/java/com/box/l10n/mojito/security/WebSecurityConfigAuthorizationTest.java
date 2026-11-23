@@ -50,6 +50,7 @@ public class WebSecurityConfigAuthorizationTest {
       "/api/repositories/7/generation-excluded-locales";
   private static final String GLOBAL_GENERATION_EXCLUSIONS_PATH =
       "/api/generation-excluded-locales";
+  private static final String TRANSLATION_CONTEXT_PATH = "/api/repositories/7/translation-context";
   private static final String TARGET_LOCALES_PATH = "/api/repositories/7/target-locales";
   private static final String AGENT_PROPOSAL_PATH = "/api/agent-reviews/projects/7/proposals/901";
   private static final List<String> HUMAN_REVIEW_ACTIONS =
@@ -73,6 +74,17 @@ public class WebSecurityConfigAuthorizationTest {
       mockMvc.perform(post(path).with(user("test").roles(role))).andExpect(status().isForbidden());
     }
     mockMvc.perform(post(path)).andExpect(status().isForbidden());
+  }
+
+  @Test
+  public void onlyAdministratorsCanReadOrChangeRepositoryTranslationContext() throws Exception {
+    for (var request : List.of(get(TRANSLATION_CONTEXT_PATH), put(TRANSLATION_CONTEXT_PATH))) {
+      mockMvc.perform(request).andExpect(status().isForbidden());
+      for (String role : List.of("USER", "TRANSLATOR", "PM")) {
+        mockMvc.perform(request.with(user("test").roles(role))).andExpect(status().isForbidden());
+      }
+      mockMvc.perform(request.with(user("test").roles("ADMIN"))).andExpect(status().isOk());
+    }
   }
 
   @Test
@@ -311,6 +323,7 @@ public class WebSecurityConfigAuthorizationTest {
     @GetMapping({
       GENERATION_EXCLUSIONS_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
+      TRANSLATION_CONTEXT_PATH,
       TARGET_LOCALES_PATH
     })
     String getGenerationExclusions() {
@@ -320,6 +333,7 @@ public class WebSecurityConfigAuthorizationTest {
     @PutMapping({
       GENERATION_EXCLUSIONS_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
+      TRANSLATION_CONTEXT_PATH,
       TARGET_LOCALES_PATH
     })
     String updateGenerationExclusions() {

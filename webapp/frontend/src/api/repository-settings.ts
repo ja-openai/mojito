@@ -3,6 +3,43 @@ export type RepositoryTargetLocales = {
   targetLocaleTags: string[];
 };
 
+export type RepositoryTranslationContextMode = 'USAGES' | 'ASSET' | 'ID_PREFIX' | 'NONE';
+
+export type RepositoryTranslationContext = {
+  overrideMode: RepositoryTranslationContextMode | null;
+  defaultMode: RepositoryTranslationContextMode;
+};
+
+export async function fetchRepositoryTranslationContext(
+  repositoryId: number,
+): Promise<RepositoryTranslationContext> {
+  const response = await fetch(`/api/repositories/${repositoryId}/translation-context`, {
+    credentials: 'same-origin',
+  });
+  if (!response.ok) {
+    const message = await response.text().catch(() => '');
+    throw new Error(message || 'Failed to load repository translation context');
+  }
+  return (await response.json()) as RepositoryTranslationContext;
+}
+
+export async function updateRepositoryTranslationContext(
+  repositoryId: number,
+  overrideMode: RepositoryTranslationContextMode | null,
+): Promise<RepositoryTranslationContext> {
+  const response = await fetch(`/api/repositories/${repositoryId}/translation-context`, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ overrideMode }),
+  });
+  if (!response.ok) {
+    const message = await response.text().catch(() => '');
+    throw new Error(message || 'Failed to save repository translation context');
+  }
+  return (await response.json()) as RepositoryTranslationContext;
+}
+
 export async function fetchRepositoryTargetLocales(
   repositoryId: number,
 ): Promise<RepositoryTargetLocales> {

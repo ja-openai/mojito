@@ -2,7 +2,12 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchRepositoryTargetLocales, updateRepositoryTargetLocales } from './repository-settings';
+import {
+  fetchRepositoryTargetLocales,
+  fetchRepositoryTranslationContext,
+  updateRepositoryTargetLocales,
+  updateRepositoryTranslationContext,
+} from './repository-settings';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -49,5 +54,30 @@ describe('repository target locales API', () => {
     await expect(updateRepositoryTargetLocales(7, [])).rejects.toThrow(
       'fr-CA still inherits from fr',
     );
+  });
+});
+
+describe('repository translation context API', () => {
+  const settings = { overrideMode: null, defaultMode: 'USAGES' };
+
+  it('loads the selected repository override and resolved default', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(settings));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchRepositoryTranslationContext(7)).resolves.toEqual(settings);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/repositories/7/translation-context', {
+      credentials: 'same-origin',
+    });
+  });
+
+  it.each(['NONE', null] as const)('sets the repository override to %s', async (overrideMode) => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(settings));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(updateRepositoryTranslationContext(7, overrideMode)).resolves.toEqual(settings);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/repositories/7/translation-context', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ overrideMode }),
+    });
   });
 });

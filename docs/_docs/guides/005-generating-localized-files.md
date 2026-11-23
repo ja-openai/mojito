@@ -63,6 +63,10 @@ includes the full locale catalog, so exclusions can be saved before a locale is 
 **Clear selection** followed by **Save changes** removes global exclusions; **Reset draft** discards
 unsaved edits. Locales remain available for translation, review, imports, and inheritance.
 
+To exclude additional locales for one repository, open **System Settings → Repository settings**,
+select the repository, edit **File generation / pull**, then choose **Save exclusions**. The page
+shows the combined global and repository exclusions.
+
 The API supports global settings and additional per-repository exclusions:
 
 | Scope | Endpoint |

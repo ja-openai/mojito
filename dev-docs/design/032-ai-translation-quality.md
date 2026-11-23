@@ -40,8 +40,8 @@ rejects unexpected membership and empty output, and preserves its placeholder-en
 
 An explicit request choice (including `NONE`) takes precedence over the saved context mode for
 the repository ID. Repositories without a saved mode use `USAGES`.
-Configure repository overrides in **Settings → System → AI translation
-automation → Translation context by repository**, using the page's shared **Save** action. The
+Choose an override under **Settings → System → Repository settings → Translation context**.
+Select **Use server default** to inherit `USAGES`, or **No related strings** to disable them. The
 nullable JSON-text column `ai_translate_automation_config.related_strings_type_by_repository_id_json`
 is added by migration V130. Choices are independent of the automation's repository scope and remain
 saved when that scope changes. Removing a choice restores `USAGES`. Manual requests,

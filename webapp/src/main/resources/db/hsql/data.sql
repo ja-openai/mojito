@@ -2751,3 +2751,6 @@ insert into plural_form_for_locale (locale_id, plural_form_id) values (1110,5);
 insert into plural_form_for_locale (locale_id, plural_form_id) values (1638,5);
 insert into plural_form_for_locale (locale_id, plural_form_id) values (1639,5);
 insert into plural_form_for_locale (locale_id, plural_form_id) values (1640,5);
+
+insert into ai_translate_automation_config (enabled, source_text_max_count_per_locale)
+select false, 100 from ai_translate_automation_config having count(*) = 0;

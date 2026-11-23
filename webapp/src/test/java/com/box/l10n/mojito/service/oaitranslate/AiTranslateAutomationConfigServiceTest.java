@@ -21,11 +21,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
 
 public class AiTranslateAutomationConfigServiceTest {
 
+  private final AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
   private final AiTranslateAutomationConfigRepository repository =
       Mockito.mock(AiTranslateAutomationConfigRepository.class);
   private final RepositoryRepository repositories = Mockito.mock(RepositoryRepository.class);
@@ -34,11 +36,14 @@ public class AiTranslateAutomationConfigServiceTest {
   private final AiTranslateAutomationConfigService service =
       new AiTranslateAutomationConfigService(repository, new ObjectMapper(), repositories, locales);
 
+  @Before
+  public void setUp() {
+    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
+  }
+
   @Test
   public void updateConfigStoresOneRepositoryScopeMode() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     entity.setRepositoryIdsJson("[4,2]");
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
 
     AiTranslateAutomationConfigService.Config updated =
         service.updateConfig(
@@ -63,9 +68,7 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Test
   public void updateConfigStoresExclusionsWhenIncludedRepositoriesAreEmpty() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     entity.setRepositoryIdsJson("[4,2]");
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
 
     AiTranslateAutomationConfigService.Config updated =
         service.updateConfig(
@@ -80,11 +83,7 @@ public class AiTranslateAutomationConfigServiceTest {
   }
 
   @Test
-  public void defaultsToNoLocaleExclusionsForMissingAndExistingConfig() {
-    assertEquals(Map.of(), service.getConfig().excludedLocaleTagsByRepositoryId());
-    assertEquals(Map.of(), service.getConfig().relatedStringsTypeByRepositoryId());
-    assertEquals(AiTranslateDefaults.TRANSLATE_TYPE, service.getConfig().translateType());
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(new AiTranslateAutomationConfigEntity());
+  public void readsDefaultsFromSeededConfig() {
     assertEquals(Map.of(), service.getConfig().excludedLocaleTagsByRepositoryId());
     assertEquals(Map.of(), service.getConfig().relatedStringsTypeByRepositoryId());
     assertEquals(AiTranslateDefaults.TRANSLATE_TYPE, service.getConfig().translateType());
@@ -92,8 +91,6 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Test
   public void normalizesAndPersistsRepositoryContextModes() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
     addRepository(7L);
     addRepository(8L);
     addRepository(9L);
@@ -117,9 +114,7 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Test
   public void omittedContextMapPreservesSavedRulesAndEmptyMapClearsThem() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
 
     assertEquals(
         Map.of(7L, "ASSET"),
@@ -132,9 +127,7 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Test
   public void unchangedUnavailableRepositoryContextCanBePreservedOrRemoved() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
     Map<Long, String> saved = Map.of(7L, "ASSET");
 
     assertEquals(
@@ -168,9 +161,7 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Test
   public void rejectsInvalidContextModesWithoutChangingSavedConfiguration() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
     addRepository(7L);
 
     for (String invalid : Arrays.asList("unknown", " ", "", null)) {
@@ -186,9 +177,7 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Test
   public void resolvesSavedContextByRepositoryWithoutLeakingAcrossRepositories() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
     Repository first = addRepository(7L);
     first.setName("repository-a");
     Repository second = addRepository(8L);
@@ -216,8 +205,6 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Test
   public void normalizesLocaleTagsAndKeepsRepositoryScopesSeparate() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
     addRepository(7L);
     addRepository(8L);
     addLocale("fr-FR", "FR-fr");
@@ -250,9 +237,7 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Test
   public void missingMapPreservesPolicyForOlderClientsAndEmptyMapClearsIt() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     entity.setExcludedLocaleTagsByRepositoryIdJson("{\"7\":[\"fr-FR\"]}");
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
 
     assertEquals(
         Map.of(7L, List.of("fr-FR")),
@@ -273,9 +258,7 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Test
   public void unchangedStaleRepositoryRuleCanBePreservedOrRemovedButNotChanged() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     entity.setExcludedLocaleTagsByRepositoryIdJson("{\"7\":[\"fr-FR\"]}");
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
     Map<Long, List<String>> savedRule = Map.of(7L, List.of("fr-FR"));
 
     assertEquals(
@@ -306,9 +289,7 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Test
   public void rejectsUnknownAndBlankLocalesWithoutChangingSavedConfig() {
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     entity.setExcludedLocaleTagsByRepositoryIdJson("{\"7\":[\"ja-JP\"]}");
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
     addRepository(7L);
     addLocale("fr-FR");
 
@@ -332,10 +313,8 @@ public class AiTranslateAutomationConfigServiceTest {
   @Test
   public void exposesSavedConfigModificationDate() {
     assertNull(service.getLastModifiedDate());
-    AiTranslateAutomationConfigEntity entity = new AiTranslateAutomationConfigEntity();
     ZonedDateTime modified = ZonedDateTime.parse("2026-09-23T12:00:00Z");
     entity.setLastModifiedDate(modified);
-    when(repository.findFirstByOrderByIdAsc()).thenReturn(entity);
     assertEquals(modified, service.getLastModifiedDate());
   }
 

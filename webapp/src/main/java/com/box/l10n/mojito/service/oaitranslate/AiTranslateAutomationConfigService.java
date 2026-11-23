@@ -4,6 +4,7 @@ import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.json.ObjectMapper;
+import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -20,8 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AiTranslateAutomationConfigService {
-
-  private static final int DEFAULT_SOURCE_TEXT_MAX_COUNT_PER_LOCALE = 100;
 
   private final AiTranslateAutomationConfigRepository repository;
   private final ObjectMapper objectMapper;
@@ -61,19 +60,7 @@ public class AiTranslateAutomationConfigService {
   }
 
   public Config getConfig() {
-    AiTranslateAutomationConfigEntity entity = repository.findFirstByOrderByIdAsc();
-    if (entity == null) {
-      return new Config(
-          false,
-          List.of(),
-          List.of(),
-          DEFAULT_SOURCE_TEXT_MAX_COUNT_PER_LOCALE,
-          null,
-          Map.of(),
-          Map.of(),
-          AiTranslateDefaults.TRANSLATE_TYPE);
-    }
-
+    AiTranslateAutomationConfigEntity entity = getSettingsRow();
     List<Long> repositoryIds = decodeRepositoryIds(entity.getRepositoryIdsJson());
     return new Config(
         entity.isEnabled(),
@@ -99,17 +86,56 @@ public class AiTranslateAutomationConfigService {
         : getConfig().resolveRelatedStringsType(repository, null);
   }
 
+  public String getRepositoryContextOverride(long repositoryId)
+      throws RepositoryWithIdNotFoundException {
+    requireActiveRepository(repositoryId);
+    AiTranslateAutomationConfigEntity entity = getSettingsRow();
+    return decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson())
+        .get(repositoryId);
+  }
+
+  @Transactional
+  public String updateRepositoryContextOverride(long repositoryId, String overrideMode)
+      throws RepositoryWithIdNotFoundException {
+    requireActiveRepository(repositoryId);
+    String mode =
+        overrideMode == null
+            ? null
+            : AiTranslateRelatedStringsProvider.Type.fromString(overrideMode.trim()).name();
+    AiTranslateAutomationConfigEntity entity = getSettingsRow();
+    Map<Long, String> overrides =
+        new TreeMap<>(decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson()));
+    String current = overrides.get(repositoryId);
+    if (!Objects.equals(current, mode)) {
+      if (mode == null) overrides.remove(repositoryId);
+      else overrides.put(repositoryId, mode);
+      entity.setRelatedStringsTypeByRepositoryIdJson(
+          objectMapper.writeValueAsStringUnchecked(overrides));
+      repository.save(entity);
+    }
+    return mode;
+  }
+
+  private void requireActiveRepository(long repositoryId) throws RepositoryWithIdNotFoundException {
+    repositoryRepository
+        .findNoGraphById(repositoryId)
+        .filter(repo -> !Boolean.TRUE.equals(repo.getDeleted()))
+        .orElseThrow(() -> new RepositoryWithIdNotFoundException(repositoryId));
+  }
+
   public ZonedDateTime getLastModifiedDate() {
-    AiTranslateAutomationConfigEntity entity = repository.findFirstByOrderByIdAsc();
-    return entity == null ? null : entity.getLastModifiedDate();
+    return getSettingsRow().getLastModifiedDate();
+  }
+
+  private AiTranslateAutomationConfigEntity getSettingsRow() {
+    return Objects.requireNonNull(
+        repository.findFirstByOrderByIdAsc(),
+        "AI translation automation settings have not been initialized");
   }
 
   @Transactional
   public Config updateConfig(Config config) {
-    AiTranslateAutomationConfigEntity entity = repository.findFirstByOrderByIdAsc();
-    if (entity == null) {
-      entity = new AiTranslateAutomationConfigEntity();
-    }
+    AiTranslateAutomationConfigEntity entity = getSettingsRow();
 
     List<Long> normalizedRepositoryIds = normalizeRepositoryIds(config.repositoryIds());
     List<Long> normalizedExcludedRepositoryIds =

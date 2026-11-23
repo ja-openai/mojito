@@ -137,9 +137,14 @@ The default server configuration of {{ site.mojito_green }} to run on port 8080.
 ### AI translation context
 
 AI Translate uses `USAGES` for every repository by default. Configure repository overrides under
-**Settings → System → AI translation automation → Translation context by repository**. Add a
-repository, choose its mode, and click **Save**. Saved choices apply immediately to subsequent
-requests, including repositories outside the automation scope, without restarting the application.
+**Settings → System → Repository settings → Translation context**. Select a repository, choose its
+mode and save that section. **Use server default** clears the override. The choice applies to the
+next request, including for repositories outside the automation scope.
+
+Admins can read one repository's `overrideMode` and `defaultMode` with
+`GET /api/repositories/{id}/translation-context`. To disable context for a repository that currently
+inherits the default, send `{"overrideMode":"NONE"}` with `PUT` to the
+same URL. To restore inheritance, send `{"overrideMode":null}`.
 
 The choices are stored in the database as a JSON map in
 `ai_translate_automation_config.related_strings_type_by_repository_id_json`, keyed by repository ID.
@@ -147,6 +152,9 @@ Migration `V130__AI_Translate_Repository_Context.sql` adds this nullable text co
 start with no overrides. The admin-only `GET` and `PUT /api/ai-translate/automation` expose it as
 `relatedStringsTypeByRepositoryId`, for example `{"42":"ASSET","43":"ID_PREFIX"}`. Omitting the
 field preserves saved choices for older clients. An empty map clears them.
+
+Mojito initializes one automation settings row when the table is empty. Automation starts disabled
+with a limit of 100 source strings per locale. Upgrades preserve the existing settings.
 
 An explicit request choice takes precedence over the saved repository choice. A repository
 without a saved choice uses `USAGES`.

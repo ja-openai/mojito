@@ -54,9 +54,10 @@ with existing clients. The schema migration must be applied with the backend rel
 
 ## Repository translation context
 
-The same page also manages **Translation context by repository** with `USAGES`, `ASSET`, `ID_PREFIX`,
-and `NONE` choices. These defaults apply to direct requests that inherit the repository default,
-JSON-config localization automation, scheduled runs, and **Run now**. An explicit request choice
+Configure translation context separately in **Settings → System → Repository settings**.
+Select a repository and choose `USAGES`, `ASSET`, `ID_PREFIX`, or `NONE` in **Translation context**.
+These defaults apply to direct requests that inherit the repository default, JSON-config localization
+automation, scheduled runs, and **Run now**. An explicit request choice
 takes precedence. Context choices apply independently of the automation scope, and changing that
 scope preserves them. Removing a choice restores `USAGES`. Saving triggers the eligibility
 reconsideration described above. Already queued tasks keep their captured mode.
@@ -82,7 +83,7 @@ for resolution order and context boundaries.
 Database-independent service and scheduler tests cover normalization, per-repository scope,
 exact-locale matching, all-locales-excluded handling, settings changes, and old-client updates.
 Frontend behavior tests cover repository selection, saved exclusions and context choices, clearing,
-and the shared save flow. An isolated HSQL test executes V130 and verifies that context JSON survives
+and independent saves. An isolated HSQL test executes V130 and verifies that context JSON survives
 JPA commit and reload while preserving existing settings. The local settings page and context menu
 are also checked in the browser. Applying the migration to a deployed database and exercising a
 deployed automation remain release-time checks.

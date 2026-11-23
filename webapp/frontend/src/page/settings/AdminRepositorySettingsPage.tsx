@@ -1,15 +1,27 @@
 import './settings-page.css';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 
 import {
+  fetchGenerationExcludedLocales,
+  fetchRepositoryGenerationExcludedLocales,
+  updateRepositoryGenerationExcludedLocales,
+} from '../../api/generation-settings';
+import {
   fetchRepositoryTargetLocales,
+  fetchRepositoryTranslationContext,
+  type RepositoryTranslationContextMode,
   updateRepositoryTargetLocales,
+  updateRepositoryTranslationContext,
 } from '../../api/repository-settings';
 import { LocaleMultiSelect } from '../../components/LocaleMultiSelect';
 import { RepositorySingleSelect } from '../../components/RepositorySingleSelect';
+import {
+  SingleSelectDropdown,
+  type SingleSelectOption,
+} from '../../components/SingleSelectDropdown';
 import { useLocales } from '../../hooks/useLocales';
 import { REPOSITORIES_QUERY_KEY, useRepositories } from '../../hooks/useRepositories';
 import { useUser } from '../../hooks/useUser';
@@ -18,14 +30,159 @@ import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
-const EMPTY_LOCALES: string[] = [];
+const CONTEXT_OPTIONS: SingleSelectOption<RepositoryTranslationContextMode | 'DEFAULT'>[] = [
+  { value: 'DEFAULT', label: 'Use server default' },
+  { value: 'USAGES', label: 'Shared usage paths within this asset' },
+  { value: 'ASSET', label: 'Same asset' },
+  { value: 'ID_PREFIX', label: 'Shared ID prefix within this asset' },
+  { value: 'NONE', label: 'No related strings' },
+];
+
+function contextLabel(mode: RepositoryTranslationContextMode) {
+  return CONTEXT_OPTIONS.find((option) => option.value === mode)?.label ?? mode;
+}
+
+function useRepositorySetting<Saved, Value>(
+  repositoryId: number | null,
+  key: string,
+  load: (id: number) => Promise<Saved>,
+  update: (id: number, value: Value) => Promise<Saved>,
+  getValue: (saved: Saved) => Value,
+  sameValue: (first: Value, second: Value) => boolean,
+  onSaved?: () => void,
+) {
+  const client = useQueryClient();
+  const keyForRepository = [key, repositoryId];
+  const query = useQuery({
+    queryKey: keyForRepository,
+    queryFn: repositoryId === null ? skipToken : () => load(repositoryId),
+    staleTime: 30_000,
+  });
+  const [draft, setDraft] = useState<Value>();
+  const saved = query.data === undefined ? undefined : getValue(query.data);
+  const dirty = draft !== undefined && saved !== undefined && !sameValue(draft, saved);
+  const mutation = useMutation({
+    mutationFn: ({ id, value }: { id: number; value: Value }) => update(id, value),
+    onSuccess: async (result) => {
+      await client.cancelQueries({ queryKey: keyForRepository });
+      client.setQueryData(keyForRepository, result);
+      setDraft(undefined);
+      onSaved?.();
+    },
+  });
+  return {
+    query,
+    value: draft === undefined ? saved : draft,
+    dirty,
+    hasDraft: draft !== undefined,
+    pending: mutation.isPending,
+    saved: mutation.isSuccess,
+    error: mutation.error,
+    edit: (value: Value) => {
+      setDraft(value);
+      mutation.reset();
+    },
+    reset() {
+      setDraft(undefined);
+      mutation.reset();
+    },
+    save() {
+      if (repositoryId !== null && dirty) {
+        mutation.mutate({ id: repositoryId, value: draft });
+      }
+    },
+  };
+}
+
+type QueryStatus = {
+  isLoading: boolean;
+  isFetching: boolean;
+  error: Error | null;
+  refetch: () => Promise<unknown>;
+};
+
+function LoadStatus({ label, queries }: { label: string; queries: QueryStatus[] }) {
+  const failed = queries.filter((query) => query.error);
+  if (failed.length) {
+    return (
+      <div className="settings-field">
+        <p className="settings-hint is-error" role="alert">
+          {failed.map((query) => query.error?.message).join(' ')}
+        </p>
+        <button
+          type="button"
+          className="settings-button settings-button--ghost"
+          disabled={failed.some((query) => query.isFetching)}
+          onClick={() => failed.forEach((query) => void query.refetch())}
+        >
+          Retry {label}
+        </button>
+      </div>
+    );
+  }
+  return queries.some((query) => query.isLoading) ? (
+    <p className="settings-hint" role="status">
+      Loading {label}…
+    </p>
+  ) : null;
+}
+
+function SectionActions({
+  label,
+  setting,
+  disabled,
+}: {
+  label: 'changes' | 'context' | 'exclusions';
+  setting: {
+    dirty: boolean;
+    hasDraft: boolean;
+    pending: boolean;
+    saved: boolean;
+    error: Error | null;
+    reset: () => void;
+    save: () => void;
+  };
+  disabled: boolean;
+}) {
+  return (
+    <>
+      <div className="settings-actions">
+        <button
+          type="button"
+          className="settings-button settings-button--primary"
+          disabled={disabled || !setting.dirty}
+          onClick={setting.save}
+        >
+          {setting.pending ? 'Saving…' : `Save ${label}`}
+        </button>
+        <button
+          type="button"
+          className="settings-button settings-button--ghost"
+          disabled={setting.pending || !setting.hasDraft}
+          onClick={setting.reset}
+        >
+          {label === 'changes' ? 'Reset draft' : `Reset ${label} draft`}
+        </button>
+      </div>
+      {setting.error ? (
+        <p className="settings-hint is-error" role="alert">
+          {setting.error.message}
+        </p>
+      ) : setting.dirty || setting.saved ? (
+        <p className="settings-hint" role="status">
+          {setting.dirty
+            ? 'You have unsaved changes.'
+            : `${label.charAt(0).toUpperCase()}${label.slice(1)} saved.`}
+        </p>
+      ) : null}
+    </>
+  );
+}
 
 export function AdminRepositorySettingsPage() {
   const user = useUser();
   const [repositoryId, setRepositoryId] = useState<number | null>(null);
-  if (user.role !== 'ROLE_ADMIN') {
-    return <Navigate to="/settings/me" replace />;
-  }
+  if (user.role !== 'ROLE_ADMIN') return <Navigate to="/settings/me" replace />;
   return (
     <RepositorySettingsForm
       key={repositoryId ?? 'none'}
@@ -47,40 +204,65 @@ function RepositorySettingsForm({
   const repositoryOptions = useRepositorySelectionOptions(repositories.data);
   const locales = useLocales();
   const resolveLocaleName = useLocaleDisplayNameResolver();
-  const queryKey = ['repository-target-locales', repositoryId];
-  const settings = useQuery({
-    queryKey,
-    queryFn: () => fetchRepositoryTargetLocales(repositoryId as number),
-    enabled: repositoryId !== null,
+  const targets = useRepositorySetting(
+    repositoryId,
+    'repository-target-locales',
+    fetchRepositoryTargetLocales,
+    updateRepositoryTargetLocales,
+    (data) => data.targetLocaleTags,
+    hasSameSet,
+    () => void queryClient.invalidateQueries({ queryKey: REPOSITORIES_QUERY_KEY }),
+  );
+  const context = useRepositorySetting(
+    repositoryId,
+    'repository-translation-context',
+    fetchRepositoryTranslationContext,
+    updateRepositoryTranslationContext,
+    (data) => data.overrideMode,
+    Object.is,
+  );
+  const exclusions = useRepositorySetting(
+    repositoryId,
+    'repository-generation-excluded-locales',
+    fetchRepositoryGenerationExcludedLocales,
+    updateRepositoryGenerationExcludedLocales,
+    (tags) => tags,
+    hasSameSet,
+  );
+  const globalExclusions = useQuery({
+    queryKey: ['generation-excluded-locales'],
+    queryFn: repositoryId === null ? skipToken : fetchGenerationExcludedLocales,
     staleTime: 30_000,
   });
-  const [draft, setDraft] = useState<string[] | null>(null);
-  const selectedTags = draft ?? settings.data?.targetLocaleTags ?? EMPTY_LOCALES;
-  const dirty =
-    settings.data !== undefined && !hasSameSet(selectedTags, settings.data.targetLocaleTags);
-  const sourceTag = settings.data?.sourceLocaleTag;
-  const localeOptions = useMemo(
-    () =>
-      [...new Set([...(locales.data ?? []).map((locale) => locale.bcp47Tag), ...selectedTags])]
-        .filter((tag) => tag !== sourceTag)
-        .sort((first, second) => first.localeCompare(second))
-        .map((tag) => ({ tag, label: resolveLocaleName(tag) })),
-    [locales.data, selectedTags, sourceTag, resolveLocaleName],
-  );
-  const save = useMutation({
-    mutationFn: (tags: string[]) => updateRepositoryTargetLocales(repositoryId as number, tags),
-    onSuccess: async (saved) => {
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData(queryKey, saved);
-      setDraft(null);
-      void queryClient.invalidateQueries({ queryKey: REPOSITORIES_QUERY_KEY });
-    },
-  });
-  const disabled = settings.data === undefined || locales.data === undefined || save.isPending;
+  const sourceTag =
+    targets.query.data?.sourceLocaleTag ??
+    repositories.data?.find((item) => item.id === repositoryId)?.sourceLocale?.bcp47Tag;
+  function localeOptions(selected: string[]) {
+    const tags = [...(locales.data ?? []).map((locale) => locale.bcp47Tag), ...selected];
+    return [...new Set(tags)]
+      .filter((tag) => tag !== sourceTag)
+      .sort((first, second) => first.localeCompare(second))
+      .map((tag) => ({ tag, label: resolveLocaleName(tag) }));
+  }
+
+  const targetsDisabled = targets.value === undefined || !locales.data || targets.pending;
+  const contextDisabled = !context.query.data || context.pending;
+  const exclusionsDisabled =
+    exclusions.value === undefined || !locales.data || !sourceTag || exclusions.pending;
+  const effectiveExclusions =
+    globalExclusions.data && exclusions.value
+      ? [...new Set([...globalExclusions.data, ...exclusions.value])].sort().join(', ') || 'None'
+      : 'Unavailable until both exclusion lists load.';
+  const sections = [targets, context, exclusions];
+  const anySaving = sections.some((section) => section.pending);
 
   function changeRepository(next: number | null) {
-    if (next === repositoryId || save.isPending) return;
-    if (dirty && !window.confirm('Discard unsaved locale changes for this repository?')) return;
+    if (next === repositoryId || anySaving) return;
+    if (
+      sections.some((section) => section.dirty) &&
+      !window.confirm('Discard unsaved changes for this repository?')
+    )
+      return;
     onRepositoryChange(next);
   }
 
@@ -99,119 +281,146 @@ function RepositorySettingsForm({
             options={repositoryOptions}
             value={repositoryId}
             onChange={changeRepository}
-            disabled={repositories.isLoading || save.isPending}
+            disabled={repositories.isLoading || anySaving}
             placeholder={repositories.isLoading ? 'Loading repositories…' : 'Select repository'}
             buttonAriaLabel="Repository"
             className="settings-repository-select"
           />
-          {repositories.isError ? (
-            <div className="settings-field">
-              <p className="settings-hint is-error" role="alert">
-                {repositories.error.message}
-              </p>
-              <div className="settings-actions">
-                <button
-                  type="button"
-                  className="settings-button settings-button--ghost"
-                  disabled={repositories.isFetching || save.isPending}
-                  onClick={() => void repositories.refetch()}
-                >
-                  Retry repositories
-                </button>
-              </div>
-            </div>
-          ) : null}
+          <LoadStatus label="repositories" queries={[repositories]} />
         </div>
         {repositoryId === null ? (
           <p className="settings-hint">Select a repository to configure its settings.</p>
         ) : (
-          <section className="settings-card" aria-labelledby="repository-locales-title">
-            <div className="settings-card__header">
-              <h2 id="repository-locales-title">Translation locales</h2>
-            </div>
-            <p className="settings-page__hint">
-              Choose the target locales available for translation. Existing inheritance and
-              translation requirements are preserved. New locales inherit from the source locale.
-            </p>
-            {sourceTag ? (
-              <p className="settings-hint">
-                Source locale: {resolveLocaleName(sourceTag)} (<code>{sourceTag}</code>)
-              </p>
-            ) : null}
-            <div className="settings-field">
+          <>
+            <section className="settings-card" aria-labelledby="repository-locales-title">
+              <div className="settings-card__header">
+                <h2 id="repository-locales-title">Translation locales</h2>
+              </div>
+              {sourceTag && (
+                <p className="settings-hint">
+                  Source locale: {resolveLocaleName(sourceTag)} (<code>{sourceTag}</code>)
+                </p>
+              )}
               <LocaleMultiSelect
                 label="Target locales"
-                options={localeOptions}
-                selectedTags={selectedTags}
-                onChange={(tags) => {
-                  setDraft(tags);
-                  save.reset();
-                }}
-                disabled={disabled}
+                options={localeOptions(targets.value ?? [])}
+                selectedTags={targets.value ?? []}
+                onChange={targets.edit}
+                disabled={targetsDisabled}
                 showAllSelectedSummary={false}
               />
               <p className="settings-hint">
-                Leave empty to remove all target locales. To remove an inherited parent locale,
-                remove its dependent locales too.
+                New locales inherit from the source locale. To remove a parent locale, remove its
+                dependent locales first.
               </p>
-            </div>
-            {settings.isLoading || locales.isLoading ? (
-              <p className="settings-hint" role="status">
-                Loading translation locales…
-              </p>
-            ) : null}
-            {settings.isError || locales.isError ? (
-              <div className="settings-field">
-                <p className="settings-hint is-error" role="alert">
-                  {settings.error?.message ?? locales.error?.message ?? 'Could not load locales.'}
-                </p>
-                <div className="settings-actions">
-                  <button
-                    type="button"
-                    className="settings-button settings-button--ghost"
-                    disabled={settings.isFetching || locales.isFetching || save.isPending}
-                    onClick={() => {
-                      if (settings.isError) void settings.refetch();
-                      if (locales.isError) void locales.refetch();
-                    }}
-                  >
-                    Retry locales
-                  </button>
-                </div>
+              <LoadStatus label="locales" queries={[targets.query, locales]} />
+              <SectionActions label="changes" setting={targets} disabled={targetsDisabled} />
+            </section>
+
+            <section className="settings-card" aria-labelledby="repository-context-title">
+              <div className="settings-card__header">
+                <h2 id="repository-context-title">Translation context</h2>
               </div>
-            ) : null}
-            {save.isError ? (
-              <p className="settings-hint is-error" role="alert">
-                {save.error.message}
+              <p className="settings-hint">
+                Choose which related strings accompany manual and automated AI translation. A choice
+                on an individual request takes precedence.
               </p>
-            ) : null}
-            <div className="settings-actions">
-              <button
-                type="button"
-                className="settings-button settings-button--primary"
-                disabled={disabled || !dirty}
-                onClick={() => save.mutate(selectedTags)}
-              >
-                {save.isPending ? 'Saving…' : 'Save changes'}
-              </button>
-              <button
-                type="button"
-                className="settings-button settings-button--ghost"
-                disabled={disabled || draft === null}
-                onClick={() => {
-                  setDraft(null);
-                  save.reset();
-                }}
-              >
-                Reset draft
-              </button>
-            </div>
-            {save.isSuccess || dirty ? (
-              <p className="settings-hint" role="status">
-                {dirty ? 'You have unsaved changes.' : 'Changes saved.'}
+              <SingleSelectDropdown
+                label="Related strings"
+                buttonAriaLabel="Translation context"
+                options={CONTEXT_OPTIONS}
+                value={context.value ?? 'DEFAULT'}
+                onChange={(mode) => context.edit(mode === 'DEFAULT' ? null : mode)}
+                searchable={false}
+                disabled={contextDisabled}
+              />
+              {context.query.data && (
+                <>
+                  <p className="settings-hint">
+                    Server default: {contextLabel(context.query.data.defaultMode)}.
+                  </p>
+                  <p className="settings-hint">
+                    Effective context:{' '}
+                    {contextLabel(
+                      context.query.data.overrideMode ?? context.query.data.defaultMode,
+                    )}{' '}
+                    (
+                    {context.query.data.overrideMode === null
+                      ? 'server default'
+                      : 'repository override'}
+                    ).
+                  </p>
+                  {context.dirty && (
+                    <p className="settings-hint">
+                      After saving: {contextLabel(context.value ?? context.query.data.defaultMode)}{' '}
+                      ({context.value === null ? 'server default' : 'repository override'}).
+                    </p>
+                  )}
+                </>
+              )}
+              <LoadStatus label="context" queries={[context.query]} />
+              <SectionActions label="context" setting={context} disabled={contextDisabled} />
+            </section>
+
+            <section className="settings-card" aria-labelledby="repository-generation-title">
+              <div className="settings-card__header">
+                <h2 id="repository-generation-title">File generation / pull</h2>
+              </div>
+              <p className="settings-hint">
+                Excluded locales remain available for translation and review. Existing generated
+                files are kept.
               </p>
-            ) : null}
-          </section>
+              <div
+                className="settings-field"
+                role="group"
+                aria-label="Global generation exclusions"
+              >
+                <span className="settings-field__label">Global exclusions</span>
+                <p className="settings-hint">
+                  {globalExclusions.data
+                    ? globalExclusions.data.join(', ') || 'None'
+                    : 'Unavailable'}
+                  {' · '}
+                  <Link to="/settings/system/generation">Manage global exclusions</Link>
+                </p>
+              </div>
+              <div className="settings-field">
+                <span className="settings-field__label">Additional repository exclusions</span>
+                <LocaleMultiSelect
+                  label="Additional repository exclusions"
+                  options={localeOptions(exclusions.value ?? [])}
+                  selectedTags={exclusions.value ?? []}
+                  onChange={exclusions.edit}
+                  disabled={exclusionsDisabled}
+                  showAllSelectedSummary={false}
+                />
+              </div>
+              <div
+                className="settings-field"
+                role="group"
+                aria-label="Effective generation exclusions"
+              >
+                <span className="settings-field__label">
+                  {exclusions.dirty ? 'Effective exclusions after saving' : 'Effective exclusions'}
+                </span>
+                <p className="settings-hint">{effectiveExclusions}</p>
+              </div>
+              <LoadStatus
+                label="generation exclusions"
+                queries={[exclusions.query, globalExclusions]}
+              />
+              {!sourceTag && !targets.query.isLoading && (
+                <p className="settings-hint">
+                  Load translation locales to identify the source locale before editing exclusions.
+                </p>
+              )}
+              <SectionActions
+                label="exclusions"
+                setting={exclusions}
+                disabled={exclusionsDisabled}
+              />
+            </section>
+          </>
         )}
       </div>
     </div>

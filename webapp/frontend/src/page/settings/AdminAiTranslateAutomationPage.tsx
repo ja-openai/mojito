@@ -27,7 +27,6 @@ import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
 import { TARGET_TRANSLATION_MODES } from '../ai-translate/translation-modes';
-import { AiTranslateRepositoryContextField } from './AiTranslateRepositoryContextField';
 import { AiTranslateRepositoryLocalesField } from './AiTranslateRepositoryLocalesField';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
@@ -61,8 +60,6 @@ export function AdminAiTranslateAutomationPage() {
   const [automationExcludedLocalesDraft, setAutomationExcludedLocalesDraft] = useState<
     Record<string, string[]>
   >({});
-  const [relatedStringsTypeByRepositoryIdDraft, setRelatedStringsTypeByRepositoryIdDraft] =
-    useState<Record<string, string>>({});
   const [automationSourceTextMaxDraft, setAutomationSourceTextMaxDraft] = useState('100');
   const [automationCronExpressionDraft, setAutomationCronExpressionDraft] = useState('');
   const [runHistoryRepositoryIds, setRunHistoryRepositoryIds] = useState<number[]>([]);
@@ -119,7 +116,6 @@ export function AdminAiTranslateAutomationPage() {
         nextRepositoryMode === 'EXCLUDED' ? nextConfig.excludedRepositoryIds : [],
       );
       setAutomationExcludedLocalesDraft(nextConfig.excludedLocaleTagsByRepositoryId ?? {});
-      setRelatedStringsTypeByRepositoryIdDraft(nextConfig.relatedStringsTypeByRepositoryId ?? {});
       setAutomationSourceTextMaxDraft(String(nextConfig.sourceTextMaxCountPerLocale));
       setAutomationCronExpressionDraft(nextConfig.cronExpression ?? '');
       await queryClient.invalidateQueries({ queryKey: ['ai-translate-automation-runs'] });
@@ -149,7 +145,6 @@ export function AdminAiTranslateAutomationPage() {
       nextRepositoryMode === 'EXCLUDED' ? config.excludedRepositoryIds : [],
     );
     setAutomationExcludedLocalesDraft(config.excludedLocaleTagsByRepositoryId ?? {});
-    setRelatedStringsTypeByRepositoryIdDraft(config.relatedStringsTypeByRepositoryId ?? {});
     setAutomationSourceTextMaxDraft(String(config.sourceTextMaxCountPerLocale));
     setAutomationCronExpressionDraft(config.cronExpression ?? '');
   }, [automationConfigQuery.data]);
@@ -210,18 +205,6 @@ export function AdminAiTranslateAutomationPage() {
     if (automationCronExpressionDraft !== (saved.cronExpression ?? '')) {
       return true;
     }
-    const savedRelatedStrings = saved.relatedStringsTypeByRepositoryId ?? {};
-    const repositoryIdsWithContextRules = new Set([
-      ...Object.keys(savedRelatedStrings),
-      ...Object.keys(relatedStringsTypeByRepositoryIdDraft),
-    ]);
-    if (
-      [...repositoryIdsWithContextRules].some(
-        (id) => relatedStringsTypeByRepositoryIdDraft[id] !== savedRelatedStrings[id],
-      )
-    ) {
-      return true;
-    }
     const savedExcludedLocales = saved.excludedLocaleTagsByRepositoryId ?? {};
     const repositoryIdsWithLocaleRules = new Set([
       ...Object.keys(savedExcludedLocales),
@@ -244,7 +227,6 @@ export function AdminAiTranslateAutomationPage() {
     automationRepositoryIdsDraft,
     automationExcludedRepositoryIdsDraft,
     automationExcludedLocalesDraft,
-    relatedStringsTypeByRepositoryIdDraft,
     automationCronExpressionDraft,
     automationSourceTextMax.valid,
     automationSourceTextMax.value,
@@ -285,7 +267,6 @@ export function AdminAiTranslateAutomationPage() {
       excludedRepositoryIds:
         automationRepositoryModeDraft === 'EXCLUDED' ? automationExcludedRepositoryIdsDraft : [],
       excludedLocaleTagsByRepositoryId: automationExcludedLocalesDraft,
-      relatedStringsTypeByRepositoryId: relatedStringsTypeByRepositoryIdDraft,
       sourceTextMaxCountPerLocale: automationSourceTextMax.value as number,
       cronExpression: automationCronExpressionDraft.trim() || null,
     });
@@ -462,16 +443,10 @@ export function AdminAiTranslateAutomationPage() {
               Applies to new runs. A manual run can choose a different mode.
             </div>
           </div>
-          <AiTranslateRepositoryContextField
-            repositories={repositories ?? []}
-            relatedStringsTypeByRepositoryId={relatedStringsTypeByRepositoryIdDraft}
-            onChange={setRelatedStringsTypeByRepositoryIdDraft}
-            disabled={
-              !automationConfigQuery.data ||
-              automationConfigQuery.isError ||
-              saveAutomationMutation.isPending
-            }
-          />
+          <p className="settings-hint">
+            Configure each repository’s translation context in{' '}
+            <Link to="/settings/system/repositories">Repository settings</Link>.
+          </p>
           <AiTranslateRepositoryLocalesField
             repositories={repositories ?? []}
             eligibleRepositoryIds={(repositories ?? [])
