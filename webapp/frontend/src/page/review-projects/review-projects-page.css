@@ -1218,18 +1218,6 @@
     row-gap: var(--space-2);
   }
 
-  .review-projects-page__summary-left {
-    justify-self: start;
-  }
-
-  .review-projects-page__summary-center {
-    justify-self: center;
-  }
-
-  .review-projects-page__summary-right {
-    justify-self: end;
-  }
-
   .review-projects-page__request-project-row {
     grid-template-columns: 1fr;
     align-items: flex-start;
@@ -1237,14 +1225,6 @@
 
   .review-projects-page__request-project-link {
     grid-template-columns: 1fr;
-    width: 100%;
-  }
-
-  .review-projects-page__request-project-meta {
-    justify-content: flex-start;
-  }
-
-  .review-projects-page__request-project-progress {
     width: 100%;
   }
 
