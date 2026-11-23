@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  applyGlobalTranslationLocales,
   fetchGlobalTranslationLocales,
   updateGlobalTranslationLocales,
 } from './translation-locales';
@@ -44,5 +45,31 @@ describe('global translation locales API', () => {
     await expect(updateGlobalTranslationLocales([])).rejects.toThrow(
       'Global locale update rejected',
     );
+  });
+
+  it('applies the saved global list to explicit repository IDs', async () => {
+    const result = { repositoryIds: [7, 8], globalLocaleTags: ['fr', 'ja'] };
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(result));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(applyGlobalTranslationLocales([7, 8])).resolves.toEqual(result);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/translation-locales/apply', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ repositoryIds: [7, 8] }),
+    });
+  });
+
+  it('preserves the bulk application error without retrying', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response('A selected repository is no longer available', { status: 400 }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(applyGlobalTranslationLocales([7])).rejects.toThrow(
+      'A selected repository is no longer available',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

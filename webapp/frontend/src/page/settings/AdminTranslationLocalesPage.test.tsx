@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as history from '../../api/configuration-history';
 import { fetchLocales } from '../../api/locales';
+import { fetchRepositories } from '../../api/repositories';
 import {
+  applyGlobalTranslationLocales,
   fetchGlobalTranslationLocales,
   updateGlobalTranslationLocales,
 } from '../../api/translation-locales';
@@ -19,8 +21,10 @@ vi.mock('../../hooks/useUser', () => ({
 }));
 vi.mock('../../api/translation-locales', () => ({
   fetchGlobalTranslationLocales: vi.fn(),
+  applyGlobalTranslationLocales: vi.fn(),
   updateGlobalTranslationLocales: vi.fn(),
 }));
+vi.mock('../../api/repositories', () => ({ fetchRepositories: vi.fn() }));
 vi.mock('../../api/locales', () => ({ fetchLocales: vi.fn() }));
 
 function renderPage() {
@@ -56,6 +60,11 @@ describe('AdminTranslationLocalesPage', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     currentRole = 'ROLE_ADMIN';
+    vi.mocked(fetchRepositories).mockResolvedValue([
+      { id: 7, name: 'Website' },
+      { id: 8, name: 'Mobile' },
+      { id: 9, name: 'Glossary', isGlossary: true },
+    ]);
     vi.mocked(fetchGlobalTranslationLocales).mockResolvedValue(['fr']);
     vi.mocked(fetchLocales).mockResolvedValue([
       { bcp47Tag: 'en' },
@@ -116,6 +125,65 @@ describe('AdminTranslationLocalesPage', () => {
     expect(french()).not.toBeChecked();
   });
 
+  it('switches only the selected repositories to the saved list and refreshes their history', async () => {
+    const { queryClient } = renderPage();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    vi.mocked(applyGlobalTranslationLocales).mockResolvedValue({
+      repositoryIds: [7],
+      globalLocaleTags: ['ja'],
+    });
+    await waitForLoaded();
+    const apply = screen.getByRole('button', { name: 'Apply saved global locales' });
+    const repositories = screen.getByRole('button', { name: 'Repositories' });
+    expect(apply).toBeDisabled();
+    await userEvent.click(repositories);
+    expect(screen.queryByRole('checkbox', { name: /Glossary/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: /Website/ }));
+    await userEvent.click(repositories);
+    await userEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+    expect(apply).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await userEvent.click(apply);
+    expect(
+      await screen.findByText('1 repository now uses the global locale list.'),
+    ).toBeInTheDocument();
+    expect(vi.mocked(applyGlobalTranslationLocales).mock.calls.map(([ids]) => ids)).toEqual([[7]]);
+    expect(updateGlobalTranslationLocales).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(['global-translation-locales'])).toEqual(['ja']);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: history.configurationHistoryQueryKey(7) });
+    expect(apply).toBeDisabled();
+  });
+
+  it('retries an empty saved list on the same selection after a failure', async () => {
+    vi.mocked(fetchGlobalTranslationLocales).mockResolvedValue([]);
+    vi.mocked(applyGlobalTranslationLocales)
+      .mockRejectedValueOnce(new Error('Cannot remove a required parent locale'))
+      .mockResolvedValue({ repositoryIds: [8, 7], globalLocaleTags: [] });
+    renderPage();
+    await waitForLoaded();
+    expect(
+      screen.getByText(/selected repositories will have no target locales/i),
+    ).toBeInTheDocument();
+    const repositories = screen.getByRole('button', { name: 'Repositories' });
+    await userEvent.click(repositories);
+    await userEvent.click(screen.getByRole('button', { name: 'Select all' }));
+    await userEvent.click(repositories);
+    const apply = screen.getByRole('button', { name: 'Apply saved global locales' });
+    await userEvent.click(apply);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Cannot remove a required parent locale',
+    );
+    await userEvent.click(apply);
+    await screen.findByText('2 repositories now use the global locale list.');
+    const submitted = vi
+      .mocked(applyGlobalTranslationLocales)
+      .mock.calls.map(([ids]) => [...ids].sort());
+    expect(submitted).toEqual([
+      [7, 8],
+      [7, 8],
+    ]);
+  });
+
   it.each(['ROLE_PM', 'ROLE_TRANSLATOR', 'ROLE_USER'])(
     'redirects %s without fetching global settings or the locale catalog',
     async (role) => {
@@ -125,6 +193,7 @@ describe('AdminTranslationLocalesPage', () => {
       await screen.findByRole('heading', { name: 'My settings destination' });
       expect(fetchGlobalTranslationLocales).not.toHaveBeenCalled();
       expect(fetchLocales).not.toHaveBeenCalled();
+      expect(fetchRepositories).not.toHaveBeenCalled();
       expect(updateGlobalTranslationLocales).not.toHaveBeenCalled();
     },
   );

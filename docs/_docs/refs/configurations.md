@@ -145,6 +145,11 @@ The global list starts empty. Existing repositories keep their target lists as e
 overrides on upgrade. New ordinary repositories inherit the global list unless given their
 own targets. Managed glossary repositories keep their explicit targets.
 
+To switch several repositories to the saved list, open **System Settings → Translation locales**,
+select the repositories, and choose **Apply saved global locales**. This removes their overrides
+and makes them follow future changes. Applying an empty list removes their target locales.
+Save or discard any edits to the global list first.
+
 On the page where you edited a setting, open **View history** to see when it changed
 and compare its previous and new values. **Restore previous values** previews the change.
 Choose **Use these values** to put it in your draft, then **Save changes** to apply it.
@@ -155,6 +160,10 @@ Use `GET` and `PUT /api/translation-locales` to read or save the global array of
 Send `{"overrideLocaleTags":null}` to `PUT /api/repositories/{id}/target-locales/override`
 to inherit, or supply an array to replace the list. The original array PUT at
 `/api/repositories/{id}/target-locales` still saves an explicit target list.
+
+Administrators can also post `{"repositoryIds":[1,2]}` to `/api/translation-locales/apply`.
+The selected repositories switch together. A missing, deleted, hidden or glossary repository,
+or a locale that would lose its required parent, causes the whole selection to roll back.
 
 ### AI translation context
 

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -104,6 +105,27 @@ public class RepositoryTargetLocalesTest {
         .isFalse();
     mapper.readerForUpdating(entity).readValue("{\"targetLocalesOverride\":false}");
     assertThat(entity.overridesTargetLocales()).isTrue();
+  }
+
+  @Test
+  public void bulkAdoptionRequiresExplicitPositiveIntegerIds() throws Exception {
+    for (String body :
+        List.of(
+            "{}",
+            "{\"repositoryIds\":null}",
+            "{\"repositoryIds\":[]}",
+            "{\"repositoryIds\":[0]}",
+            "{\"repositoryIds\":[null]}",
+            "{\"repositoryIds\":[7.1]}",
+            "{\"repositoryIds\":[\"7\"]}",
+            "{\"repositoryIds\":[9223372036854775808]}")) {
+      mvc.perform(
+              post("/api/translation-locales/apply")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(body))
+          .andExpect(status().isBadRequest());
+    }
+    verifyNoInteractions(repositories, repositoryService);
   }
 
   @Test

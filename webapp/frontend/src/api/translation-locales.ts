@@ -22,3 +22,24 @@ export async function updateGlobalTranslationLocales(localeTags: string[]): Prom
   }
   return (await response.json()) as string[];
 }
+
+export type ApplyGlobalTranslationLocalesResult = {
+  repositoryIds: number[];
+  globalLocaleTags: string[];
+};
+
+export async function applyGlobalTranslationLocales(
+  repositoryIds: number[],
+): Promise<ApplyGlobalTranslationLocalesResult> {
+  const response = await fetch('/api/translation-locales/apply', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ repositoryIds }),
+  });
+  if (!response.ok) {
+    const message = await response.text().catch(() => '');
+    throw new Error(message || 'Failed to apply global translation locales');
+  }
+  return (await response.json()) as ApplyGlobalTranslationLocalesResult;
+}

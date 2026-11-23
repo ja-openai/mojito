@@ -5,6 +5,7 @@ import static org.junit.Assert.assertThrows;
 
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
+import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
 import com.box.l10n.mojito.service.assetExtraction.ServiceTestBase;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.test.TestIdWatcher;
@@ -29,6 +30,62 @@ public class RepositoryLocaleDefaultsTest extends ServiceTestBase {
   @Autowired LocaleService localeService;
   @Autowired EntityManager entityManager;
   @Rule public TestIdWatcher testIdWatcher = new TestIdWatcher();
+
+  @Test
+  @Transactional
+  public void bulkAdoptionReplacesOnlyTheSelectedOverridesIncludingAnEmptyGlobalList()
+      throws Exception {
+    var english = localeService.findByBcp47Tag("en");
+    var first =
+        repositoryService.createRepositoryWithLocaleOverride(
+            testIdWatcher.getEntityName("first"), "", english, false);
+    var second =
+        repositoryService.createRepositoryWithLocaleOverride(
+            testIdWatcher.getEntityName("second"), "", english, false);
+    var untouched =
+        repositoryService.createRepositoryWithLocaleOverride(
+            testIdWatcher.getEntityName("untouched"), "", english, false);
+    repositoryTargetLocalesService.updateOverride(first.getId(), List.of("de-DE"));
+    repositoryTargetLocalesService.updateGlobalLocaleTags(List.of());
+    var result =
+        repositoryTargetLocalesService.applyGlobalLocaleTags(
+            List.of(second.getId(), first.getId(), first.getId()));
+    assertThat(result.repositoryIds()).containsExactly(first.getId(), second.getId());
+    assertThat(result.globalLocaleTags()).isEmpty();
+    entityManager.flush();
+    entityManager.clear();
+    var firstLocales = repositoryTargetLocalesService.getTargetLocales(first.getId());
+    assertThat(firstLocales.targetLocaleTags()).isEmpty();
+    assertThat(firstLocales.overrideLocaleTags()).isNull();
+    repositoryTargetLocalesService.updateGlobalLocaleTags(List.of("en", "ja-JP"));
+    assertThat(repositoryTargetLocalesService.getTargetLocales(second.getId()).targetLocaleTags())
+        .containsExactly("ja-JP");
+    assertThat(
+            repositoryTargetLocalesService.getTargetLocales(untouched.getId()).overrideLocaleTags())
+        .isEmpty();
+  }
+
+  @Test
+  public void missingRepositoryRollsBackEarlierAdoptions() throws Exception {
+    var repository =
+        repositoryService.createRepositoryWithLocaleOverride(
+            testIdWatcher.getEntityName("rollback"), "", localeService.findByBcp47Tag("en"), false);
+    try {
+      repositoryTargetLocalesService.updateOverride(repository.getId(), List.of("de-DE"));
+      assertThrows(
+          RepositoryWithIdNotFoundException.class,
+          () ->
+              repositoryTargetLocalesService.applyGlobalLocaleTags(
+                  List.of(repository.getId(), Long.MAX_VALUE)));
+      assertThat(
+              repositoryTargetLocalesService
+                  .getTargetLocales(repository.getId())
+                  .overrideLocaleTags())
+          .containsExactly("de-DE");
+    } finally {
+      repositoryService.deleteRepository(repository);
+    }
+  }
 
   @Test
   @Transactional

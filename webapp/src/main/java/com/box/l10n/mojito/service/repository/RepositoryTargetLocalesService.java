@@ -69,8 +69,39 @@ public class RepositoryTargetLocalesService {
   @Transactional(rollbackFor = RepositoryLocaleCreationException.class)
   public RepositoryTargetLocalesResponse updateOverride(Long repositoryId, List<String> tags)
       throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
+    return updateOverride(
+        repositoryId,
+        tags,
+        globalSettingsRepository.readForMembershipChange().getTranslationTargetLocaleTags());
+  }
+
+  public record ApplyGlobalLocalesResult(List<Long> repositoryIds, List<String> globalLocaleTags) {}
+
+  @Transactional(
+      rollbackFor = {
+        RepositoryWithIdNotFoundException.class,
+        RepositoryLocaleCreationException.class
+      })
+  public ApplyGlobalLocalesResult applyGlobalLocaleTags(List<Long> repositoryIds)
+      throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
+    if (repositoryIds == null || repositoryIds.isEmpty()) {
+      throw new IllegalArgumentException("Select at least one repository");
+    }
+    if (repositoryIds.stream().anyMatch(id -> id == null || id <= 0)) {
+      throw new IllegalArgumentException("Repository IDs must be positive integers");
+    }
+    List<Long> selectedIds = repositoryIds.stream().distinct().sorted().toList();
     List<String> global =
         globalSettingsRepository.readForMembershipChange().getTranslationTargetLocaleTags();
+    for (Long id : selectedIds) {
+      updateOverride(id, null, global);
+    }
+    return new ApplyGlobalLocalesResult(selectedIds, global);
+  }
+
+  private RepositoryTargetLocalesResponse updateOverride(
+      Long repositoryId, List<String> tags, List<String> global)
+      throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
     Repository repository =
         repositoryRepository
             .findNoGraphByIdForUpdate(repositoryId)
