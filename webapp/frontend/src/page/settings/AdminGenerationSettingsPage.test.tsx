@@ -64,7 +64,8 @@ describe('AdminGenerationSettingsPage', () => {
 
   it('loads saved locale selections and saves additions and removals explicitly', async () => {
     const user = userEvent.setup();
-    renderPage();
+    const { queryClient } = renderPage();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     await waitForLoaded();
 
     expect(screen.getByRole('heading', { name: 'Localized file generation' })).toBeInTheDocument();
@@ -80,6 +81,9 @@ describe('AdminGenerationSettingsPage', () => {
 
     await waitFor(() => expect(updateGenerationExcludedLocales).toHaveBeenCalled());
     expect(vi.mocked(updateGenerationExcludedLocales).mock.calls[0][0]).toEqual(['ja']);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['repository-generation-excluded-locales'],
+    });
     await waitFor(() => expect(saveButton()).toBeDisabled());
     await user.click(localeButton());
     expect(japanese()).toBeChecked();

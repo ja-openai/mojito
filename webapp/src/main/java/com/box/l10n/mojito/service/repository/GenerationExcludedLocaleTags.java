@@ -10,8 +10,7 @@ final class GenerationExcludedLocaleTags {
 
   private GenerationExcludedLocaleTags() {}
 
-  static List<String> normalize(
-      List<String> localeTags, LocaleService localeService, String excludedSourceLocaleTag) {
+  static List<String> normalize(List<String> localeTags, LocaleService localeService) {
     if (localeTags == null) {
       throw new IllegalArgumentException("Provide a locale list; use [] to clear exclusions");
     }
@@ -24,9 +23,6 @@ final class GenerationExcludedLocaleTags {
       Locale locale = localeService.findByBcp47Tag(trimmed);
       if (locale == null) {
         throw new IllegalArgumentException("Unknown excluded locale: " + trimmed);
-      }
-      if (locale.getBcp47Tag().equals(excludedSourceLocaleTag)) {
-        throw new IllegalArgumentException("The source locale cannot be excluded from generation");
       }
       normalized.add(locale.getBcp47Tag());
     }

@@ -25,8 +25,7 @@ public class GlobalGenerationService {
 
   @Transactional
   public List<String> updateExcludedLocaleTags(List<String> localeTags) {
-    List<String> exclusions =
-        GenerationExcludedLocaleTags.normalize(localeTags, localeService, null);
+    List<String> exclusions = GenerationExcludedLocaleTags.normalize(localeTags, localeService);
     getSettings().setGenerationExcludedLocaleTags(exclusions);
     return exclusions;
   }

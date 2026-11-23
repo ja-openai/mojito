@@ -5,9 +5,8 @@ import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
 import {
-  fetchGenerationExcludedLocales,
-  fetchRepositoryGenerationExcludedLocales,
-  updateRepositoryGenerationExcludedLocales,
+  fetchRepositoryGenerationExclusions,
+  updateRepositoryGenerationExclusionOverride,
 } from '../../api/generation-settings';
 import {
   fetchRepositoryTargetLocales,
@@ -37,6 +36,16 @@ const CONTEXT_OPTIONS: SingleSelectOption<RepositoryTranslationContextMode | 'DE
   { value: 'ID_PREFIX', label: 'Shared ID prefix within this asset' },
   { value: 'NONE', label: 'No related strings' },
 ];
+
+type LocaleList = { inherit: boolean; tags: string[] };
+
+function localeList(override: string[] | null, effective: string[]): LocaleList {
+  return { inherit: override === null, tags: override ?? effective };
+}
+
+function sameLocaleList(a: LocaleList, b: LocaleList) {
+  return a.inherit === b.inherit && (a.inherit || hasSameSet(a.tags, b.tags));
+}
 
 function contextLabel(mode: RepositoryTranslationContextMode) {
   return CONTEXT_OPTIONS.find((option) => option.value === mode)?.label ?? mode;
@@ -224,35 +233,30 @@ function RepositorySettingsForm({
   const exclusions = useRepositorySetting(
     repositoryId,
     'repository-generation-excluded-locales',
-    fetchRepositoryGenerationExcludedLocales,
-    updateRepositoryGenerationExcludedLocales,
-    (tags) => tags,
-    hasSameSet,
+    fetchRepositoryGenerationExclusions,
+    (id, list: LocaleList) =>
+      updateRepositoryGenerationExclusionOverride(id, list.inherit ? null : list.tags),
+    (data) => localeList(data.overrideLocaleTags, data.effectiveLocaleTags),
+    sameLocaleList,
   );
-  const globalExclusions = useQuery({
-    queryKey: ['generation-excluded-locales'],
-    queryFn: repositoryId === null ? skipToken : fetchGenerationExcludedLocales,
-    staleTime: 30_000,
-  });
   const sourceTag =
     targets.query.data?.sourceLocaleTag ??
     repositories.data?.find((item) => item.id === repositoryId)?.sourceLocale?.bcp47Tag;
-  function localeOptions(selected: string[]) {
+  function localeOptions(selected: string[], exclude?: string) {
     const tags = [...(locales.data ?? []).map((locale) => locale.bcp47Tag), ...selected];
     return [...new Set(tags)]
-      .filter((tag) => tag !== sourceTag)
+      .filter((tag) => tag !== exclude)
       .sort((first, second) => first.localeCompare(second))
       .map((tag) => ({ tag, label: resolveLocaleName(tag) }));
   }
 
   const targetsDisabled = targets.value === undefined || !locales.data || targets.pending;
   const contextDisabled = !context.query.data || context.pending;
-  const exclusionsDisabled =
-    exclusions.value === undefined || !locales.data || !sourceTag || exclusions.pending;
-  const effectiveExclusions =
-    globalExclusions.data && exclusions.value
-      ? [...new Set([...globalExclusions.data, ...exclusions.value])].sort().join(', ') || 'None'
-      : 'Unavailable until both exclusion lists load.';
+  const exclusionsDisabled = !exclusions.value || !locales.data || exclusions.pending;
+  const globalExclusions = exclusions.query.data?.globalLocaleTags;
+  const excludedTags = exclusions.value?.inherit
+    ? (globalExclusions ?? [])
+    : (exclusions.value?.tags ?? []);
   const sections = [targets, context, exclusions];
   const anySaving = sections.some((section) => section.pending);
 
@@ -303,7 +307,7 @@ function RepositorySettingsForm({
               )}
               <LocaleMultiSelect
                 label="Target locales"
-                options={localeOptions(targets.value ?? [])}
+                options={localeOptions(targets.value ?? [], sourceTag)}
                 selectedTags={targets.value ?? []}
                 onChange={targets.edit}
                 disabled={targetsDisabled}
@@ -377,21 +381,36 @@ function RepositorySettingsForm({
               >
                 <span className="settings-field__label">Global exclusions</span>
                 <p className="settings-hint">
-                  {globalExclusions.data
-                    ? globalExclusions.data.join(', ') || 'None'
-                    : 'Unavailable'}
+                  {globalExclusions ? globalExclusions.join(', ') || 'None' : 'Unavailable'}
                   {' · '}
                   <Link to="/settings/system/generation">Manage global exclusions</Link>
                 </p>
               </div>
               <div className="settings-field">
-                <span className="settings-field__label">Additional repository exclusions</span>
-                <LocaleMultiSelect
-                  label="Additional repository exclusions"
-                  options={localeOptions(exclusions.value ?? [])}
-                  selectedTags={exclusions.value ?? []}
-                  onChange={exclusions.edit}
+                <SingleSelectDropdown
+                  label="Generation exclusion list"
+                  buttonAriaLabel="Generation exclusion mode"
+                  options={[
+                    { value: 'GLOBAL', label: 'Use global exclusions' },
+                    { value: 'OVERRIDE', label: 'Override exclusions' },
+                  ]}
+                  value={exclusions.value?.inherit ? 'GLOBAL' : 'OVERRIDE'}
+                  onChange={(mode) =>
+                    exclusions.edit({
+                      inherit: mode === 'GLOBAL',
+                      tags: exclusions.value?.tags ?? [],
+                    })
+                  }
+                  searchable={false}
                   disabled={exclusionsDisabled}
+                />
+                <LocaleMultiSelect
+                  label="Excluded locales"
+                  buttonAriaLabel="Repository generation exclusions"
+                  options={localeOptions(excludedTags)}
+                  selectedTags={excludedTags}
+                  onChange={(tags) => exclusions.edit({ inherit: false, tags })}
+                  disabled={exclusionsDisabled || exclusions.value?.inherit}
                   showAllSelectedSummary={false}
                 />
               </div>
@@ -403,17 +422,13 @@ function RepositorySettingsForm({
                 <span className="settings-field__label">
                   {exclusions.dirty ? 'Effective exclusions after saving' : 'Effective exclusions'}
                 </span>
-                <p className="settings-hint">{effectiveExclusions}</p>
-              </div>
-              <LoadStatus
-                label="generation exclusions"
-                queries={[exclusions.query, globalExclusions]}
-              />
-              {!sourceTag && !targets.query.isLoading && (
                 <p className="settings-hint">
-                  Load translation locales to identify the source locale before editing exclusions.
+                  {exclusions.query.data
+                    ? [...excludedTags].sort().join(', ') || 'None'
+                    : 'Unavailable until generation settings load.'}
                 </p>
-              )}
+              </div>
+              <LoadStatus label="generation exclusions" queries={[exclusions.query]} />
               <SectionActions
                 label="exclusions"
                 setting={exclusions}

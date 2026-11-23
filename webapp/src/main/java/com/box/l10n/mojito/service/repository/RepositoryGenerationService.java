@@ -4,8 +4,8 @@ import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryGenerationSettings;
 import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
 import com.box.l10n.mojito.service.locale.LocaleService;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,27 +31,25 @@ public class RepositoryGenerationService {
 
   @Transactional(readOnly = true)
   public Set<String> getEffectiveExcludedLocaleTags(Repository repository) {
-    Set<String> excluded = new LinkedHashSet<>(globalGenerationService.getExcludedLocaleTags());
-    if (repository != null && repository.getId() != null) {
-      excluded.addAll(getStoredExcludedLocaleTags(repository.getId()));
+    if (repository == null || repository.getId() == null) {
+      return Set.copyOf(globalGenerationService.getExcludedLocaleTags());
     }
-    return Set.copyOf(excluded);
+    return Set.copyOf(
+        findOverride(repository.getId()).orElseGet(globalGenerationService::getExcludedLocaleTags));
   }
 
   @Transactional(readOnly = true)
-  public List<String> getExcludedLocaleTags(Long repositoryId)
+  public Optional<List<String>> getOverride(Long repositoryId)
       throws RepositoryWithIdNotFoundException {
-    getRepository(repositoryId);
-    return getStoredExcludedLocaleTags(repositoryId);
+    requireRepository(repositoryId);
+    return findOverride(repositoryId);
   }
 
   @Transactional
   public List<String> updateExcludedLocaleTags(Long repositoryId, List<String> localeTags)
       throws RepositoryWithIdNotFoundException {
-    Repository repository = getRepository(repositoryId);
-    List<String> exclusions =
-        GenerationExcludedLocaleTags.normalize(
-            localeTags, localeService, repository.getSourceLocale().getBcp47Tag());
+    requireRepository(repositoryId);
+    List<String> exclusions = GenerationExcludedLocaleTags.normalize(localeTags, localeService);
     RepositoryGenerationSettings settings =
         repositoryGenerationSettingsRepository
             .findById(repositoryId)
@@ -59,18 +57,23 @@ public class RepositoryGenerationService {
     settings.setRepositoryId(repositoryId);
     settings.setExcludedLocaleTags(exclusions);
     repositoryGenerationSettingsRepository.save(settings);
-    return settings.getExcludedLocaleTags();
+    return exclusions;
   }
 
-  private List<String> getStoredExcludedLocaleTags(Long repositoryId) {
+  @Transactional
+  public void clearOverride(Long repositoryId) throws RepositoryWithIdNotFoundException {
+    requireRepository(repositoryId);
+    repositoryGenerationSettingsRepository.deleteById(repositoryId);
+  }
+
+  private Optional<List<String>> findOverride(Long repositoryId) {
     return repositoryGenerationSettingsRepository
         .findById(repositoryId)
-        .map(RepositoryGenerationSettings::getExcludedLocaleTags)
-        .orElseGet(List::of);
+        .map(RepositoryGenerationSettings::getExcludedLocaleTags);
   }
 
-  private Repository getRepository(Long repositoryId) throws RepositoryWithIdNotFoundException {
-    return repositoryRepository
+  private void requireRepository(Long repositoryId) throws RepositoryWithIdNotFoundException {
+    repositoryRepository
         .findNoGraphById(repositoryId)
         .filter(repository -> !Boolean.TRUE.equals(repository.getDeleted()))
         .orElseThrow(() -> new RepositoryWithIdNotFoundException(repositoryId));

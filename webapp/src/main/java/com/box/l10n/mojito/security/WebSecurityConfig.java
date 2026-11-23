@@ -323,6 +323,7 @@ public class WebSecurityConfig {
                     HttpMethod.PUT,
                     "/api/repositories/*/target-locales",
                     "/api/repositories/*/generation-excluded-locales",
+                    "/api/repositories/*/generation-excluded-locales/override",
                     "/api/generation-excluded-locales")
                 .hasRole("ADMIN")
                 // Read-only is OK for everyone

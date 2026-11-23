@@ -1,47 +1,59 @@
 const GLOBAL_PATH = '/api/generation-excluded-locales';
 
-function repositoryPath(repositoryId: number) {
-  return `/api/repositories/${repositoryId}/generation-excluded-locales`;
+function repositoryOverridePath(repositoryId: number) {
+  return `/api/repositories/${repositoryId}/generation-excluded-locales/override`;
 }
 
-async function readExcludedLocales(path: string): Promise<string[]> {
+async function readExcludedLocales<T>(path: string): Promise<T> {
   const response = await fetch(path, { credentials: 'same-origin' });
   if (!response.ok) {
     const message = await response.text().catch(() => '');
     throw new Error(message || 'Failed to load generation settings');
   }
-  return (await response.json()) as string[];
+  return (await response.json()) as T;
 }
 
-async function writeExcludedLocales(path: string, localeTags: string[]): Promise<string[]> {
+async function writeExcludedLocales<T>(
+  path: string,
+  body: string[] | { overrideLocaleTags: string[] | null },
+): Promise<T> {
   const response = await fetch(path, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(localeTags),
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
     const message = await response.text().catch(() => '');
     throw new Error(message || 'Failed to save generation settings');
   }
-  return (await response.json()) as string[];
+  return (await response.json()) as T;
 }
 
 export function fetchGenerationExcludedLocales() {
-  return readExcludedLocales(GLOBAL_PATH);
+  return readExcludedLocales<string[]>(GLOBAL_PATH);
 }
 
 export function updateGenerationExcludedLocales(localeTags: string[]) {
-  return writeExcludedLocales(GLOBAL_PATH, localeTags);
+  return writeExcludedLocales<string[]>(GLOBAL_PATH, localeTags);
 }
 
-export function fetchRepositoryGenerationExcludedLocales(repositoryId: number) {
-  return readExcludedLocales(repositoryPath(repositoryId));
+export type RepositoryGenerationExclusions = {
+  globalLocaleTags: string[];
+  overrideLocaleTags: string[] | null;
+  effectiveLocaleTags: string[];
+};
+
+export function fetchRepositoryGenerationExclusions(repositoryId: number) {
+  return readExcludedLocales<RepositoryGenerationExclusions>(repositoryOverridePath(repositoryId));
 }
 
-export function updateRepositoryGenerationExcludedLocales(
+export function updateRepositoryGenerationExclusionOverride(
   repositoryId: number,
-  localeTags: string[],
+  overrideLocaleTags: string[] | null,
 ) {
-  return writeExcludedLocales(repositoryPath(repositoryId), localeTags);
+  return writeExcludedLocales<RepositoryGenerationExclusions>(
+    repositoryOverridePath(repositoryId),
+    { overrideLocaleTags },
+  );
 }

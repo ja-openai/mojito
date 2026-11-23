@@ -58,37 +58,30 @@ bye = Goodbye.  Have a nice day!
 ### Withholding a locale from generation
 
 Administrators can open **System Settings → Localized file generation**, choose excluded locales,
-and select **Save changes**. The list applies to all current and future repositories. The picker
+and select **Save changes**. Repositories inherit this list unless they have an override. The picker
 includes the full locale catalog, so exclusions can be saved before a locale is enabled on a repo.
 **Clear selection** followed by **Save changes** removes global exclusions; **Reset draft** discards
 unsaved edits. Locales remain available for translation, review, imports, and inheritance.
 
-To exclude additional locales for one repository, open **System Settings → Repository settings**,
-select the repository, edit **File generation / pull**, then choose **Save exclusions**. The page
-shows the combined global and repository exclusions.
-
-The API supports global settings and additional per-repository exclusions:
+Under **System Settings → Repository settings → File generation / pull**, choose **Use global
+exclusions** to follow future global changes. Choose **Override exclusions** to supply a
+complete replacement. Saving an empty override allows every locale for that repository.
 
 | Scope | Endpoint |
 | --- | --- |
-| Global | `/api/generation-excluded-locales` |
-| Repository | `/api/repositories/{repositoryId}/generation-excluded-locales` |
+| Global exclusions | `/api/generation-excluded-locales` |
+| Repository override | `/api/repositories/{repositoryId}/generation-excluded-locales/override` |
 
-Authenticated users can `GET` the saved list. Administrators can replace it with `PUT`, for example:
+Authenticated users can read these settings. Administrators can save them. The global endpoint
+takes an array such as `["he"]`. The repository endpoint returns `globalLocaleTags`,
+`overrideLocaleTags`, and `effectiveLocaleTags`. Send `{"overrideLocaleTags":null}` to inherit
+or `{"overrideLocaleTags":[]}` to allow every locale. The legacy repository endpoint without
+`/override` still accepts an array of explicit exclusions.
 
-```http
-PUT /api/generation-excluded-locales
-Content-Type: application/json
-
-["he"]
-```
-
-Lists start empty; `PUT []` clears that scope. Global and repository lists are combined, so clearing
-a repository list cannot override a global exclusion. Tags must exist in Mojito's locale catalog.
-Repository rules cannot exclude their source locale; global rules apply wherever a locale is
-requested, including as a source locale. Rules survive repository locale updates and re-onboarding.
-Matching uses the canonical locale, not the output filename alias: excluding `fr` does not exclude
-`fr-CA`.
+On upgrade, a repository with additional exclusions keeps the combined list it previously used.
+A repository without additional exclusions continues to inherit. Exclusions can include the
+source locale if it is requested for export. Matching uses canonical locale tags, so excluding
+`fr` still allows `fr-CA`.
 
 Existing Java and native CLIs need no update. Parallel pulls omit excluded locales, including
 explicit locale mappings and source-less pulls. If all requested locales are excluded, the pull

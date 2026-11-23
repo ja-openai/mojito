@@ -76,6 +76,7 @@ Repository settings
 - `/settings/system/repositories` is the admin entry point for repository configuration. It uses
   one repository selector for translation locales, translation context, and file-generation exclusions.
   Each section saves independently. Switching repositories prompts before discarding an unsaved draft.
+- Under file-generation settings, repositories inherit global exclusions or use a complete replacement list.
 - Target locale reads and writes use `/api/repositories/{id}/target-locales`, avoiding the legacy
   whole-repository update. The source locale, retained targets' inheritance and partial-translation
   flags, integrity checkers, and generation exclusions are preserved. New targets inherit from

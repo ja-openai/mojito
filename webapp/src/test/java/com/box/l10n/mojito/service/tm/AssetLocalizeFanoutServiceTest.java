@@ -97,6 +97,7 @@ public class AssetLocalizeFanoutServiceTest {
 
   @Test
   public void excludedLocaleHasNoDurableSlotEvenWithAnExplicitAlias() {
+    when(global.getExcludedLocaleTags()).thenReturn(List.of("locale-3"));
     excludeLocales(repository, List.of("locale-4"));
 
     assertThat(service.freeze(input).slots())
@@ -107,8 +108,7 @@ public class AssetLocalizeFanoutServiceTest {
 
   @Test
   public void allExcludedLocalesCompleteWithAnEmptyLegacyOutputMap() {
-    excludeLocales(repository, List.of("locale-3"));
-    when(global.getExcludedLocaleTags()).thenReturn(List.of("locale-4"));
+    excludeLocales(repository, List.of("locale-3", "locale-4"));
     AssetLocalizeFanoutInput.Reference reference =
         new AssetLocalizeFanoutInput.Reference("empty-plan", "hash", 0);
     when(inputs.stage(any())).thenReturn(reference);
@@ -136,7 +136,6 @@ public class AssetLocalizeFanoutServiceTest {
     verify(taskBlobs).saveOutput(7L, input);
     verify(store).finish(7L);
     verify(store).completeIfChildrenFinished(7L);
-    verify(global).getExcludedLocaleTags();
   }
 
   @Test

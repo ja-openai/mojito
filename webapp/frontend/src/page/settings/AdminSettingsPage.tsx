@@ -269,7 +269,7 @@ export function AdminSettingsPage() {
               >
                 <div className="settings-directory__title">Localized file generation</div>
                 <div className="settings-directory__description">
-                  Exclude locales from localized file generation across all repositories.
+                  Set default file generation exclusions for repositories without an override.
                 </div>
               </button>
               <button

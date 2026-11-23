@@ -5,9 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  fetchGenerationExcludedLocales,
-  fetchRepositoryGenerationExcludedLocales,
-  updateRepositoryGenerationExcludedLocales,
+  fetchRepositoryGenerationExclusions,
+  updateRepositoryGenerationExclusionOverride,
 } from '../../api/generation-settings';
 import { fetchLocales } from '../../api/locales';
 import { fetchRepositories } from '../../api/repositories';
@@ -33,17 +32,33 @@ vi.mock('../../api/repository-settings', () => ({
 }));
 
 vi.mock('../../api/generation-settings', () => ({
-  fetchGenerationExcludedLocales: vi.fn(),
-  fetchRepositoryGenerationExcludedLocales: vi.fn(),
-  updateRepositoryGenerationExcludedLocales: vi.fn(),
+  fetchRepositoryGenerationExclusions: vi.fn(),
+  updateRepositoryGenerationExclusionOverride: vi.fn(),
 }));
 const defaultContext: RepositoryTranslationContext = {
   overrideMode: null,
   defaultMode: 'USAGES',
 };
 const contextButton = () => screen.getByRole('button', { name: 'Translation context' });
+const generationModeButton = () =>
+  screen.getByRole('button', { name: 'Generation exclusion mode' });
+async function chooseGenerationMode(name: string) {
+  await waitFor(() => expect(generationModeButton()).toBeEnabled());
+  await userEvent.click(generationModeButton());
+  await userEvent.click(screen.getByRole('button', { name }));
+}
+function generationSettings(
+  overrideLocaleTags: string[] | null = ['fr'],
+  globalLocaleTags = ['en', 'ja'],
+) {
+  return {
+    globalLocaleTags,
+    overrideLocaleTags,
+    effectiveLocaleTags: overrideLocaleTags ?? globalLocaleTags,
+  };
+}
 const exclusionsButton = () =>
-  screen.getByRole('button', { name: 'Additional repository exclusions' });
+  screen.getByRole('button', { name: 'Repository generation exclusions' });
 async function chooseContext(name: string) {
   await waitFor(() => expect(contextButton()).toBeEnabled());
   await userEvent.click(contextButton());
@@ -95,10 +110,9 @@ describe('AdminRepositorySettingsPage', () => {
     vi.mocked(updateRepositoryTranslationContext).mockImplementation((_id, overrideMode) =>
       Promise.resolve({ ...defaultContext, overrideMode }),
     );
-    vi.mocked(fetchGenerationExcludedLocales).mockResolvedValue(['en', 'ja']);
-    vi.mocked(fetchRepositoryGenerationExcludedLocales).mockResolvedValue(['fr']);
-    vi.mocked(updateRepositoryGenerationExcludedLocales).mockImplementation((_id, tags) =>
-      Promise.resolve(tags),
+    vi.mocked(fetchRepositoryGenerationExclusions).mockResolvedValue(generationSettings());
+    vi.mocked(updateRepositoryGenerationExclusionOverride).mockImplementation((_id, tags) =>
+      Promise.resolve(generationSettings(tags)),
     );
     vi.mocked(fetchRepositories).mockResolvedValue([
       { id: 7, name: 'First repository' },
@@ -310,7 +324,7 @@ describe('AdminRepositorySettingsPage', () => {
     await screen.findByText('Context saved.');
     expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, 'NONE');
     expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
-    expect(updateRepositoryGenerationExcludedLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
     expect(saveButton()).toBeEnabled();
     await chooseContext('Use server default');
     await userEvent.click(screen.getByRole('button', { name: 'Save context' }));
@@ -333,28 +347,31 @@ describe('AdminRepositorySettingsPage', () => {
     expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
   });
 
-  it('shows the generation union and saves only additional rules, retaining overlap and non-target tags', async () => {
-    vi.mocked(fetchRepositoryGenerationExcludedLocales).mockResolvedValue(['ja', 'pt']);
+  it('saves a replacement exclusion list, allowing globally excluded locales and retaining non-target tags', async () => {
+    vi.mocked(fetchRepositoryGenerationExclusions).mockResolvedValue(
+      generationSettings(['ja', 'pt']),
+    );
     await loadedPage();
     const effective = screen.getByRole('group', { name: 'Effective generation exclusions' });
-    expect(effective).toHaveTextContent('en, ja, pt');
+    expect(effective).toHaveTextContent('ja, pt');
     expect(screen.getByRole('group', { name: 'Global generation exclusions' })).toHaveTextContent(
       'en, ja',
     );
     await userEvent.click(exclusionsButton());
-    expect(screen.queryByRole('checkbox', { name: /^English\s*en\b/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /^English\s*en\b/ })).not.toBeChecked();
     expect(japanese()).toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Portuguese\s*pt\b/ })).toBeChecked();
     await userEvent.click(french());
     await userEvent.click(exclusionsButton());
     expect(effective).toHaveTextContent('Effective exclusions after saving');
-    expect(effective).toHaveTextContent('en, fr, ja, pt');
+    expect(effective).toHaveTextContent('fr, ja, pt');
     await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
     await screen.findByText('Exclusions saved.');
-    const [repositoryId, savedTags] = vi.mocked(updateRepositoryGenerationExcludedLocales).mock
-      .calls[0];
-    expect(repositoryId).toBe(7);
-    expect([...savedTags].sort()).toEqual(['fr', 'ja', 'pt']);
+    expect(updateRepositoryGenerationExclusionOverride).toHaveBeenLastCalledWith(7, [
+      'ja',
+      'pt',
+      'fr',
+    ]);
     expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
     expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
     await userEvent.click(exclusionsButton());
@@ -362,28 +379,99 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(exclusionsButton());
     await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
     await waitFor(() =>
-      expect(updateRepositoryGenerationExcludedLocales).toHaveBeenLastCalledWith(7, []),
+      expect(updateRepositoryGenerationExclusionOverride).toHaveBeenLastCalledWith(7, []),
     );
-    expect(effective).toHaveTextContent('en, ja');
+    expect(effective).toHaveTextContent('None');
+    expect(generationModeButton()).toHaveTextContent('Override exclusions');
   });
 
-  it('does not present an effective exclusion list when global settings fail to load', async () => {
-    vi.mocked(fetchGenerationExcludedLocales).mockRejectedValueOnce(
-      new Error('Global exclusions unavailable'),
+  it('does not present an effective exclusion list when generation settings fail to load', async () => {
+    vi.mocked(fetchRepositoryGenerationExclusions).mockRejectedValueOnce(
+      new Error('Generation settings unavailable'),
     );
     await loadedPage();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Global exclusions unavailable');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Generation settings unavailable');
     expect(
       screen.getByRole('group', { name: 'Effective generation exclusions' }),
-    ).toHaveTextContent('Unavailable until both exclusion lists load.');
+    ).toHaveTextContent('Unavailable until generation settings load.');
     expect(localeButton()).toBeEnabled();
     expect(contextButton()).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Retry generation exclusions' }));
     await waitFor(() =>
       expect(
         screen.getByRole('group', { name: 'Effective generation exclusions' }),
-      ).toHaveTextContent('en, fr, ja'),
+      ).toHaveTextContent('fr'),
     );
+  });
+
+  it('inherits generation exclusions, seeds a complete override including the source, and restores inheritance with null', async () => {
+    vi.mocked(fetchRepositoryGenerationExclusions).mockResolvedValue(generationSettings(null));
+    await loadedPage();
+    await waitFor(() => expect(generationModeButton()).toBeEnabled());
+    expect(generationModeButton()).toHaveTextContent('Use global exclusions');
+    expect(exclusionsButton()).toBeDisabled();
+    const effective = screen.getByRole('group', { name: 'Effective generation exclusions' });
+    expect(effective).toHaveTextContent('en, ja');
+    await chooseGenerationMode('Override exclusions');
+    await userEvent.click(exclusionsButton());
+    expect(japanese()).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^English\s*en\b/ })).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await userEvent.click(exclusionsButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
+    await waitFor(() =>
+      expect(updateRepositoryGenerationExclusionOverride).toHaveBeenLastCalledWith(7, []),
+    );
+    expect(effective).toHaveTextContent('None');
+    await chooseGenerationMode('Use global exclusions');
+    await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
+    await waitFor(() =>
+      expect(updateRepositoryGenerationExclusionOverride).toHaveBeenLastCalledWith(7, null),
+    );
+    expect(effective).toHaveTextContent('en, ja');
+    expect(exclusionsButton()).toBeDisabled();
+  });
+
+  it('refreshes inherited exclusions while preserving an explicit draft until reset', async () => {
+    vi.mocked(fetchRepositoryGenerationExclusions).mockResolvedValue(generationSettings(null));
+    const queryClient = await loadedPage();
+    await waitFor(() => expect(generationModeButton()).toBeEnabled());
+    act(() => {
+      queryClient.setQueryData(
+        ['repository-generation-excluded-locales', 7],
+        generationSettings(null, ['fr']),
+      );
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole('group', { name: 'Effective generation exclusions' }),
+      ).toHaveTextContent('fr'),
+    );
+    expect(screen.getByRole('button', { name: 'Save exclusions' })).toBeDisabled();
+    await chooseGenerationMode('Override exclusions');
+    await userEvent.click(exclusionsButton());
+    await userEvent.click(japanese());
+    await userEvent.click(exclusionsButton());
+    await chooseGenerationMode('Use global exclusions');
+    await chooseGenerationMode('Override exclusions');
+    act(() => {
+      queryClient.setQueryData(
+        ['repository-generation-excluded-locales', 7],
+        generationSettings(null, ['fr-CA']),
+      );
+    });
+    await userEvent.click(exclusionsButton());
+    expect(french()).toBeChecked();
+    expect(japanese()).toBeChecked();
+    expect(canadianFrench()).not.toBeChecked();
+    await userEvent.click(exclusionsButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Reset exclusions draft' }));
+    expect(generationModeButton()).toHaveTextContent('Use global exclusions');
+    expect(exclusionsButton()).toBeDisabled();
+    expect(
+      screen.getByRole('group', { name: 'Effective generation exclusions' }),
+    ).toHaveTextContent('fr-CA');
+    expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
   });
 
   it.each(['context', 'generation'])(
@@ -432,8 +520,7 @@ describe('AdminRepositorySettingsPage', () => {
       expect(fetchLocales).not.toHaveBeenCalled();
       expect(fetchRepositoryTargetLocales).not.toHaveBeenCalled();
       expect(fetchRepositoryTranslationContext).not.toHaveBeenCalled();
-      expect(fetchRepositoryGenerationExcludedLocales).not.toHaveBeenCalled();
-      expect(fetchGenerationExcludedLocales).not.toHaveBeenCalled();
+      expect(fetchRepositoryGenerationExclusions).not.toHaveBeenCalled();
       expect(updateRepositoryTargetLocales).not.toHaveBeenCalled();
     },
   );
