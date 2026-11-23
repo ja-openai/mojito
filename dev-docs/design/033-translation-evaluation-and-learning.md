@@ -12,6 +12,11 @@ a proposal; the pilot does not establish production linguistic gains or full gen
 
 ## Recommendation
 
+The [Java evaluator](../../dev-tools/translation-eval/JAVA-README.md) runs a
+repeatable comparison of the online text-unit and document prompts. It records
+the actual requests, returned translations, structural checks, and token usage.
+The fixture manifest keeps the translation rubric separate from model inputs.
+
 Build the evaluation workflow inside Mojito, with an independently runnable experiment worker.
 Mojito should own reviewed examples, product context, terminology, candidate configurations,
 human comparisons, and release decisions. Reuse tools for execution and optimization rather than

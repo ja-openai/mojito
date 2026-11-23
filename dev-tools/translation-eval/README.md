@@ -1,5 +1,8 @@
 # Local translation comparison
 
+Use the [Java evaluator](JAVA-README.md) to compare the text-unit and document
+prompts through Mojito's online generation code.
+
 A small executable probe, not a production eval service. Python 3 standard library only;
 no database, Docker, Promptfoo installation, or Mojito server required. `run` executes locally
 and makes paid calls to the OpenAI Responses API using the existing `OPENAI_API_KEY` environment

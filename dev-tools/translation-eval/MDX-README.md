@@ -1,5 +1,8 @@
 # MDX translation experiment
 
+The [Java evaluator](JAVA-README.md) uses these same MDX fixtures to compare
+Mojito's text-unit and document prompts.
+
 This local, source-only experiment compares document representations and output
 granularity without changing Mojito translations. Its two short, synthetic MDX
 documents each contain six units. The default Japanese/French matrix has 108

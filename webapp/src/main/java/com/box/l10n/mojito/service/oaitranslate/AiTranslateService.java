@@ -301,7 +301,47 @@ public class AiTranslateService {
       List<String> ruleNames,
       String promptSuffix,
       String pluralPromptSuffix,
-      Long singleTextUnitId) {}
+      Long singleTextUnitId) {
+    static SourcePromptRuleBucket forUnit(
+        TextUnitDTO unit, MatchedPromptSuffixes rules, String locale, AiTranslateType type) {
+      return new SourcePromptRuleBucket(
+          rules.ruleIds(),
+          rules.ruleNames(),
+          rules.promptSuffix(),
+          AiTranslatePluralPrompt.getPromptSuffix(unit, locale),
+          type.supportsMultipleTextUnits() ? null : unit.getTmTextUnitId());
+    }
+  }
+
+  record GenerationSettings(
+      String locale,
+      String model,
+      AiTranslateType type,
+      String reasoningEffort,
+      String textVerbosity,
+      String serviceTier,
+      String localePromptSuffix,
+      String requestPromptSuffix) {
+    ResponsesRequest.Builder requestBuilder(
+        ObjectMapper objectMapper, Object input, SourcePromptRuleBucket bucket) {
+      String prompt =
+          getPrompt(
+              type.getPrompt(),
+              AiTranslateLocalePromptSuffixService.combinePromptSuffixes(
+                  localePromptSuffix,
+                  bucket.promptSuffix(),
+                  bucket.pluralPromptSuffix(),
+                  requestPromptSuffix));
+      return ResponsesRequest.builder()
+          .model(model)
+          .instructions(prompt)
+          .reasoningEffort(reasoningEffort)
+          .serviceTier(serviceTier)
+          .textVerbosity(textVerbosity)
+          .addUserText(objectMapper.writeValueAsStringUnchecked(input))
+          .addJsonSchema(type.getOutputJsonSchemaClass());
+    }
+  }
 
   static Map<String, TextUnitsByScreenshot> groupTextUnitsByScreenshot(
       List<TextUnitDTOWithVariantComments> textUnitDTOWithVariantCommentsList) {
@@ -421,7 +461,8 @@ public class AiTranslateService {
     return result;
   }
 
-  private List<CompletionRequestInput> prepareCompletionInputs(
+  static List<CompletionRequestInput> prepareCompletionInputs(
+      ObjectMapper objectMapper,
       String locale,
       List<CompletionRequestInput.TextUnit> selected,
       Map<Long, AiTranslateDocumentContextProvider.Snapshot> documents,
@@ -570,6 +611,16 @@ public class AiTranslateService {
             aiTranslateLocalePromptSuffixService.getLocalePromptSuffix(bcp47Tag);
         Status importStatus = Status.valueOf(aiTranslateInput.importStatus());
 
+        GenerationSettings generationSettings =
+            new GenerationSettings(
+                bcp47Tag,
+                model,
+                aiTranslateType,
+                getReasoningEffort(aiTranslateInput),
+                getTextVerbosity(aiTranslateInput),
+                aiTranslateConfigurationProperties.getResponses().getServiceTier(),
+                localePromptSuffix,
+                aiTranslateInput.promptSuffix());
         int groupedRequestCount = 0;
         Map<Long, Set<GlossaryService.GlossaryTerm>> glossaryTermsById = new HashMap<>();
         List<TextUnitDTOWithVariantComments> eligible = new ArrayList<>();
@@ -610,14 +661,8 @@ public class AiTranslateService {
                   aiTranslateSourcePromptRuleService.matchPromptSuffixes(
                       textUnitDTO.getSource(), activeSourcePromptRules);
               SourcePromptRuleBucket sourcePromptRuleBucket =
-                  new SourcePromptRuleBucket(
-                      matchedPromptSuffixes.ruleIds(),
-                      matchedPromptSuffixes.ruleNames(),
-                      matchedPromptSuffixes.promptSuffix(),
-                      AiTranslatePluralPrompt.getPromptSuffix(textUnitDTO, bcp47Tag),
-                      aiTranslateType.supportsMultipleTextUnits()
-                          ? null
-                          : textUnitDTO.getTmTextUnitId());
+                  SourcePromptRuleBucket.forUnit(
+                      textUnitDTO, matchedPromptSuffixes, bcp47Tag, aiTranslateType);
               textUnitsByPromptRuleBucket
                   .computeIfAbsent(sourcePromptRuleBucket, ignored -> new ArrayList<>())
                   .add(
@@ -655,7 +700,11 @@ public class AiTranslateService {
               SourcePromptRuleBucket sourcePromptRuleBucket = bucketEntry.getKey();
               for (CompletionRequestInput preparedRequest :
                   prepareCompletionInputs(
-                      bcp47Tag, bucketEntry.getValue(), documentContexts, aiTranslateType)) {
+                      objectMapper,
+                      bcp47Tag,
+                      bucketEntry.getValue(),
+                      documentContexts,
+                      aiTranslateType)) {
                 List<CompletionRequestInput.TextUnit> preparedTextUnits =
                     preparedRequest.textUnits();
                 List<TextUnitDTOWithVariantComments> requestedTextUnitDTOWithVariantComments =
@@ -669,28 +718,9 @@ public class AiTranslateService {
                       preparedTextUnit.textUnitDTOWithVariantComments());
                 }
 
-                String inputAsJsonString =
-                    objectMapper.writeValueAsStringUnchecked(preparedRequest.input());
-
-                String prompt =
-                    getPrompt(
-                        aiTranslateType.getPrompt(),
-                        AiTranslateLocalePromptSuffixService.combinePromptSuffixes(
-                            localePromptSuffix,
-                            sourcePromptRuleBucket.promptSuffix(),
-                            sourcePromptRuleBucket.pluralPromptSuffix(),
-                            aiTranslateInput.promptSuffix()));
-
                 ResponsesRequest.Builder requestBuilder =
-                    ResponsesRequest.builder()
-                        .model(model)
-                        .instructions(prompt)
-                        .reasoningEffort(getReasoningEffort(aiTranslateInput))
-                        .serviceTier(
-                            aiTranslateConfigurationProperties.getResponses().getServiceTier())
-                        .textVerbosity(getTextVerbosity(aiTranslateInput))
-                        .addUserText(inputAsJsonString)
-                        .addJsonSchema(aiTranslateType.getOutputJsonSchemaClass());
+                    generationSettings.requestBuilder(
+                        objectMapper, preparedRequest.input(), sourcePromptRuleBucket);
 
                 if (!sourcePromptRuleBucket.ruleIds().isEmpty()) {
                   logger.debug(
@@ -881,20 +911,16 @@ public class AiTranslateService {
                               currentTask.getId(), lineageRequestGroupId, responsesResponse);
                       Object completionOutput;
                       try {
-                        validateResponseCompleted(responsesResponse);
-                        String completionOutputAsJson = responsesResponse.outputText();
-
                         completionOutput =
-                            objectMapper.readValueUnchecked(
-                                completionOutputAsJson, aiTranslateType.getOutputJsonSchemaClass());
-                        validateCompletionOutput(
-                            aiTranslateType,
-                            textUnitsByScreenshotWithResponsesResponse
-                                .requestedTextUnitDTOWithVariantCommentsList()
-                                .stream()
-                                .map(TextUnitDTOWithVariantComments::textUnitDTO)
-                                .toList(),
-                            completionOutput);
+                            parseResponse(
+                                objectMapper,
+                                aiTranslateType,
+                                textUnitsByScreenshotWithResponsesResponse
+                                    .requestedTextUnitDTOWithVariantCommentsList()
+                                    .stream()
+                                    .map(TextUnitDTOWithVariantComments::textUnitDTO)
+                                    .toList(),
+                                responsesResponse);
                       } catch (Throwable t) {
                         String errorMessage =
                             "Invalid AI translation response: %s".formatted(t.getMessage());
@@ -1549,11 +1575,7 @@ public class AiTranslateService {
       repairResponse = future.join();
       repairResponseBlob =
           putNoBatchResponseLineageBlob(task.getId(), repairGroupId, repairResponse);
-      validateResponseCompleted(repairResponse);
-      Object repairedOutput =
-          objectMapper.readValueUnchecked(
-              repairResponse.outputText(), type.getOutputJsonSchemaClass());
-      validateCompletionOutput(type, List.of(unit), repairedOutput);
+      Object repairedOutput = parseResponse(objectMapper, type, List.of(unit), repairResponse);
       TextUnitDTOWithVariantCommentOrError prepared =
           prepareForTextUnitDTOForImport(
               repairResponse.id(),
@@ -1601,6 +1623,16 @@ public class AiTranslateService {
   }
 
   ResponsesRequest buildRepairRequest(
+      ResponsesRequest original,
+      AiTranslateType type,
+      TextUnitDTO unit,
+      String target,
+      TranslationIntegrityEvaluation evaluation) {
+    return buildRepairRequest(objectMapper, original, type, unit, target, evaluation);
+  }
+
+  static ResponsesRequest buildRepairRequest(
+      ObjectMapper objectMapper,
       ResponsesRequest original,
       AiTranslateType type,
       TextUnitDTO unit,
@@ -1689,6 +1721,18 @@ public class AiTranslateService {
       long tmTextUnitId, String target, List<TranslationIntegrityDiagnostic> diagnostics) {}
 
   record BatchImportResult(List<String> errors, List<BatchRepairCandidate> repairs) {}
+
+  static Object parseResponse(
+      ObjectMapper objectMapper,
+      AiTranslateType type,
+      List<TextUnitDTO> selected,
+      ResponsesResponse response) {
+    validateResponseCompleted(response);
+    Object output =
+        objectMapper.readValueUnchecked(response.outputText(), type.getOutputJsonSchemaClass());
+    validateCompletionOutput(type, selected, output);
+    return output;
+  }
 
   static void validateResponseCompleted(ResponsesResponse response) {
     if (!"completed".equals(response.status())
@@ -2006,7 +2050,7 @@ public class AiTranslateService {
         lineageRequestGroupId);
   }
 
-  private static TranslationIntegrityEvaluation evaluateMessageFormat(
+  static TranslationIntegrityEvaluation evaluateMessageFormat(
       TextUnitDTO textUnit, String target, String locale, boolean enabled) {
     return enabled
         ? AiTranslateCandidateValidation.evaluate(textUnit, target, locale)
