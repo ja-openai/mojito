@@ -34,13 +34,15 @@ public class SearchTextUnitsMcpTool extends TypedMcpToolHandler<SearchTextUnitsM
       new McpToolDescriptor(
           "text_unit.search",
           "Search Mojito text units",
-          "Search Mojito text units by repository, locale, field, and search mode. Supports regex matching to find malformed translations or control characters in source or target content.",
+          "Search Mojito text units by repository, locale, field, and search mode. Supports regex matching. The default compact format requires a locale and returns display matches. outputFormat=batch returns complete TextUnitDTO rows under textUnits, preserving names, plural metadata, and destination guards for text_unit.upsert or /api/textunitsBatch. In batch format only, omit locale to search all configured target locales, including missing translations. Batch pages are ordered by text-unit, locale, and asset-text-unit ids; use limit/offset to paginate. To prepare a changed source, edit source and clear tmTextUnitId, tmTextUnitVariantId, and tmTextUnitCurrentVariantId before upsert.",
           true,
           true,
           List.of(
               new McpToolParameter("repository", "Mojito repository name to search within.", true),
               new McpToolParameter(
-                  "locale", "Locale to search, for example fr, fr-FR, or hr_HR.", true),
+                  "locale",
+                  "Locale to search, for example fr or fr-FR. Required for compact output; omit with outputFormat=batch for all configured target locales.",
+                  false),
               new McpToolParameter(
                   "field",
                   "Field to search: stringId, source, target, comment, asset, location, pluralFormOther, or tmTextUnitIds.",
@@ -53,7 +55,11 @@ public class SearchTextUnitsMcpTool extends TypedMcpToolHandler<SearchTextUnitsM
               new McpToolParameter(
                   "limit", "Optional max results to return. Defaults to 50, max 500.", false),
               new McpToolParameter(
-                  "offset", "Optional result offset for pagination. Defaults to 0.", false)));
+                  "offset", "Optional result offset for pagination. Defaults to 0.", false),
+              new McpToolParameter(
+                  "outputFormat",
+                  "compact (default) returns display matches; batch returns complete TextUnitDTO rows for batch upsert.",
+                  false)));
 
   private final RepositoryRepository repositoryRepository;
   private final LocaleService localeService;
@@ -80,7 +86,8 @@ public class SearchTextUnitsMcpTool extends TypedMcpToolHandler<SearchTextUnitsM
       String value,
       String searchType,
       Integer limit,
-      Integer offset) {}
+      Integer offset,
+      String outputFormat) {}
 
   public record RepositoryRef(Long id, String name) {}
 
@@ -117,53 +124,71 @@ public class SearchTextUnitsMcpTool extends TypedMcpToolHandler<SearchTextUnitsM
       int matchCount,
       List<TextUnitMatch> matches) {}
 
+  public record SearchBatchResult(
+      RepositoryRef repository,
+      LocaleRef locale,
+      SearchQuery query,
+      int matchCount,
+      List<TextUnitDTO> textUnits) {}
+
   @Override
   protected Object execute(Input input) {
     Input validatedInput = validate(input);
+    boolean batch = validatedInput.outputFormat().equals("batch");
     TextUnitTextSearchField field = parseField(validatedInput.field());
     SearchType searchType = parseSearchType(validatedInput.searchType());
     int limit = normalizeLimit(validatedInput.limit());
     int offset = normalizeOffset(validatedInput.offset());
     Repository repository = resolveRepository(validatedInput.repository());
-    Locale locale = resolveLocale(validatedInput.locale());
+    Locale locale = validatedInput.locale() == null ? null : resolveLocale(validatedInput.locale());
 
     TextUnitSearcherParameters searchParameters = new TextUnitSearcherParameters();
     searchParameters.setRepositoryNames(List.of(repository.getName()));
-    searchParameters.setLocaleTags(List.of(locale.getBcp47Tag()));
+    if (locale != null) searchParameters.setLocaleTags(List.of(locale.getBcp47Tag()));
     searchParameters.setPluralFormsFiltered(false);
     searchParameters.setLimit(limit);
     searchParameters.setOffset(offset);
     searchParameters.setTextSearch(buildTextSearch(field, searchType, validatedInput.value()));
+    if (batch) searchParameters.setOrderByTextUnitID(true);
 
-    List<TextUnitMatch> matches =
-        textUnitSearcher.search(searchParameters).stream().map(this::toMatch).toList();
-
-    return new SearchResult(
-        new RepositoryRef(repository.getId(), repository.getName()),
-        new LocaleRef(locale.getId(), locale.getBcp47Tag()),
+    List<TextUnitDTO> textUnits = textUnitSearcher.search(searchParameters);
+    RepositoryRef repositoryRef = new RepositoryRef(repository.getId(), repository.getName());
+    LocaleRef localeRef =
+        locale == null ? null : new LocaleRef(locale.getId(), locale.getBcp47Tag());
+    SearchQuery query =
         new SearchQuery(
             field.getJsonValue(),
             searchType.name().toLowerCase(java.util.Locale.ROOT),
             validatedInput.value().trim(),
             limit,
-            offset),
-        matches.size(),
-        matches);
+            offset);
+    if (batch) {
+      return new SearchBatchResult(repositoryRef, localeRef, query, textUnits.size(), textUnits);
+    }
+    List<TextUnitMatch> matches = textUnits.stream().map(this::toMatch).toList();
+    return new SearchResult(repositoryRef, localeRef, query, matches.size(), matches);
   }
 
   private Input validate(Input input) {
-    if (input == null) {
-      throw new IllegalArgumentException("input is required");
+    if (input == null) throw new IllegalArgumentException("input is required");
+    String format = normalizeOptional(input.outputFormat());
+    format = format == null ? "compact" : format.toLowerCase(java.util.Locale.ROOT);
+    if (!format.equals("compact") && !format.equals("batch")) {
+      throw new IllegalArgumentException("outputFormat must be compact or batch");
     }
-
+    String locale =
+        format.equals("batch")
+            ? normalizeOptional(input.locale())
+            : requireNonBlank(input.locale(), "locale");
     return new Input(
         requireNonBlank(input.repository(), "repository"),
-        requireNonBlank(input.locale(), "locale"),
+        locale,
         requireNonBlank(input.field(), "field"),
         requireNonBlank(input.value(), "value"),
         normalizeOptional(input.searchType()),
         input.limit(),
-        input.offset());
+        input.offset(),
+        format);
   }
 
   private Repository resolveRepository(String repositoryName) {

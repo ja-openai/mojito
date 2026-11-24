@@ -490,17 +490,10 @@ public class AssetExtractionService {
 
               logger.debug("Update the state with tm text unit id from the database");
               MultiBranchState stateForNewContentWithIds =
-                  stateForNewContent.withBranchStateTextUnits(
-                      stateForNewContent.getBranchStateTextUnits().stream()
-                          .map(
-                              bstu ->
-                                  Optional.ofNullable(
-                                          textUnitDTOsForAssetAndLocaleByMD5.get(bstu.getMd5()))
-                                      .map(
-                                          textUnitDTO ->
-                                              bstu.withTmTextUnitId(textUnitDTO.getTmTextUnitId()))
-                                      .orElse(bstu))
-                          .collect(ImmutableList.toImmutableList()));
+                  resolveTmTextUnitIds(
+                      assetContent.getAsset().getId(),
+                      stateForNewContent,
+                      textUnitDTOsForAssetAndLocaleByMD5);
 
               ImmutableList<BranchStateTextUnit> toCreateTmTextUnits =
                   getBranchStateTextUnitsWithoutId(stateForNewContentWithIds);
@@ -566,6 +559,52 @@ public class AssetExtractionService {
         createTmTextUnitResult.updatedState(),
         createTmTextUnitResult.createdTextUnits(),
         leveragingMatches);
+  }
+
+  /**
+   * Resolves identities absent from the source cache without refreshing every cached text unit.
+   * Prepared translations stay on their existing identities and never enter source leveraging.
+   */
+  MultiBranchState resolveTmTextUnitIds(
+      Long assetId, MultiBranchState state, ImmutableMap<String, TextUnitDTO> cachedByMd5) {
+    ImmutableList<BranchStateTextUnit> resolved =
+        state.getBranchStateTextUnits().stream()
+            .map(
+                unit ->
+                    unit.getTmTextUnitId() != null
+                        ? unit
+                        : Optional.ofNullable(cachedByMd5.get(unit.getMd5()))
+                            .map(cached -> unit.withTmTextUnitId(cached.getTmTextUnitId()))
+                            .orElse(unit))
+            .collect(ImmutableList.toImmutableList());
+    List<String> missingMd5s =
+        resolved.stream()
+            .filter(unit -> unit.getTmTextUnitId() == null)
+            .map(BranchStateTextUnit::getMd5)
+            .distinct()
+            .toList();
+    if (missingMd5s.isEmpty()) {
+      return state.withBranchStateTextUnits(resolved);
+    }
+    ImmutableMap<String, Long> existingIds =
+        Lists.partition(missingMd5s, BATCH_SIZE).stream()
+            .flatMap(
+                batch ->
+                    tmTextUnitRepository
+                        .getTextUnitIdMd5DTOByAssetIdAndMd5In(assetId, batch)
+                        .stream())
+            .collect(
+                ImmutableMap.toImmutableMap(TextUnitIdMd5DTO::getMd5, TextUnitIdMd5DTO::getId));
+    return state.withBranchStateTextUnits(
+        resolved.stream()
+            .map(
+                unit ->
+                    unit.getTmTextUnitId() != null
+                        ? unit
+                        : Optional.ofNullable(existingIds.get(unit.getMd5()))
+                            .map(unit::withTmTextUnitId)
+                            .orElse(unit))
+            .collect(ImmutableList.toImmutableList()));
   }
 
   record CreateTmTextUnitResult(

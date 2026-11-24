@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.box.l10n.mojito.entity.Locale;
@@ -41,22 +42,22 @@ public class SearchTextUnitsMcpToolTest {
   public void executeSearchesTextUnitsWithRegexAndReturnsCompactMatches() {
     Repository repository = Mockito.mock(Repository.class);
     when(repository.getId()).thenReturn(7L);
-    when(repository.getName()).thenReturn("privacy-transcend");
-    when(repositoryRepository.findByName("privacy-transcend")).thenReturn(repository);
+    when(repository.getName()).thenReturn("sample-project");
+    when(repositoryRepository.findByName("sample-project")).thenReturn(repository);
 
     Locale locale = Mockito.mock(Locale.class);
     when(locale.getId()).thenReturn(950L);
     when(locale.getBcp47Tag()).thenReturn("fr");
     when(localeService.findByBcp47Tag("fr")).thenReturn(locale);
 
-    when(serverConfig.getUrl()).thenReturn("https://mojito.example/");
+    when(serverConfig.getUrl()).thenReturn("https://mojito.example.com/");
 
     TextUnitDTO dto = new TextUnitDTO();
-    dto.setRepositoryName("privacy-transcend");
-    dto.setTmTextUnitId(281663L);
+    dto.setRepositoryName("sample-project");
+    dto.setTmTextUnitId(101L);
     dto.setTmTextUnitCurrentVariantId(981L);
     dto.setTmTextUnitVariantId(982L);
-    dto.setName("ui.src.noticeAndDoNotSell.doNotSellHonoredDescription");
+    dto.setName("garden.notice");
     dto.setSource("source");
     dto.setComment("comment");
     dto.setTarget("bad\u0000target");
@@ -64,11 +65,11 @@ public class SearchTextUnitsMcpToolTest {
     dto.setTargetComment("target comment");
     dto.setStatus(TMTextUnitVariant.Status.APPROVED);
     dto.setIncludedInLocalizedFile(true);
-    dto.setAssetId(1588L);
+    dto.setAssetId(42L);
     dto.setAssetTextUnitId(201L);
-    dto.setAssetTextUnitUsages("line 10187");
+    dto.setAssetTextUnitUsages("line 15");
     dto.setAssetPath("lang-mojito/en.json");
-    dto.setBranchId(1987L);
+    dto.setBranchId(12L);
     dto.setLastSuccessfulAssetExtractionId(33L);
     dto.setAssetExtractionId(33L);
     dto.setCreatedDate(ZonedDateTime.parse("2026-04-20T18:00:00Z"));
@@ -78,14 +79,14 @@ public class SearchTextUnitsMcpToolTest {
     Object result =
         tool.execute(
             new SearchTextUnitsMcpTool.Input(
-                "privacy-transcend", "fr", "target", "\\u0000", "regex", 25, 5));
+                "sample-project", "fr", "target", "\\u0000", "regex", 25, 5, null));
 
     ArgumentCaptor<TextUnitSearcherParameters> captor =
         ArgumentCaptor.forClass(TextUnitSearcherParameters.class);
     verify(textUnitSearcher).search(captor.capture());
     TextUnitSearcherParameters parameters = captor.getValue();
 
-    assertThat(parameters.getRepositoryNames()).containsExactly("privacy-transcend");
+    assertThat(parameters.getRepositoryNames()).containsExactly("sample-project");
     assertThat(parameters.getLocaleTags()).containsExactly("fr");
     assertThat(parameters.getLimit()).isEqualTo(25);
     assertThat(parameters.getOffset()).isEqualTo(5);
@@ -100,18 +101,18 @@ public class SearchTextUnitsMcpToolTest {
     assertThat(result)
         .isEqualTo(
             new SearchTextUnitsMcpTool.SearchResult(
-                new SearchTextUnitsMcpTool.RepositoryRef(7L, "privacy-transcend"),
+                new SearchTextUnitsMcpTool.RepositoryRef(7L, "sample-project"),
                 new SearchTextUnitsMcpTool.LocaleRef(950L, "fr"),
                 new SearchTextUnitsMcpTool.SearchQuery("target", "regex", "\\u0000", 25, 5),
                 1,
                 List.of(
                     new SearchTextUnitsMcpTool.TextUnitMatch(
-                        "privacy-transcend",
-                        281663L,
-                        "https://mojito.example/text-units/281663?locale=fr",
+                        "sample-project",
+                        101L,
+                        "https://mojito.example.com/text-units/101?locale=fr",
                         981L,
                         982L,
-                        "ui.src.noticeAndDoNotSell.doNotSellHonoredDescription",
+                        "garden.notice",
                         "source",
                         "comment",
                         "bad\u0000target",
@@ -121,10 +122,10 @@ public class SearchTextUnitsMcpToolTest {
                         true,
                         true,
                         "lang-mojito/en.json",
-                        1588L,
+                        42L,
                         201L,
-                        "line 10187",
-                        1987L,
+                        "line 15",
+                        12L,
                         ZonedDateTime.parse("2026-04-20T18:00:00Z")))));
   }
 
@@ -134,7 +135,7 @@ public class SearchTextUnitsMcpToolTest {
             () ->
                 tool.execute(
                     new SearchTextUnitsMcpTool.Input(
-                        "privacy-transcend", "fr", "target", "x", "wildcard", null, null)))
+                        "sample-project", "fr", "target", "x", "wildcard", null, null, null)))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("Unsupported searchType: wildcard");
   }
@@ -144,8 +145,125 @@ public class SearchTextUnitsMcpToolTest {
     assertThatThrownBy(
             () ->
                 tool.execute(
-                    new SearchTextUnitsMcpTool.Input(null, "fr", "target", "x", null, null, null)))
+                    new SearchTextUnitsMcpTool.Input(
+                        null, "fr", "target", "x", null, null, null, null)))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("repository is required");
+  }
+
+  @Test
+  public void batchOutputPreservesFullDtoIdentityAndPluralFields() {
+    Repository repository = Mockito.mock(Repository.class);
+    when(repository.getId()).thenReturn(1L);
+    when(repository.getName()).thenReturn("sample-repository");
+    when(repositoryRepository.findByName("sample-repository")).thenReturn(repository);
+    Locale locale = Mockito.mock(Locale.class);
+    when(locale.getId()).thenReturn(2L);
+    when(locale.getBcp47Tag()).thenReturn("fr");
+    when(localeService.findByBcp47Tag("fr")).thenReturn(locale);
+    TextUnitDTO dto = new TextUnitDTO();
+    dto.setAssetId(3L);
+    dto.setName("items.one");
+    dto.setSource("One item");
+    dto.setComment("Cart item count");
+    dto.setLocaleId(2L);
+    dto.setTargetLocale("fr");
+    dto.setTarget("Un article");
+    dto.setTargetComment("Reviewed count");
+    dto.setStatus(TMTextUnitVariant.Status.APPROVED);
+    dto.setIncludedInLocalizedFile(true);
+    dto.setTmTextUnitId(4L);
+    dto.setTmTextUnitCurrentVariantId(5L);
+    dto.setTmTextUnitVariantId(6L);
+    dto.setPluralForm("one");
+    dto.setPluralFormOther("items.other");
+    when(textUnitSearcher.search(any())).thenReturn(List.of(dto));
+    var mapper = ObjectMapper.withNoFailOnUnknownProperties();
+    var input =
+        new SearchTextUnitsMcpTool.Input(
+            "sample-repository", "fr", "stringId", "items.one", "exact", 10, 0, "batch");
+
+    var response = tool.call(mapper.valueToTree(input));
+
+    var stored = response.structuredContent().at("/textUnits/0");
+    assertThat(stored.path("name").asText()).isEqualTo("items.one");
+    assertThat(stored.path("source").asText()).isEqualTo("One item");
+    assertThat(stored.path("comment").asText()).isEqualTo("Cart item count");
+    assertThat(stored.path("localeId").asLong()).isEqualTo(2L);
+    assertThat(stored.path("assetId").asLong()).isEqualTo(3L);
+    assertThat(stored.path("tmTextUnitId").asLong()).isEqualTo(4L);
+    assertThat(stored.path("tmTextUnitCurrentVariantId").asLong()).isEqualTo(5L);
+    assertThat(stored.path("tmTextUnitVariantId").asLong()).isEqualTo(6L);
+    assertThat(stored.path("target").asText()).isEqualTo("Un article");
+    assertThat(stored.path("targetComment").asText()).isEqualTo("Reviewed count");
+    assertThat(stored.path("status").asText()).isEqualTo("APPROVED");
+    assertThat(stored.path("includedInLocalizedFile").asBoolean()).isTrue();
+    assertThat(stored.path("pluralForm").asText()).isEqualTo("one");
+    assertThat(stored.path("pluralFormOther").asText()).isEqualTo("items.other");
+    assertThat(response.structuredContent().has("matches")).isFalse();
+    TextUnitDTO roundTrip = mapper.convertValue(stored, TextUnitDTO.class);
+    assertThat(roundTrip.getName()).isEqualTo(dto.getName());
+    assertThat(roundTrip.getPluralForm()).isEqualTo(dto.getPluralForm());
+    assertThat(roundTrip.getPluralFormOther()).isEqualTo(dto.getPluralFormOther());
+    var parameters = ArgumentCaptor.forClass(TextUnitSearcherParameters.class);
+    verify(textUnitSearcher).search(parameters.capture());
+    assertThat(parameters.getValue().isOrderedByTextUnitID()).isTrue();
+    assertThat(parameters.getValue().getLocaleTags()).containsExactly("fr");
+  }
+
+  @Test
+  public void batchWithoutLocaleSearchesAllConfiguredTargetLocales() {
+    Repository repository = Mockito.mock(Repository.class);
+    when(repository.getId()).thenReturn(1L);
+    when(repository.getName()).thenReturn("sample-repository");
+    when(repositoryRepository.findByName("sample-repository")).thenReturn(repository);
+    when(textUnitSearcher.search(any())).thenReturn(List.of());
+
+    Object result =
+        tool.execute(
+            new SearchTextUnitsMcpTool.Input(
+                "sample-repository", null, "source", "item", "contains", 25, 50, "batch"));
+
+    assertThat(result).isInstanceOf(SearchTextUnitsMcpTool.SearchBatchResult.class);
+    assertThat(((SearchTextUnitsMcpTool.SearchBatchResult) result).locale()).isNull();
+    var parameters = ArgumentCaptor.forClass(TextUnitSearcherParameters.class);
+    verify(textUnitSearcher).search(parameters.capture());
+    assertThat(parameters.getValue().getLocaleTags()).isNull();
+    assertThat(parameters.getValue().isRootLocaleExcluded()).isTrue();
+    assertThat(parameters.getValue().isOrderedByTextUnitID()).isTrue();
+    assertThat(parameters.getValue().getOffset()).isEqualTo(50);
+    assertThat(parameters.getValue().getLimit()).isEqualTo(25);
+    verifyNoInteractions(localeService);
+  }
+
+  @Test
+  public void compactOutputStillRequiresLocale() {
+    assertThatThrownBy(
+            () ->
+                tool.execute(
+                    new SearchTextUnitsMcpTool.Input(
+                        "sample-repository", null, "source", "item", "contains", null, null, null)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("locale is required");
+    verifyNoInteractions(repositoryRepository, localeService, textUnitSearcher);
+  }
+
+  @Test
+  public void rejectsUnknownOutputFormatBeforeSearching() {
+    assertThatThrownBy(
+            () ->
+                tool.execute(
+                    new SearchTextUnitsMcpTool.Input(
+                        "sample-repository",
+                        "fr",
+                        "source",
+                        "item",
+                        "contains",
+                        null,
+                        null,
+                        "csv")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("outputFormat must be compact or batch");
+    verifyNoInteractions(repositoryRepository, localeService, textUnitSearcher);
   }
 }

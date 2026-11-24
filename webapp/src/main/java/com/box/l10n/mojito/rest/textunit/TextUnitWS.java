@@ -43,6 +43,7 @@ import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcherParameters;
 import com.box.l10n.mojito.service.tm.search.UsedFilter;
+import com.box.l10n.mojito.service.translation.TextUnitUpsertService;
 import com.fasterxml.jackson.annotation.JsonView;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.google.common.base.Stopwatch;
@@ -107,6 +108,8 @@ public class TextUnitWS {
   @Autowired AssetTextUnitRepository assetTextUnitRepository;
 
   @Autowired TextUnitBatchImporterService textUnitBatchImporterService;
+
+  @Autowired TextUnitUpsertService textUnitUpsertService;
 
   @Autowired GitBlameService gitBlameService;
 
@@ -525,18 +528,11 @@ public class TextUnitWS {
   }
 
   /**
-   * Imports batch of text units.
-   *
-   * <p>Note that the status of the text unit is not taken in account nor the included in localized
-   * file attribute. For now, the integrity checker is always applied and is used to determine the
-   * {@link TMTextUnitVariant.Status}. TODO later we want to change that to look at the status
-   * provided.
-   *
-   * @param textUnitDTOs
-   * @return
+   * Imports translations asynchronously by default. Explicit UPSERT mode synchronously previews or
+   * applies source identities and target translations on existing assets.
    */
   @RequestMapping(method = RequestMethod.POST, value = "/api/textunitsBatch")
-  public PollableTask importTextUnitBatch(@RequestBody String string) {
+  public Object importTextUnitBatch(@RequestBody String string) {
 
     ImportTextUnitsBatch importTextUnitsBatch = new ImportTextUnitsBatch();
 
@@ -552,6 +548,20 @@ public class TextUnitWS {
       } catch (Exception e2) {
         throw new IllegalArgumentException("Can't deserialize text unit batch", e2);
       }
+    }
+
+    if (importTextUnitsBatch == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Text unit batch is required");
+    }
+    if (importTextUnitsBatch.getMode() == ImportTextUnitsBatch.Mode.UPSERT) {
+      textUnitUpsertService.requireCurrentAdmin();
+      if (importTextUnitsBatch.isIntegrityCheckSkipped()
+          || importTextUnitsBatch.isIntegrityCheckKeepStatusIfFailedAndSameTarget()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "UPSERT does not support integrity-check bypass flags");
+      }
+      return textUnitUpsertService.upsert(
+          importTextUnitsBatch.getTextUnits(), importTextUnitsBatch.isDryRun());
     }
 
     PollableFuture<Void> pollableFuture =

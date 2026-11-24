@@ -62,7 +62,14 @@ public class TMTextUnitIntegrityCheckService {
       throws IntegrityCheckException {
     logger.debug("Checking Integrity of the TMTextUnit");
 
-    TMTextUnit tmTextUnit = tmTextUnitRepository.findById(tmTextUnitId).orElse(null);
+    checkProspectiveTranslation(
+        tmTextUnitRepository.findById(tmTextUnitId).orElseThrow(), contentToCheck, targetLocale);
+  }
+
+  /** Validates a proposed source/target pair before the new source identity is persisted. */
+  public void checkProspectiveTranslation(
+      TMTextUnit tmTextUnit, String contentToCheck, String targetLocale)
+      throws IntegrityCheckException {
     Asset asset = tmTextUnit.getAsset();
 
     Set<TextUnitIntegrityChecker> textUnitCheckers =
