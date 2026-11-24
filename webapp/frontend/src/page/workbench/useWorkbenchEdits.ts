@@ -60,8 +60,8 @@ type WorksetEditEntry = {
 };
 
 type PendingBulkAction =
-  | { kind: 'delete'; count: number }
-  | { kind: 'status'; count: number; statusLabel: string };
+  | { kind: 'delete'; ids: number[] }
+  | { kind: 'status'; ids: number[]; statusLabel: string };
 
 type PendingDiscardAction =
   | { kind: 'edit'; rowId: string; translation: string | null }
@@ -839,8 +839,8 @@ export function useWorkbenchEdits({
       return;
     }
     setBulkActionErrorMessage(null);
-    setPendingBulkAction({ kind: 'delete', count: deletableCurrentVariantIds.length });
-  }, [deletableCurrentVariantIds.length]);
+    setPendingBulkAction({ kind: 'delete', ids: deletableCurrentVariantIds });
+  }, [deletableCurrentVariantIds]);
 
   const requestBulkStatusChange = useCallback(
     (statusLabel: string) => {
@@ -859,21 +859,26 @@ export function useWorkbenchEdits({
       setBulkActionErrorMessage(null);
       setPendingBulkAction({
         kind: 'status',
-        count: deletableCurrentVariantIds.length,
+        ids: deletableCurrentVariantIds,
         statusLabel,
       });
     },
-    [deletableCurrentVariantIds.length, hasMf2CurrentVariantRows],
+    [deletableCurrentVariantIds, hasMf2CurrentVariantRows],
   );
 
   const confirmBulkAction = useCallback(() => {
-    if (!pendingBulkAction || !deletableCurrentVariantIds.length) {
+    if (!pendingBulkAction) return;
+    const eligible = new Set(deletableCurrentVariantIds);
+    if (pendingBulkAction.ids.some((id) => !eligible.has(id))) {
       setPendingBulkAction(null);
+      setBulkActionErrorMessage(
+        'The editable translations changed. Review the results and try again.',
+      );
       return;
     }
 
     if (pendingBulkAction.kind === 'delete') {
-      deleteAllMutation.mutate(deletableCurrentVariantIds);
+      deleteAllMutation.mutate(pendingBulkAction.ids);
       return;
     }
 
@@ -891,7 +896,7 @@ export function useWorkbenchEdits({
     }
 
     updateAllStatusesMutation.mutate({
-      tmTextUnitCurrentVariantIds: deletableCurrentVariantIds,
+      tmTextUnitCurrentVariantIds: pendingBulkAction.ids,
       status: statusUpdate.status,
       includedInLocalizedFile: statusUpdate.includedInLocalizedFile,
     });

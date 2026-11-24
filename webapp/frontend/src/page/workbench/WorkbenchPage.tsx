@@ -742,12 +742,12 @@ export function WorkbenchPage() {
         }
         bulkActionDialogBody={
           edits.pendingBulkAction?.kind === 'status'
-            ? `This updates the status for ${edits.pendingBulkAction.count} loaded result${
-                edits.pendingBulkAction.count === 1 ? '' : 's'
+            ? `This updates the status for ${edits.pendingBulkAction.ids.length} loaded result${
+                edits.pendingBulkAction.ids.length === 1 ? '' : 's'
               } to "${edits.pendingBulkAction.statusLabel}".`
             : edits.pendingBulkAction
-              ? `This removes the current translation for ${edits.pendingBulkAction.count} loaded result${
-                  edits.pendingBulkAction.count === 1 ? '' : 's'
+              ? `This removes the current translation for ${edits.pendingBulkAction.ids.length} loaded result${
+                  edits.pendingBulkAction.ids.length === 1 ? '' : 's'
                 }. Translation history will be preserved.`
               : ''
         }

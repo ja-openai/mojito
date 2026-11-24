@@ -131,21 +131,26 @@ describe('useWorkbenchEdits navigation guard', () => {
     return { promise, resolve };
   }
 
-  function renderEdits(username = 'reviewer', status = row.status) {
+  function renderEdits(
+    username = 'reviewer',
+    status = row.status,
+    initialRows = [{ ...row, status }, otherRow],
+  ) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: PropsWithChildren) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
+    const initialProps: { username: string; rows?: WorkbenchRow[] } = { username };
     return renderHook(
-      ({ username }) =>
+      ({ username, rows }) =>
         useWorkbenchEdits({
           username,
-          apiRows: [{ ...row, status }, otherRow],
+          apiRows: rows ?? initialRows,
           canSearch: true,
           activeSearchRequest: null,
           canBypassIntegrityCheck: false,
         }),
-      { wrapper, initialProps: { username } },
+      { wrapper, initialProps },
     );
   }
 
@@ -154,6 +159,42 @@ describe('useWorkbenchEdits navigation guard', () => {
     deleteTextUnitCurrentVariantsMock.mockReset().mockResolvedValue({ deletedCount: 1 });
     updateTextUnitCurrentVariantsStatusMock.mockReset().mockResolvedValue({ updatedCount: 1 });
     checkTextUnitIntegrityMock.mockReset().mockResolvedValue({ checkResult: true });
+  });
+
+  it.each(['delete', 'status'])(
+    'does not expand a pending bulk %s to newly loaded rows',
+    async (kind) => {
+      const { result, rerender } = renderEdits('reviewer', row.status, [row]);
+      if (kind === 'delete') act(() => result.current.requestDeleteAll());
+      else act(() => result.current.requestBulkStatusChange('Accepted'));
+
+      rerender({
+        username: 'reviewer',
+        rows: [row, { ...otherRow, tmTextUnitCurrentVariantId: 20 }],
+      });
+      act(() => result.current.confirmBulkAction());
+      if (kind === 'delete') {
+        await waitFor(() => expect(deleteTextUnitCurrentVariantsMock).toHaveBeenCalledWith([10]));
+      } else {
+        await waitFor(() =>
+          expect(updateTextUnitCurrentVariantsStatusMock).toHaveBeenCalledWith(
+            [10],
+            'APPROVED',
+            true,
+          ),
+        );
+      }
+    },
+  );
+
+  it('cancels a pending deletion if another translation replaces the selected one', () => {
+    const { result, rerender } = renderEdits('reviewer', row.status, [row]);
+    act(() => result.current.requestDeleteAll());
+    rerender({ username: 'reviewer', rows: [{ ...otherRow, tmTextUnitCurrentVariantId: 20 }] });
+    act(() => result.current.confirmBulkAction());
+    expect(result.current.pendingBulkAction).toBeNull();
+    expect(result.current.bulkActionErrorMessage).toContain('editable translations changed');
+    expect(deleteTextUnitCurrentVariantsMock).not.toHaveBeenCalled();
   });
 
   it('ends an unchanged edit before navigating without a dialog', () => {
