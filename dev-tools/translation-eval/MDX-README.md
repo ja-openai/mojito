@@ -103,7 +103,7 @@ suffix is their only prompt difference. `prompt-diffs.json` records every suffix
 The whole-MDX arm necessarily changes the output contract and adds preservation
 instructions, so it is not a pure context-only comparison.
 
-The runner extracts both `TARGET_ONLY_NEW` and
+The runner extracts both `TRANSLATE` and
 `TRANSLATION_QUALITY_INSTRUCTIONS` from Java and fails if their literal composition
 changes. It does not call the complete production generation pipeline: locale,
 source and plural prompt rules, screenshots, glossary matches, existing targets,

@@ -33,7 +33,7 @@ public class AiTranslateGenerationTest {
     var document = document(List.of(first, second), true);
     var requests =
         generation.prepare(
-            settings(AiTranslateType.TARGET_ONLY_NEW),
+            settings(AiTranslateType.TRANSLATE),
             List.of(first, second),
             Map.of(1L, document, 2L, document),
             Map.of());
@@ -64,7 +64,7 @@ public class AiTranslateGenerationTest {
             normal.textUnit(), normal.input(), matcher.matchPromptSuffixes("Send", rules));
     var requests =
         generation.prepare(
-            settings(AiTranslateType.TARGET_ONLY_NEW),
+            settings(AiTranslateType.TRANSLATE),
             List.of(normal, plural),
             Map.of(),
             Map.of(SCREENSHOT, "data:image/png;base64,AA=="));
@@ -89,9 +89,7 @@ public class AiTranslateGenerationTest {
     var second = unit(2, "Save", SCREENSHOT);
     var third = unit(3, "Cancel", null);
     var units = List.of(first, second, third);
-    assertThat(
-            generation.prepare(
-                settings(AiTranslateType.TARGET_ONLY_NEW), units, Map.of(), Map.of()))
+    assertThat(generation.prepare(settings(AiTranslateType.TRANSLATE), units, Map.of(), Map.of()))
         .extracting(request -> request.selected().size())
         .containsExactly(2, 1);
     assertThat(generation.prepare(settings(AiTranslateType.TARGET_ONLY), units, Map.of(), Map.of()))
@@ -107,7 +105,7 @@ public class AiTranslateGenerationTest {
     Map<Long, AiTranslateDocumentContextProvider.Snapshot> contexts = new LinkedHashMap<>();
     for (var unit : selected) contexts.put(unit.input().tmTextUnitId(), document);
     var requests =
-        generation.prepare(settings(AiTranslateType.TARGET_ONLY_NEW), selected, contexts, Map.of());
+        generation.prepare(settings(AiTranslateType.TRANSLATE), selected, contexts, Map.of());
     assertThat(requests).hasSize(2);
     assertThat(
             requests.stream()
@@ -126,7 +124,7 @@ public class AiTranslateGenerationTest {
     assertThatThrownBy(
             () ->
                 generation.parse(
-                    AiTranslateType.TARGET_ONLY_NEW, List.of(source), response("incomplete", "{}")))
+                    AiTranslateType.TRANSLATE, List.of(source), response("incomplete", "{}")))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("did not complete");
     for (String json :
@@ -137,9 +135,7 @@ public class AiTranslateGenerationTest {
       assertThatThrownBy(
               () ->
                   generation.parse(
-                      AiTranslateType.TARGET_ONLY_NEW,
-                      List.of(source),
-                      response("completed", json)))
+                      AiTranslateType.TRANSLATE, List.of(source), response("completed", json)))
           .isInstanceOf(RuntimeException.class);
     }
   }
@@ -150,31 +146,29 @@ public class AiTranslateGenerationTest {
     source.setTarget("Old target");
     Object good =
         generation.parse(
-            AiTranslateType.TARGET_ONLY_NEW,
+            AiTranslateType.TRANSLATE,
             List.of(source),
             response(
                 "completed", "{\"targets\":[{\"tmTextUnitId\":1,\"target\":\"Envoyer {name}\"}]}"));
     var candidate =
-        AiTranslateGeneration.candidate(AiTranslateType.TARGET_ONLY_NEW, source, good, "fr", true);
+        AiTranslateGeneration.candidate(AiTranslateType.TRANSLATE, source, good, "fr", true);
     assertThat(candidate.target()).isEqualTo(" Envoyer {name} ");
     assertThat(candidate.accepted()).isTrue();
     Object broken =
         generation.parse(
-            AiTranslateType.TARGET_ONLY_NEW,
+            AiTranslateType.TRANSLATE,
             List.of(source),
             response(
                 "completed",
                 "{\"targets\":[{\"tmTextUnitId\":1,\"target\":\"Envoyer {surname}\"}]}"));
     var rejected =
-        AiTranslateGeneration.candidate(
-            AiTranslateType.TARGET_ONLY_NEW, source, broken, "fr", true);
+        AiTranslateGeneration.candidate(AiTranslateType.TRANSLATE, source, broken, "fr", true);
     assertThat(rejected.accepted()).isFalse();
     assertThat(rejected.repairable()).isTrue();
     assertThat(rejected.evaluation().diagnostics())
         .anyMatch(diagnostic -> diagnostic.code().equals("unknown-argument"));
     assertThat(
-            AiTranslateGeneration.candidate(
-                    AiTranslateType.TARGET_ONLY_NEW, source, broken, "fr", false)
+            AiTranslateGeneration.candidate(AiTranslateType.TRANSLATE, source, broken, "fr", false)
                 .accepted())
         .isTrue();
     assertThat(source.getTarget()).isEqualTo("Old target");
@@ -189,7 +183,7 @@ public class AiTranslateGenerationTest {
     var original =
         generation
             .prepare(
-                settings(AiTranslateType.TARGET_ONLY_NEW),
+                settings(AiTranslateType.TRANSLATE),
                 List.of(first, second),
                 Map.of(1L, document, 2L, document),
                 Map.of(SCREENSHOT, "data:image/png;base64,AA=="))
@@ -198,7 +192,7 @@ public class AiTranslateGenerationTest {
     var evaluation = AiTranslateCandidateValidation.evaluate(first.textUnit(), "Envoyer", "fr");
     var repair =
         generation.buildRepairRequest(
-            original, AiTranslateType.TARGET_ONLY_NEW, first.textUnit(), "Envoyer", evaluation);
+            original, AiTranslateType.TRANSLATE, first.textUnit(), "Envoyer", evaluation);
     assertThat(input(repair).get("selectedTextUnitIds")).hasSize(1);
     assertThat(input(repair).get("selectedTextUnitIds").get(0).asLong()).isEqualTo(1);
     assertThat(input(repair).get("document")).isEqualTo(input(original).get("document"));
@@ -208,7 +202,7 @@ public class AiTranslateGenerationTest {
             () ->
                 generation.buildRepairRequest(
                     original,
-                    AiTranslateType.TARGET_ONLY_NEW,
+                    AiTranslateType.TRANSLATE,
                     unit(42, "Unselected", null).textUnit(),
                     "Traduction",
                     evaluation))

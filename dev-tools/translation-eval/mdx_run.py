@@ -52,7 +52,7 @@ def current_prompt():
     if not re.search(r"public String getPrompt\(\)\s*\{\s*return prompt \+ TRANSLATION_QUALITY_INSTRUCTIONS;\s*\}", java):
         raise ValueError("Production getPrompt composition changed; update the prompt exporter")
     patterns = (
-        r'TARGET_ONLY_NEW\(\s*"""\n(.*?)""",',
+        r'TRANSLATE\(\s*"""\n(.*?)""",',
         r'private static final String TRANSLATION_QUALITY_INSTRUCTIONS\s*=\s*"""\n(.*?)""";',
     )
     parts = []

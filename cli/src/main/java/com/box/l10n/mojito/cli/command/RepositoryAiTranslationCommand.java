@@ -127,7 +127,7 @@ public class RepositoryAiTranslationCommand extends Command {
       arity = 1,
       description =
           "Type of translation to run. Defaults to the server config when omitted: "
-              + "WITH_REVIEW, TARGET_ONLY, TARGET_ONLY_NEW")
+              + "TRANSLATE, WITH_REVIEW, TARGET_ONLY. TARGET_ONLY_NEW is a legacy alias for TRANSLATE.")
   String translateType;
 
   @Parameter(
@@ -278,6 +278,9 @@ public class RepositoryAiTranslationCommand extends Command {
       ProtoAiTranslateConfigResponse config = repositoryAiTranslateClient.getConfig();
       String effectiveTranslateType =
           translateType != null ? translateType : config.translateType();
+      if ("TARGET_ONLY_NEW".equals(effectiveTranslateType)) {
+        effectiveTranslateType = "TRANSLATE";
+      }
       String effectiveStatusFilter = statusFilter != null ? statusFilter : config.statusFilter();
       String effectiveImportStatus = importStatus != null ? importStatus : config.importStatus();
 

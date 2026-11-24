@@ -258,14 +258,7 @@ public class AiTranslateEvaluationRunnerTest {
     var generation = new AiTranslateGeneration(mapper);
     var settings =
         new AiTranslateGeneration.Settings(
-            "fr",
-            "example-model",
-            AiTranslateType.TARGET_ONLY_NEW,
-            "medium",
-            "low",
-            "default",
-            "",
-            "");
+            "fr", "example-model", AiTranslateType.TRANSLATE, "medium", "low", "default", "", "");
     JsonNode expected =
         AiTranslateEvaluationRunner.WIRE.valueToTree(
             generation

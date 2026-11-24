@@ -16,7 +16,7 @@ translation the selection can contain every unit. On later updates only selected
 new or changed units are eligible for output and import; all other translations,
 including human edits, remain reference material.
 
-The implementation upgrades `ASSET` context for online `TARGET_ONLY_NEW` requests
+The implementation upgrades `ASSET` context for online `TRANSLATE` requests
 for any extracted or virtual asset. Source/target alignment does not depend on a
 file format, raw template, or known reading order. Small assets can supply all
 current source and target units. Optional metadata makes their order explicit:

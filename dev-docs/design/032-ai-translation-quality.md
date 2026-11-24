@@ -26,7 +26,7 @@ and unresolved ambiguity, while preserving good translations and existing human 
    not become invented claims or persuasive additions. Protected ICU/MF2 and markup structure remain
    part of the translation contract.
 3. Keep each single-output translation mode to one source per request, even when several sources
-   share a screenshot. `TARGET_ONLY_NEW` can group sources because its output carries text-unit IDs.
+   share a screenshot. `TRANSLATE` can group sources because its output carries text-unit IDs.
    Legacy Batch uses a matching one-ID wrapper for that mode.
 4. Require complete provider output and the exact expected target membership. Reject missing, extra,
    duplicate, or null IDs and empty targets for nonempty sources before changing candidate DTOs or
@@ -60,7 +60,7 @@ scheduled automation, and automation's **Run now** capture the resolved mode in 
 and run history. UI and CLI defaults inherit server resolution instead of sending an explicit
 `USAGES` choice.
 
-For online `TARGET_ONLY_NEW`, `ASSET` uses shared, aligned source/target context
+For online `TRANSLATE`, `ASSET` uses shared, aligned source/target context
 for extracted and virtual assets. It groups compatible selected units and
 includes the complete asset when it fits. Current MDX template order, explicit
 virtual positions, and source-file usage occurrences can enrich that context;

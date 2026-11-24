@@ -2,6 +2,7 @@ package com.box.l10n.mojito.service.oaitranslate;
 
 import static com.box.l10n.mojito.service.oaitranslate.GlossaryService.hasUsableTarget;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.*;
 import java.util.function.BiFunction;
@@ -11,7 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public enum AiTranslateType {
-  TARGET_ONLY_NEW(
+  TRANSLATE(
       """
         You are a professional translator.
 
@@ -101,7 +102,7 @@ public enum AiTranslateType {
           return null;
         }
 
-        return new TargetWithMetadata(target.target(), "ai-translate with TARGET_ONLY_NEW");
+        return new TargetWithMetadata(target.target(), "ai-translate with TRANSLATE");
       }),
 
   TARGET_ONLY(
@@ -272,7 +273,12 @@ public enum AiTranslateType {
     this.outputConverter = (BiFunction<Long, Object, TargetWithMetadata>) outputConverter;
   }
 
+  /** Historical requests and persisted jobs keep their original spelling. */
+  @JsonCreator
   public static AiTranslateType fromString(String name) {
+    if ("TARGET_ONLY_NEW".equalsIgnoreCase(name)) {
+      return TRANSLATE;
+    }
     for (AiTranslateType type : AiTranslateType.values()) {
       if (type.name().equalsIgnoreCase(name)) {
         return type;
@@ -297,7 +303,7 @@ public enum AiTranslateType {
       """;
 
   boolean supportsMultipleTextUnits() {
-    return this == TARGET_ONLY_NEW;
+    return this == TRANSLATE;
   }
 
   void validateCompletionOutput(List<Long> requestedTextUnitIds, Object completionOutput) {

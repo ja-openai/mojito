@@ -33,7 +33,7 @@ import org.mockito.ArgumentCaptor;
 public class AiTranslateWSTest {
 
   @Test
-  public void aiTranslateRecordsManualRunHistory() {
+  public void aiTranslateRecordsManualRunHistoryWithCanonicalLegacyMode() {
     AiTranslateWS ws = new AiTranslateWS();
     ws.aiTranslateService = mock(AiTranslateService.class);
     ws.repositoryRepository = mock(RepositoryRepository.class);
@@ -86,6 +86,7 @@ public class AiTranslateWSTest {
         ArgumentCaptor.forClass(AiTranslateService.AiTranslateInput.class);
     verify(ws.aiTranslateService).aiTranslateAsync(input.capture());
     assertEquals("USAGES", input.getValue().relatedStringsType());
+    assertEquals("TRANSLATE", input.getValue().translateType());
 
     verify(ws.aiTranslateRunService)
         .createScheduledRun(
@@ -94,7 +95,7 @@ public class AiTranslateWSTest {
             eq(5L),
             eq(pollableTask),
             eq("model-name"),
-            eq("TARGET_ONLY_NEW"),
+            eq("TRANSLATE"),
             eq("USAGES"),
             eq(25));
   }
@@ -151,6 +152,7 @@ public class AiTranslateWSTest {
         ArgumentCaptor.forClass(AiTranslateService.AiTranslateInput.class);
     verify(ws.aiTranslateService).aiTranslateAsync(input.capture());
     assertEquals("USAGES", input.getValue().relatedStringsType());
+    assertEquals("TRANSLATE", input.getValue().translateType());
 
     verify(ws.aiTranslateRunService)
         .createScheduledRun(
@@ -227,7 +229,7 @@ public class AiTranslateWSTest {
                 isNull(),
                 eq(task),
                 eq("model"),
-                eq("TARGET_ONLY_NEW"),
+                eq("TRANSLATE"),
                 eq(expectedType),
                 eq(25));
       }

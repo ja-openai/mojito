@@ -49,9 +49,9 @@ def make_plan(args):
     ids = [c["input"]["tmTextUnitId"] for c in cases]
     if len(ids) != len(set(ids)) or not cases:
         raise ValueError("Dataset must have nonempty, globally unique integer text-unit IDs")
-    prompt_match = re.search(r'TARGET_ONLY_NEW\(\s*"""\n(.*?)""",', PROMPT_SOURCE.read_text(), re.S)
+    prompt_match = re.search(r'TRANSLATE\(\s*"""\n(.*?)""",', PROMPT_SOURCE.read_text(), re.S)
     if not prompt_match:
-        raise ValueError("Cannot extract current TARGET_ONLY_NEW prompt; inspect Java source")
+        raise ValueError("Cannot extract current TRANSLATE prompt; inspect Java source")
     # Current Java text block has only literal text, no Java escape sequences.
     prompt = textwrap.dedent(prompt_match.group(1))
     if "\\" in prompt:

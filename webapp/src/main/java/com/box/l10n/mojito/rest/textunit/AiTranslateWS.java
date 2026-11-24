@@ -10,6 +10,7 @@ import com.box.l10n.mojito.service.oaitranslate.AiTranslateDefaults;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService.AiTranslateInput;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateType;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import java.util.List;
@@ -63,7 +64,7 @@ public class AiTranslateWS {
     AiTranslateInput aiTranslateInput = toAiTranslateInput(protoAiTranslateRequest);
     PollableFuture<Void> pollableFuture = aiTranslateService.aiTranslateAsync(aiTranslateInput);
     PollableTask pollableTask = pollableFuture.getPollableTask();
-    recordManualRun(protoAiTranslateRequest, aiTranslateInput.relatedStringsType(), pollableTask);
+    recordManualRun(protoAiTranslateRequest, aiTranslateInput, pollableTask);
 
     return new ProtoAiTranslateResponse(pollableTask);
   }
@@ -79,7 +80,10 @@ public class AiTranslateWS {
         protoAiTranslateRequest.promptSuffix(),
         aiTranslateAutomationConfigService.resolveRelatedStringsType(
             protoAiTranslateRequest.repositoryName(), protoAiTranslateRequest.relatedStringsType()),
-        protoAiTranslateRequest.translateType(),
+        AiTranslateType.fromString(
+                getValueOrDefault(
+                    protoAiTranslateRequest.translateType(), AiTranslateDefaults.TRANSLATE_TYPE))
+            .name(),
         protoAiTranslateRequest.statusFilter(),
         protoAiTranslateRequest.importStatus(),
         protoAiTranslateRequest.reasoningEffort(),
@@ -98,7 +102,7 @@ public class AiTranslateWS {
 
   private void recordManualRun(
       ProtoAiTranslateRequest protoAiTranslateRequest,
-      String relatedStringsType,
+      AiTranslateInput input,
       PollableTask pollableTask) {
     Repository repository =
         repositoryRepository.findByName(protoAiTranslateRequest.repositoryName());
@@ -112,9 +116,8 @@ public class AiTranslateWS {
         auditorAwareImpl.getCurrentAuditor().map(user -> user.getId()).orElse(null),
         pollableTask,
         getModel(protoAiTranslateRequest),
-        getValueOrDefault(
-            protoAiTranslateRequest.translateType(), AiTranslateDefaults.TRANSLATE_TYPE),
-        relatedStringsType,
+        input.translateType(),
+        input.relatedStringsType(),
         protoAiTranslateRequest.sourceTextMaxCountPerLocale());
   }
 

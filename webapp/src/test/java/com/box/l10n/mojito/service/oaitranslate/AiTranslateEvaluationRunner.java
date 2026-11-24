@@ -39,7 +39,7 @@ public final class AiTranslateEvaluationRunner {
   static final ObjectMapper JSON = new ObjectMapper();
   static final ObjectMapper WIRE = new ObjectMapper();
   private static final Set<String> MODES = Set.of("NONE", "USAGES", "ID_PREFIX", "ASSET");
-  private static final AiTranslateType TYPE = AiTranslateType.TARGET_ONLY_NEW;
+  private static final AiTranslateType TYPE = AiTranslateType.TRANSLATE;
   private static final AiTranslateGeneration GENERATION = new AiTranslateGeneration(JSON);
 
   static {

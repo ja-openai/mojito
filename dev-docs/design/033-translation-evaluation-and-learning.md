@@ -311,7 +311,7 @@ that more glossary entries always improve product translation.
 ### 4. Context optimization
 
 Compare existing `NONE`, `USAGES`, `ID_PREFIX`, and `ASSET` context options while
-distinguishing execution paths. Online `TARGET_ONLY_NEW` now has shared bilingual
+distinguishing execution paths. Online `TRANSLATE` now has shared bilingual
 `ASSET` context for ordinary and virtual assets; legacy Batch and single-output
 modes retain source-only context. Establish a full bilingual document baseline
 when the complete request fits the model, then compare relevant neighborhoods,

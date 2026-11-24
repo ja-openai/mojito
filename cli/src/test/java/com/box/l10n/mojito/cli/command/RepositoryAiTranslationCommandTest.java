@@ -14,8 +14,10 @@ import com.box.l10n.mojito.rest.client.RepositoryAiTranslateClient.ProtoAiTransl
 import com.box.l10n.mojito.rest.client.RepositoryAiTranslateClient.ProtoAiTranslateRequest;
 import com.box.l10n.mojito.rest.client.RepositoryAiTranslateClient.ProtoAiTranslateResponse;
 import com.box.l10n.mojito.rest.entity.PollableTask;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -24,19 +26,41 @@ import org.mockito.ArgumentCaptor;
 @RunWith(Parameterized.class)
 public class RepositoryAiTranslationCommandTest {
 
-  @Parameterized.Parameters(name = "related strings: {0}")
-  public static Collection<Object[]> relatedStringsModes() {
-    return Arrays.asList(new Object[][] {{null}, {"NONE"}, {"USAGES"}, {"ID_PREFIX"}, {"ASSET"}});
+  @Parameterized.Parameters(name = "context: {0}, config type: {1}, requested type: {2}")
+  public static Collection<Object[]> requestOptions() {
+    return Arrays.asList(
+        new Object[][] {
+          {null, "TRANSLATE", null, "TRANSLATE"},
+          {"NONE", "TRANSLATE", null, "TRANSLATE"},
+          {"USAGES", "TRANSLATE", null, "TRANSLATE"},
+          {"ID_PREFIX", "TRANSLATE", null, "TRANSLATE"},
+          {"ASSET", "TRANSLATE", null, "TRANSLATE"},
+          {null, "TARGET_ONLY_NEW", null, "TRANSLATE"},
+          {null, "TARGET_ONLY_NEW", "TRANSLATE", "TRANSLATE"},
+          {null, "TRANSLATE", "TARGET_ONLY_NEW", "TRANSLATE"},
+          {null, "TRANSLATE", "WITH_REVIEW", "WITH_REVIEW"},
+          {null, "TRANSLATE", "TARGET_ONLY", "TARGET_ONLY"}
+        });
   }
 
   private final String relatedStrings;
+  private final String configTranslateType;
+  private final String requestedTranslateType;
+  private final String expectedTranslateType;
 
-  public RepositoryAiTranslationCommandTest(String relatedStrings) {
+  public RepositoryAiTranslationCommandTest(
+      String relatedStrings,
+      String configTranslateType,
+      String requestedTranslateType,
+      String expectedTranslateType) {
     this.relatedStrings = relatedStrings;
+    this.configTranslateType = configTranslateType;
+    this.requestedTranslateType = requestedTranslateType;
+    this.expectedTranslateType = expectedTranslateType;
   }
 
   @Test
-  public void sendsContextChoiceWithoutReplacingRepositoryDefaultWithGlobalDefault() {
+  public void sendsContextChoiceAndCanonicalTranslationType() {
     RepositoryAiTranslationCommand command = new RepositoryAiTranslationCommand();
     command.consoleWriter = mock(ConsoleWriter.class, RETURNS_SELF);
     command.commandHelper = mock(CommandHelper.class);
@@ -48,7 +72,7 @@ public class RepositoryAiTranslationCommandTest {
                 "medium",
                 "low",
                 "USAGES",
-                "TARGET_ONLY_NEW",
+                configTranslateType,
                 "FOR_TRANSLATION",
                 "REVIEW_NEEDED"));
     PollableTask pollableTask = new PollableTask();
@@ -56,11 +80,14 @@ public class RepositoryAiTranslationCommandTest {
     when(command.repositoryAiTranslateClient.translateRepository(any()))
         .thenReturn(new ProtoAiTranslateResponse(pollableTask));
 
-    String[] args =
-        relatedStrings == null
-            ? new String[] {"--repository", "repository-a"}
-            : new String[] {"--repository", "repository-a", "--related-strings", relatedStrings};
-    new JCommander(command).parse(args);
+    List<String> args = new ArrayList<>(List.of("--repository", "repository-a"));
+    if (relatedStrings != null) {
+      args.addAll(List.of("--related-strings", relatedStrings));
+    }
+    if (requestedTranslateType != null) {
+      args.addAll(List.of("--translate-type", requestedTranslateType));
+    }
+    new JCommander(command).parse(args.toArray(String[]::new));
     command.execute();
 
     ArgumentCaptor<ProtoAiTranslateRequest> request =
@@ -68,6 +95,7 @@ public class RepositoryAiTranslationCommandTest {
     verify(command.repositoryAiTranslateClient).translateRepository(request.capture());
     assertThat(request.getValue().repositoryName()).isEqualTo("repository-a");
     assertThat(request.getValue().relatedStringsType()).isEqualTo(relatedStrings);
+    assertThat(request.getValue().translateType()).isEqualTo(expectedTranslateType);
     verify(command.commandHelper).waitForPollableTask(10L);
   }
 }

@@ -86,7 +86,7 @@ public class AiTranslateQualityTest {
                 "completed",
                 "{\"targets\":[{\"tmTextUnitId\":99,\"target\":\"Nouvel élément\"}]}"));
 
-    fixture.run(AiTranslateType.TARGET_ONLY_NEW, "ASSET");
+    fixture.run(AiTranslateType.TRANSLATE, "ASSET");
 
     assertThat(fixture.requests).hasSize(1);
     JsonNode input = fixture.input(fixture.requests.getFirst());
@@ -113,7 +113,7 @@ public class AiTranslateQualityTest {
                 "completed",
                 "{\"targets\":[{\"tmTextUnitId\":99,\"target\":\"Nouvel élément\"}]}"));
 
-    fixture.run(AiTranslateType.TARGET_ONLY_NEW, "ASSET");
+    fixture.run(AiTranslateType.TRANSLATE, "ASSET");
 
     JsonNode input = fixture.input(fixture.requests.getFirst());
     assertThat(input.at("/document/coverage").asText()).isEqualTo("unavailable");
@@ -199,7 +199,7 @@ public class AiTranslateQualityTest {
                     {"tmTextUnitId":10,"target":"Bienvenue"}]}
         """));
 
-    fixture.run(AiTranslateType.TARGET_ONLY_NEW, "ASSET");
+    fixture.run(AiTranslateType.TRANSLATE, "ASSET");
 
     assertThat(fixture.requests).hasSize(1);
     JsonNode input = fixture.input(fixture.requests.getFirst());
@@ -236,7 +236,7 @@ public class AiTranslateQualityTest {
                       ? "{\"targets\":[{\"tmTextUnitId\":90,\"target\":\"Une nouvelle étape\"},{\"tmTextUnitId\":10,\"target\":\"Salut\"}]}"
                       : "{\"targets\":[{\"tmTextUnitId\":90,\"target\":\"Une nouvelle étape\"}]}"));
 
-      fixture.run(AiTranslateType.TARGET_ONLY_NEW, "ASSET");
+      fixture.run(AiTranslateType.TRANSLATE, "ASSET");
 
       JsonNode input = fixture.input(fixture.requests.getFirst());
       assertThat(input.path("selectedTextUnitIds"))
@@ -262,7 +262,7 @@ public class AiTranslateQualityTest {
         List.of(documentUnit(first, 0, "heading:1"), documentUnit(oversized, 1, "paragraph:0")));
     fixture.respondWithSourcesAsTargets();
 
-    assertThatThrownBy(() -> fixture.run(AiTranslateType.TARGET_ONLY_NEW, "ASSET"))
+    assertThatThrownBy(() -> fixture.run(AiTranslateType.TRANSLATE, "ASSET"))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("exceeds the request size limit");
     assertThat(fixture.requests).isEmpty();
@@ -284,12 +284,12 @@ public class AiTranslateQualityTest {
                 """
         {"targets":[{"tmTextUnitId":10,"target":"Bienvenue"},{"tmTextUnitId":20,"target":"Continuer"}]}
         """));
-    fixture.run(AiTranslateType.TARGET_ONLY_NEW, "ASSET");
+    fixture.run(AiTranslateType.TRANSLATE, "ASSET");
     ResponsesRequest original = fixture.requests.getFirst();
     var evaluation = AiTranslateCandidateValidation.evaluate(first, "Bienvenue", "fr");
     ResponsesRequest repair =
         fixture.service.buildRepairRequest(
-            original, AiTranslateType.TARGET_ONLY_NEW, first, "Bienvenue", evaluation);
+            original, AiTranslateType.TRANSLATE, first, "Bienvenue", evaluation);
     assertThat(fixture.input(repair).path("selectedTextUnitIds"))
         .extracting(JsonNode::asLong)
         .containsExactly(10L);
@@ -404,7 +404,7 @@ public class AiTranslateQualityTest {
         input = fixture.batchInput(requestedMode);
       } else {
         fixture.respondWithSourcesAsTargets();
-        fixture.run(AiTranslateType.TARGET_ONLY_NEW, requestedMode);
+        fixture.run(AiTranslateType.TRANSLATE, requestedMode);
         assertThat(fixture.requests).hasSize(1);
         input = fixture.input(fixture.requests.getFirst());
       }
@@ -431,7 +431,7 @@ public class AiTranslateQualityTest {
   @Test
   public void singleTargetTypesNeverShareOutputAcrossStringsWithTheSameScreenshot() {
     for (AiTranslateType type : AiTranslateType.values()) {
-      if (type == AiTranslateType.TARGET_ONLY_NEW) {
+      if (type == AiTranslateType.TRANSLATE) {
         continue;
       }
       Fixture fixture = new Fixture();
@@ -480,7 +480,7 @@ public class AiTranslateQualityTest {
         {"targets":[{"tmTextUnitId":2,"target":"Annuler"},{"tmTextUnitId":1,"target":"Enregistrer"}]}
         """));
 
-    fixture.run(AiTranslateType.TARGET_ONLY_NEW);
+    fixture.run(AiTranslateType.TRANSLATE);
 
     assertThat(fixture.requests).hasSize(1);
     assertThat(fixture.input(fixture.requests.getFirst()).get("textUnitsToTranslate").size())
@@ -501,7 +501,7 @@ public class AiTranslateQualityTest {
             textUnit(3L, "{count, plural, one {# file} other {# files}}"));
     fixture.respondWithSourcesAsTargets();
 
-    fixture.run(AiTranslateType.TARGET_ONLY_NEW);
+    fixture.run(AiTranslateType.TRANSLATE);
 
     assertThat(fixture.requests).hasSize(2);
     ResponsesRequest pluralRequest = fixture.requests.getFirst();
@@ -515,7 +515,7 @@ public class AiTranslateQualityTest {
     ResponsesRequest plainRequest = fixture.requests.getLast();
     assertThat(fixture.input(plainRequest).at("/textUnitsToTranslate/0/source").asText())
         .isEqualTo("Cancel");
-    assertThat(plainRequest.instructions()).isEqualTo(AiTranslateType.TARGET_ONLY_NEW.getPrompt());
+    assertThat(plainRequest.instructions()).isEqualTo(AiTranslateType.TRANSLATE.getPrompt());
     assertThat(fixture.imported).hasSize(3);
   }
 
@@ -528,7 +528,7 @@ public class AiTranslateQualityTest {
             textUnit(2L, "{rank, selectordinal, one {#st} other {#th}}"));
     fixture.respondWithSourcesAsTargets();
 
-    fixture.run(AiTranslateType.TARGET_ONLY_NEW);
+    fixture.run(AiTranslateType.TRANSLATE);
 
     assertThat(fixture.requests).hasSize(2);
     assertThat(fixture.requests.getFirst().instructions())
@@ -552,7 +552,7 @@ public class AiTranslateQualityTest {
       Fixture fixture = new Fixture();
       fixture.respondWith(request -> response("completed", output));
 
-      fixture.run(AiTranslateType.TARGET_ONLY_NEW);
+      fixture.run(AiTranslateType.TRANSLATE);
 
       assertThat(fixture.imported).isEmpty();
       assertThat(fixture.textUnits)
@@ -573,7 +573,7 @@ public class AiTranslateQualityTest {
         {"targets":[{"tmTextUnitId":1,"target":"Enregistrer"},{"tmTextUnitId":2,"target":"Annuler"}]}
         """));
 
-    fixture.run(AiTranslateType.TARGET_ONLY_NEW);
+    fixture.run(AiTranslateType.TRANSLATE);
 
     assertThat(fixture.imported).isEmpty();
     assertThat(fixture.textUnits).allSatisfy(textUnit -> assertThat(textUnit.getTarget()).isNull());
@@ -676,7 +676,7 @@ public class AiTranslateQualityTest {
           request -> {
             Object output =
                 switch (type) {
-                  case TARGET_ONLY_NEW ->
+                  case TRANSLATE ->
                       new AiTranslateType.CompletionMultiTextUnitOutput(
                           List.of(
                               new AiTranslateType.CompletionMultiTextUnitOutput.Target(
@@ -963,7 +963,7 @@ public class AiTranslateQualityTest {
                       null)));
         });
 
-    fixture.run(AiTranslateType.TARGET_ONLY_NEW);
+    fixture.run(AiTranslateType.TRANSLATE);
 
     assertThat(fixture.requests).hasSize(2);
     assertThat(fixture.imported).hasSize(2);
@@ -1072,7 +1072,7 @@ public class AiTranslateQualityTest {
                         null)));
           });
 
-      fixture.run(AiTranslateType.TARGET_ONLY_NEW);
+      fixture.run(AiTranslateType.TRANSLATE);
 
       assertThat(fixture.requests).hasSize(2);
       assertThat(fixture.imported).isEmpty();
@@ -1109,7 +1109,7 @@ public class AiTranslateQualityTest {
     ResponsesRequest repair =
         fixture.service.buildRepairRequest(
             original,
-            AiTranslateType.TARGET_ONLY_NEW,
+            AiTranslateType.TRANSLATE,
             unit,
             unit.getSource(),
             AiTranslateCandidateValidation.evaluate(unit, unit.getSource(), "ar"));
@@ -1417,7 +1417,7 @@ public class AiTranslateQualityTest {
 
       var result =
           batchService.createBatches(
-              translationInput(AiTranslateType.TARGET_ONLY_NEW, relatedStringsType, true));
+              translationInput(AiTranslateType.TRANSLATE, relatedStringsType, true));
 
       assertThat(result.batchCreationErrors()).isEmpty();
       ArgumentCaptor<OpenAIClient.UploadFileRequest> upload =

@@ -13,6 +13,16 @@ const mocks = vi.hoisted(() => ({
   waitForPollableTaskToFinish: vi.fn(),
 }));
 
+const defaultConfig = {
+  modelName: 'test-model',
+  reasoningEffort: 'medium',
+  textVerbosity: 'low',
+  relatedStringsType: 'USAGES',
+  translateType: 'TRANSLATE',
+  statusFilter: 'FOR_TRANSLATION',
+  importStatus: 'REVIEW_NEEDED',
+};
+
 vi.mock('../../api/ai-translate', () => mocks);
 vi.mock('../../hooks/useRepositories', () => ({
   useRepositories: () => ({
@@ -30,18 +40,10 @@ vi.mock('../workbench/useWorkbenchCollections', () => ({
   useWorkbenchCollections: () => ({ collections: [] }),
 }));
 
-describe('AiTranslatePage related strings', () => {
+describe('AiTranslatePage', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.fetchAiTranslateConfig.mockResolvedValue({
-      modelName: 'test-model',
-      reasoningEffort: 'medium',
-      textVerbosity: 'low',
-      relatedStringsType: 'USAGES',
-      translateType: 'TARGET_ONLY_NEW',
-      statusFilter: 'FOR_TRANSLATION',
-      importStatus: 'REVIEW_NEEDED',
-    });
+    mocks.fetchAiTranslateConfig.mockResolvedValue(defaultConfig);
     const completedTask = { id: 10, isAllFinished: true };
     mocks.translateRepository.mockResolvedValue(completedTask);
     mocks.waitForPollableTaskToFinish.mockResolvedValue(completedTask);
@@ -71,7 +73,42 @@ describe('AiTranslatePage related strings', () => {
 
       await screen.findByText('AI translation job 10 finished successfully.');
       expect(mocks.translateRepository).toHaveBeenCalledWith(
-        expect.objectContaining({ repositoryName: 'repository-a', relatedStringsType }),
+        expect.objectContaining({
+          repositoryName: 'repository-a',
+          relatedStringsType,
+          translateType: 'TRANSLATE',
+        }),
+      );
+    },
+  );
+
+  it.each(['TRANSLATE', 'TARGET_ONLY_NEW'])(
+    'shows and submits Translate when the server returns %s',
+    async (translateType) => {
+      mocks.fetchAiTranslateConfig.mockResolvedValue({ ...defaultConfig, translateType });
+      render(
+        <MemoryRouter initialEntries={['/ai-translate?repositoryId=1']}>
+          <AiTranslatePage />
+        </MemoryRouter>,
+      );
+      await waitFor(() =>
+        expect(screen.getByLabelText('Model override')).toHaveValue('test-model'),
+      );
+
+      const translationMode = screen.getByRole('combobox', { name: 'Translate type' });
+      expect(translationMode).toHaveDisplayValue('Translate');
+      expect(translationMode).toHaveValue('TRANSLATE');
+      expect(screen.queryByRole('option', { name: 'TARGET_ONLY_NEW' })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('option', { name: 'Translate' })).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Locales' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: /^French\s*fr\b/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Locales' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Start translation' }));
+
+      await screen.findByText('AI translation job 10 finished successfully.');
+      expect(mocks.translateRepository).toHaveBeenCalledWith(
+        expect.objectContaining({ translateType: 'TRANSLATE' }),
       );
     },
   );

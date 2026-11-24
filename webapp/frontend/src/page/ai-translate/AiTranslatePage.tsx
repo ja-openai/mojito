@@ -23,7 +23,7 @@ import { getNonRootRepositoryLocaleTags } from '../../utils/repositoryLocales';
 import { useWorkbenchCollections } from '../workbench/useWorkbenchCollections';
 
 const RELATED_STRINGS_OPTIONS = ['NONE', 'USAGES', 'ID_PREFIX', 'ASSET'];
-const TRANSLATE_TYPE_OPTIONS = ['WITH_REVIEW', 'TARGET_ONLY', 'TARGET_ONLY_NEW'];
+const TRANSLATE_TYPE_OPTIONS = ['WITH_REVIEW', 'TARGET_ONLY', 'TRANSLATE'];
 const STATUS_FILTER_OPTIONS = ['FOR_TRANSLATION', 'ALL'];
 const IMPORT_STATUS_OPTIONS = ['REVIEW_NEEDED', 'APPROVED', 'TRANSLATION_NEEDED'];
 const REASONING_EFFORT_OPTIONS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -75,7 +75,7 @@ export function AiTranslatePage() {
   const [textVerbosity, setTextVerbosity] = useState('');
   const [promptSuffix, setPromptSuffix] = useState('');
   const [relatedStrings, setRelatedStrings] = useState('');
-  const [translateType, setTranslateType] = useState('TARGET_ONLY_NEW');
+  const [translateType, setTranslateType] = useState('TRANSLATE');
   const [statusFilter, setStatusFilter] = useState('FOR_TRANSLATION');
   const [importStatus, setImportStatus] = useState('REVIEW_NEEDED');
   const [timeoutSeconds, setTimeoutSeconds] = useState('');
@@ -110,7 +110,9 @@ export function AiTranslatePage() {
         setUseModel(config.modelName);
         setReasoningEffort(config.reasoningEffort);
         setTextVerbosity(config.textVerbosity);
-        setTranslateType(config.translateType);
+        setTranslateType(
+          config.translateType === 'TARGET_ONLY_NEW' ? 'TRANSLATE' : config.translateType,
+        );
         setStatusFilter(config.statusFilter);
         setImportStatus(config.importStatus);
         setConfigError(null);
@@ -678,7 +680,7 @@ export function AiTranslatePage() {
                 >
                   {TRANSLATE_TYPE_OPTIONS.map((option) => (
                     <option key={option} value={option}>
-                      {option}
+                      {option === 'TRANSLATE' ? 'Translate' : option}
                     </option>
                   ))}
                 </select>

@@ -278,12 +278,18 @@ override. The AI Translate page starts with **Repository default**, and the CLI 
 `--related-strings` is omitted. Both can explicitly select `NONE`, `USAGES`, `ID_PREFIX`, or `ASSET`.
 Older clients that always send `USAGES` continue to request it explicitly.
 
+The normal generation mode is `TRANSLATE`. Historical `TARGET_ONLY_NEW` requests and queued
+jobs remain supported as an alias; new requests and defaults use `TRANSLATE`. This name describes
+the generation contract, not which existing translations may be changed. Status filters select
+the requested units separately. Historical run records retain their original mode name.
+Upgrade workers and the backend before clients start sending the new canonical name.
+
 - `USAGES`: other strings sharing source usage paths with the current string.
 - `ID_PREFIX`: other strings whose ID shares the segment before the first dot.
-- `ASSET`: shared aligned source/target context for any ordinary or virtual asset in online `TARGET_ONLY_NEW`; source-only context for legacy Batch and single-output modes.
+- `ASSET`: shared aligned source/target context for any ordinary or virtual asset in online `TRANSLATE`; source-only context for legacy Batch and single-output modes.
 - `NONE`: no related strings.
 
-Online `TARGET_ONLY_NEW` requests using `ASSET` group selected units from the same asset and
+Online `TRANSLATE` requests using `ASSET` group selected units from the same asset and
 current extraction, with aligned current target translations. Ordinary assets use the selected
 branch; branchless and virtual assets use their current asset extraction. No raw file or specific
 format is required. Only the selected IDs may be translated or imported.

@@ -107,7 +107,7 @@ public class AiTranslateEvaluationFixturesTest {
         new AiTranslateGeneration.Settings(
             "fr",
             "example-model",
-            AiTranslateType.TARGET_ONLY_NEW,
+            AiTranslateType.TRANSLATE,
             "medium",
             "low",
             "default",

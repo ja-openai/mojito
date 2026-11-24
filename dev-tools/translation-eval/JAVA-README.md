@@ -65,6 +65,9 @@ reusing a run must not silently repeat a call whose provider outcome is unknown.
 
 ## Comparisons and fixtures
 
+The normal generation mode is named `TRANSLATE`; `TARGET_ONLY_NEW` remains a read-compatible
+alias for historical serialized settings. Historical reports retain the name used in their runs.
+
 The first comparison uses actual context modes: `NONE`, `USAGES`, `ID_PREFIX`, and
 `ASSET`. Selected-unit grouping follows production behavior. In particular, the
 bilingual `ASSET` path can generate compatible selected strings together, whereas

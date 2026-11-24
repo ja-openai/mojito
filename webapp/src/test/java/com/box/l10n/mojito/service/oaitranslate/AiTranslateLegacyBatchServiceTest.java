@@ -108,7 +108,7 @@ public class AiTranslateLegacyBatchServiceTest {
                 null,
                 "Keep sentences concise.",
                 "NONE",
-                AiTranslateType.TARGET_ONLY_NEW.name(),
+                AiTranslateType.TRANSLATE.name(),
                 StatusFilter.FOR_TRANSLATION.name(),
                 null,
                 null,
@@ -134,8 +134,7 @@ public class AiTranslateLegacyBatchServiceTest {
     JsonNode batchLine = batchLines.getFirst();
     assertThat(batchLine.at("/body/messages/0/content").asText())
         .isEqualTo(
-            AiTranslateType.TARGET_ONLY_NEW.getPrompt()
-                + " Use formal French. Keep sentences concise.");
+            AiTranslateType.TRANSLATE.getPrompt() + " Use formal French. Keep sentences concise.");
     assertThat(batchLines.getLast().get("custom_id").asText()).isEqualTo("43");
     assertThat(batchLines.getLast().at("/body/messages/0/content").asText())
         .contains(
@@ -218,7 +217,7 @@ public class AiTranslateLegacyBatchServiceTest {
 
   @Test
   public void multiTextUnitBatchOmitsUntranslatedGlossaryTerms() {
-    assertBatchOmitsUntranslatedGlossaryTerms(AiTranslateType.TARGET_ONLY_NEW);
+    assertBatchOmitsUntranslatedGlossaryTerms(AiTranslateType.TRANSLATE);
   }
 
   @Test
@@ -322,7 +321,7 @@ public class AiTranslateLegacyBatchServiceTest {
             batchLines.getFirst().at("/body/messages/1/content").asText(), JsonNode.class);
     assertThat(input.path("locale").asText()).isEqualTo("he");
     JsonNode glossaryTerms =
-        translateType == AiTranslateType.TARGET_ONLY_NEW
+        translateType == AiTranslateType.TRANSLATE
             ? input.at("/textUnitsToTranslate/0/glossaryTerms")
             : input.path("glossaryTerms");
     assertThat(glossaryTerms)

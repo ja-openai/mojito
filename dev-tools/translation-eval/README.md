@@ -52,7 +52,7 @@ errors are not retried because provider completion may be unknown. No credential
 four locales, and no historical accepted targets. Two repetitions produce 120 candidate outputs.
 The criteria and three conditions were fixed before generation:
 
-- `source_only`: current `TARGET_ONLY_NEW` instructions with descriptions and glossary removed.
+- `source_only`: current `TRANSLATE` instructions with descriptions and glossary removed.
 - `context`: the same prompt with descriptions and glossary supplied.
 - `context_style`: the same context plus the dataset's explicit Hindi/Bengali punctuation policy.
 
