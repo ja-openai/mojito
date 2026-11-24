@@ -430,6 +430,35 @@ describe('useWorkbenchEdits navigation guard', () => {
     expect(saveTextUnitMock).not.toHaveBeenCalled();
   });
 
+  it('reports a failed status change and releases the row for retry', async () => {
+    saveTextUnitMock.mockRejectedValueOnce(new Error('Status change failed'));
+    const { result } = renderEdits();
+
+    act(() => result.current.onChangeStatus(row.id, 'Accepted'));
+
+    await waitFor(() => expect(result.current.saveErrorMessage).toBe('Status change failed'));
+    expect(result.current.statusSavingRowIds.has(row.id)).toBe(false);
+    expect(result.current.editedRowIds.has(row.id)).toBe(false);
+  });
+
+  it.each(['delete', 'status'])('reports a failed bulk %s and allows retry', async (kind) => {
+    const { result } = renderEdits();
+    const error = new Error('Bulk change failed');
+    if (kind === 'delete') {
+      deleteTextUnitCurrentVariantsMock.mockRejectedValueOnce(error);
+      act(() => result.current.requestDeleteAll());
+    } else {
+      updateTextUnitCurrentVariantsStatusMock.mockRejectedValueOnce(error);
+      act(() => result.current.requestBulkStatusChange('Accepted'));
+    }
+
+    act(() => result.current.confirmBulkAction());
+
+    await waitFor(() => expect(result.current.bulkActionErrorMessage).toBe(error.message));
+    expect(result.current.isApplyingBulkAction).toBe(false);
+    expect(result.current.pendingBulkAction?.kind).toBe(kind);
+  });
+
   it('waits for every active status save, including an earlier concurrent save', async () => {
     const firstSave = deferred<ApiTextUnit>();
     const secondSave = deferred<ApiTextUnit>();

@@ -789,6 +789,9 @@ export function useWorkbenchEdits({
           __targetLocale: row.locale,
           __rowId: row.id,
         })
+        .catch(() => {
+          // onError restores the previous status and reports the failure.
+        })
         .finally(() => {
           setStatusSavingRowIds((previous) => {
             if (!previous.has(rowId)) {
@@ -870,7 +873,7 @@ export function useWorkbenchEdits({
     }
 
     if (pendingBulkAction.kind === 'delete') {
-      void deleteAllMutation.mutateAsync(deletableCurrentVariantIds);
+      deleteAllMutation.mutate(deletableCurrentVariantIds);
       return;
     }
 
@@ -887,7 +890,7 @@ export function useWorkbenchEdits({
       return;
     }
 
-    void updateAllStatusesMutation.mutateAsync({
+    updateAllStatusesMutation.mutate({
       tmTextUnitCurrentVariantIds: deletableCurrentVariantIds,
       status: statusUpdate.status,
       includedInLocalizedFile: statusUpdate.includedInLocalizedFile,
