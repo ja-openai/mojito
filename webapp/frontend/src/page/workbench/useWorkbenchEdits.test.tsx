@@ -197,6 +197,27 @@ describe('useWorkbenchEdits navigation guard', () => {
     expect(deleteTextUnitCurrentVariantsMock).not.toHaveBeenCalled();
   });
 
+  it('ignores a late validation result when the edited translation is no longer editable', async () => {
+    const validation = deferred<TextUnitIntegrityCheckResult>();
+    checkTextUnitIntegrityMock.mockReturnValueOnce(validation.promise);
+    const { result, rerender } = renderEdits();
+    act(() => result.current.onStartEditing(row.id, row.translation));
+    act(() => result.current.onChangeEditingValue('Salut'));
+    act(() => result.current.onSaveEditing());
+    expect(checkTextUnitIntegrityMock).toHaveBeenCalledOnce();
+    rerender({
+      username: 'reviewer',
+      rows: [{ ...row, canEdit: false }],
+    });
+    await act(async () => {
+      validation.resolve({ checkResult: true });
+      await validation.promise;
+    });
+    expect(saveTextUnitMock).not.toHaveBeenCalled();
+    expect(result.current.isSaving).toBe(false);
+    expect(result.current.editingValue).toBe('Salut');
+  });
+
   it('ends an unchanged edit before navigating without a dialog', () => {
     const { result } = renderEdits();
     const blur = vi.fn();

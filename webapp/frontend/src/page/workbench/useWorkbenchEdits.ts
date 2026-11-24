@@ -217,6 +217,15 @@ export function useWorkbenchEdits({
     };
   }, [username]);
 
+  // A refresh can remove edit access while validation is running. Keep the draft.
+  useLayoutEffect(() => {
+    if (editingRowId && !editingRow?.canEdit) {
+      saveAttemptRef.current += 1;
+      setIsValidating(false);
+      setPendingValidationSave(null);
+    }
+  }, [editingRowId, editingRow?.canEdit]);
+
   const matchesMutationTarget = (
     item: ApiTextUnit,
     vars: { tmTextUnitId: number; localeId: number; __targetLocale?: string },
