@@ -255,6 +255,34 @@ public class TextUnitBatchImporterServiceTest extends ServiceTestBase {
   }
 
   @Test
+  public void unchangedImportReturnsEmptyComments() {
+    TMTestData data = new TMTestData(testIdWatcher);
+    var candidate = new TextUnitForBatchMatcherImport();
+    candidate.setTmTextUnitId(data.addTMTextUnit3.getId());
+    candidate.setContent("Nouvelle traduction");
+    candidate.setStatus(TMTextUnitVariant.Status.APPROVED);
+    candidate.setIncludedInLocalizedFile(true);
+    textUnitBatchImporterService.mapTextUnitsToImportWithExistingTextUnits(
+        data.frFR, data.asset, List.of(candidate));
+
+    // Another writer saves the same translation after matching and before import.
+    tmService.addCurrentTMTextUnitVariant(
+        candidate.getTmTextUnitId(), data.frFR.getId(), candidate.getContent());
+    var result =
+        textUnitBatchImporterService
+            .importTextUnitsOfLocaleAndAsset(
+                data.frFR,
+                data.asset,
+                List.of(candidate),
+                TextUnitBatchImporterService.ImportMode.ALWAYS_IMPORT,
+                null)
+            .getFirst();
+
+    assertFalse(result.addTMTextUnitCurrentVariantResult().isTmTextUnitCurrentVariantUpdated());
+    assertEquals(List.of(), result.tmTextUnitVariantComments());
+  }
+
+  @Test
   public void testLineageRecordsPreviousAndResultingVariantsForRollback() {
     TMTestData tmTestData = new TMTestData(testIdWatcher);
     TextUnitDTO firstImport = new TextUnitDTO();

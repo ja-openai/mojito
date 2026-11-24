@@ -446,7 +446,7 @@ public class TextUnitBatchImporterService {
                   }
 
                   AddTMTextUnitCurrentVariantResult addTMTextUnitCurrentVariantResult;
-                  List<TMTextUnitVariantComment> tmTextUnitVariantComments = null;
+                  List<TMTextUnitVariantComment> tmTextUnitVariantComments = List.of();
                   Long previousTmTextUnitVariantId =
                       tmTextUnitCurrentVariant == null
                               || tmTextUnitCurrentVariant.getTmTextUnitVariant() == null
