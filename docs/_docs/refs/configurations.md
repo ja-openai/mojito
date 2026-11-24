@@ -145,6 +145,11 @@ The global list starts empty. Existing repositories keep their target lists as e
 overrides on upgrade. New ordinary repositories inherit the global list unless given their
 own targets. Managed glossary repositories keep their explicit targets.
 
+On the page where you edited a setting, open **View history** to see when it changed
+and compare its previous and new values. **Restore previous values** previews the change.
+Choose **Use these values** to put it in your draft, then **Save changes** to apply it.
+Restoring a repository setting to **Use global** makes it follow the current global list.
+
 Use `GET` and `PUT /api/translation-locales` to read or save the global array of tags.
 `GET /api/repositories/{id}/target-locales` returns the effective, global and override lists.
 Send `{"overrideLocaleTags":null}` to `PUT /api/repositories/{id}/target-locales/override`

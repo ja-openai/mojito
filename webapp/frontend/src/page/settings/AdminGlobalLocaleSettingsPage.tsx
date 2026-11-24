@@ -163,7 +163,22 @@ function LocaleSettingsForm({ setting }: { setting: LocaleSetting }) {
               </button>
             </div>
           </section>
-          <ConfigurationHistory scope={setting} />
+          <ConfigurationHistory
+            scope={setting}
+            currentValues={
+              setting === 'translation'
+                ? { targetLocaleTags: selectedTags }
+                : { generationExcludedLocaleTags: selectedTags }
+            }
+            restoreDisabled={disabled}
+            onRestore={(values) => {
+              const tags =
+                setting === 'translation'
+                  ? values.targetLocaleTags
+                  : values.generationExcludedLocaleTags;
+              if (tags) changeSelection(tags);
+            }}
+          />
         </div>
       </div>
       <SettingsActionsFooter

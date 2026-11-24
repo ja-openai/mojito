@@ -39,20 +39,25 @@ function SettingsDiff({
   before,
   after,
   scope,
+  preview = false,
 }: {
+  preview?: boolean;
   before: SettingsSnapshot;
   after: SettingsSnapshot;
   scope: HistoryScope;
 }) {
-  const fields = Object.keys(before) as (keyof SettingsSnapshot)[];
+  const fields = Object.keys(after) as (keyof SettingsSnapshot)[];
   return (
     <div className="settings-table-wrapper">
-      <table className="settings-table" aria-label="Configuration changes">
+      <table
+        className="settings-table"
+        aria-label={preview ? 'Restore preview' : 'Configuration changes'}
+      >
         <thead>
           <tr>
             <th>Setting</th>
-            <th>Before</th>
-            <th>After</th>
+            <th>{preview ? 'Current draft' : 'Before'}</th>
+            <th>{preview ? 'Previous value' : 'After'}</th>
           </tr>
         </thead>
         <tbody>
@@ -75,8 +80,20 @@ function SettingsDiff({
   );
 }
 
-export function ConfigurationHistory({ scope }: { scope: HistoryScope }) {
+export function ConfigurationHistory({
+  scope,
+  currentValues,
+  onRestore,
+  restoreDisabled,
+}: {
+  scope: HistoryScope;
+  currentValues: SettingsSnapshot;
+  onRestore: (values: SettingsSnapshot) => void;
+  restoreDisabled: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const [reviewId, setReviewId] = useState<number | null>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const history = useInfiniteQuery({
@@ -87,14 +104,18 @@ export function ConfigurationHistory({ scope }: { scope: HistoryScope }) {
     enabled: open,
   });
   useEffect(() => {
-    if (open) closeButton.current?.focus();
-  }, [open]);
+    if (reviewId !== null) reviewHeading.current?.focus();
+    else if (open) closeButton.current?.focus();
+  }, [open, reviewId]);
 
   function close() {
+    setReviewId(null);
     setOpen(false);
     trigger.current?.focus();
   }
   const items = history.data?.pages.flatMap((page) => page.items) ?? [];
+  const review = items.find((item) => item.id === reviewId);
+  const values = review?.before;
   return (
     <>
       <div className="settings-actions">
@@ -148,49 +169,105 @@ export function ConfigurationHistory({ scope }: { scope: HistoryScope }) {
               Close
             </button>
           </div>
-          {history.isLoading && (
-            <p className="settings-hint" role="status">
-              Loading history…
-            </p>
-          )}
-          {history.isError && (
-            <div className="settings-field">
-              <p className="settings-hint is-error" role="alert">
-                {history.error.message}
-              </p>
-              <button
-                type="button"
-                className="settings-button settings-button--ghost"
-                disabled={history.isFetching}
-                onClick={() =>
-                  void (history.isFetchNextPageError ? history.fetchNextPage() : history.refetch())
-                }
-              >
-                Retry history
-              </button>
-            </div>
-          )}
-          {history.data && !items.length && (
-            <p className="settings-hint">No configuration changes recorded yet.</p>
-          )}
-          {items.map((item) => (
-            <section className="settings-card" key={item.id}>
-              <h3>Revision {item.id}</h3>
+          {values ? (
+            <section>
+              <h3 ref={reviewHeading} tabIndex={-1}>
+                Review previous values
+              </h3>
               <p className="settings-hint">
-                <time dateTime={item.createdDate}>{formatLocalDateTime(item.createdDate)}</time>
+                Use these values to update your draft, then save changes to apply them.
               </p>
-              <SettingsDiff before={item.before} after={item.after} scope={scope} />
+              {values.targetLocaleTags !== undefined && (
+                <p className="settings-hint">
+                  Re-added locales use their default parent and translation requirement.
+                </p>
+              )}
+              {typeof scope === 'number' &&
+                (values.targetLocaleTags === null ||
+                  values.generationExcludedLocaleTags === null) && (
+                  <p className="settings-hint">
+                    Inherited settings will use the current global list.
+                  </p>
+                )}
+              <SettingsDiff before={currentValues} after={values} scope={scope} preview />
+              <div className="settings-actions">
+                <button
+                  type="button"
+                  className="settings-button settings-button--ghost"
+                  onClick={() => setReviewId(null)}
+                >
+                  Back to history
+                </button>
+                <button
+                  type="button"
+                  className="settings-button settings-button--primary"
+                  disabled={restoreDisabled}
+                  onClick={() => {
+                    onRestore(values);
+                    close();
+                  }}
+                >
+                  Use these values
+                </button>
+              </div>
             </section>
-          ))}
-          {history.hasNextPage && !history.isFetchNextPageError && (
-            <button
-              type="button"
-              className="settings-button settings-button--ghost"
-              disabled={history.isFetching}
-              onClick={() => void history.fetchNextPage()}
-            >
-              Load more
-            </button>
+          ) : (
+            <>
+              {history.isLoading && (
+                <p className="settings-hint" role="status">
+                  Loading history…
+                </p>
+              )}
+              {history.isError && (
+                <div className="settings-field">
+                  <p className="settings-hint is-error" role="alert">
+                    {history.error.message}
+                  </p>
+                  <button
+                    type="button"
+                    className="settings-button settings-button--ghost"
+                    disabled={history.isFetching}
+                    onClick={() =>
+                      void (history.isFetchNextPageError
+                        ? history.fetchNextPage()
+                        : history.refetch())
+                    }
+                  >
+                    Retry history
+                  </button>
+                </div>
+              )}
+              {history.data && !items.length && (
+                <p className="settings-hint">No configuration changes recorded yet.</p>
+              )}
+              {items.map((item) => (
+                <section className="settings-card" key={item.id}>
+                  <h3>Revision {item.id}</h3>
+                  <p className="settings-hint">
+                    <time dateTime={item.createdDate}>{formatLocalDateTime(item.createdDate)}</time>
+                  </p>
+                  <SettingsDiff before={item.before} after={item.after} scope={scope} />
+                  <button
+                    type="button"
+                    className="settings-button settings-button--ghost"
+                    disabled={restoreDisabled}
+                    onClick={() => setReviewId(item.id)}
+                  >
+                    Restore previous values
+                  </button>
+                </section>
+              ))}
+              {history.hasNextPage && !history.isFetchNextPageError && (
+                <button
+                  type="button"
+                  className="settings-button settings-button--ghost"
+                  disabled={history.isFetching}
+                  onClick={() => void history.fetchNextPage()}
+                >
+                  Load more
+                </button>
+              )}
+            </>
           )}
         </div>
       </Modal>

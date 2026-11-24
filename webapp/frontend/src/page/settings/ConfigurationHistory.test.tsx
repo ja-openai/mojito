@@ -27,7 +27,12 @@ function renderHistory() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ConfigurationHistory scope={7} />
+      <ConfigurationHistory
+        scope={7}
+        currentValues={{}}
+        onRestore={vi.fn()}
+        restoreDisabled={false}
+      />
     </QueryClientProvider>,
   );
 }

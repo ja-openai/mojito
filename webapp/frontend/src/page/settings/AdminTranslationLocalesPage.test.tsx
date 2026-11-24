@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as history from '../../api/configuration-history';
 import { fetchLocales } from '../../api/locales';
 import {
   fetchGlobalTranslationLocales,
@@ -62,6 +63,30 @@ describe('AdminTranslationLocalesPage', () => {
       { bcp47Tag: 'ja' },
     ]);
     vi.mocked(updateGlobalTranslationLocales).mockImplementation((tags) => Promise.resolve(tags));
+  });
+
+  it('restores an empty global list to the draft and saves it on confirmation', async () => {
+    vi.spyOn(history, 'fetchConfigurationHistory').mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          createdDate: '2026-01-10T12:00:00Z',
+          before: { targetLocaleTags: [] },
+          after: { targetLocaleTags: ['fr'] },
+        },
+      ],
+      nextBeforeId: null,
+    });
+    renderPage();
+    await waitForLoaded();
+    await userEvent.click(screen.getByRole('button', { name: 'View history' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore previous values' }));
+    expect(screen.getByRole('table', { name: 'Restore preview' })).toHaveTextContent('None');
+    await userEvent.click(screen.getByRole('button', { name: 'Use these values' }));
+    expect(updateGlobalTranslationLocales).not.toHaveBeenCalled();
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(updateGlobalTranslationLocales).toHaveBeenCalled());
+    expect(vi.mocked(updateGlobalTranslationLocales).mock.calls[0][0]).toEqual([]);
   });
 
   it('loads saved locale selections and saves additions and removals explicitly', async () => {

@@ -434,7 +434,28 @@ function RepositorySettingsForm({
                 </div>
                 <LoadStatus label="generation exclusions" queries={[exclusions.query]} />
               </section>
-              <ConfigurationHistory scope={repositoryId} />
+              <ConfigurationHistory
+                scope={repositoryId}
+                currentValues={{
+                  targetLocaleTags: targets.value?.inherit ? null : targets.value?.tags,
+                  contextMode: context.value,
+                  generationExcludedLocaleTags: exclusions.value?.inherit
+                    ? null
+                    : exclusions.value?.tags,
+                }}
+                restoreDisabled={targetsDisabled || contextDisabled || exclusionsDisabled}
+                onRestore={({ targetLocaleTags, contextMode, generationExcludedLocaleTags }) => {
+                  if (targetLocaleTags !== undefined)
+                    targets.edit(
+                      localeList(targetLocaleTags, targets.query.data?.globalLocaleTags ?? []),
+                    );
+                  if (contextMode !== undefined) context.edit(contextMode);
+                  if (generationExcludedLocaleTags !== undefined)
+                    exclusions.edit(
+                      localeList(generationExcludedLocaleTags, globalExclusions ?? []),
+                    );
+                }}
+              />
             </>
           )}
         </div>

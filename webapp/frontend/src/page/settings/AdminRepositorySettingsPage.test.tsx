@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as history from '../../api/configuration-history';
 import {
   fetchRepositoryGenerationExclusions,
   updateRepositoryGenerationExclusionOverride,
@@ -145,6 +146,34 @@ describe('AdminRepositorySettingsPage', () => {
   });
 
   afterEach(() => vi.restoreAllMocks());
+
+  it('restores a previous target override and preserves the unsaved context', async () => {
+    vi.spyOn(history, 'fetchConfigurationHistory').mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          createdDate: '2026-01-10T12:00:00Z',
+          before: { targetLocaleTags: ['ja'] },
+          after: { targetLocaleTags: null },
+        },
+      ],
+      nextBeforeId: null,
+    });
+    await loadedPage();
+    await chooseContext('Same asset');
+    await userEvent.click(screen.getByRole('button', { name: 'View history' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore previous values' }));
+    expect(screen.getByRole('table', { name: 'Restore preview' })).toHaveTextContent('ja');
+    await userEvent.click(screen.getByRole('button', { name: 'Use these values' }));
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
+    expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
+    await userEvent.click(saveButton());
+    await waitFor(() =>
+      expect(updateRepositoryTargetLocaleOverride).toHaveBeenCalledWith(7, ['ja']),
+    );
+    expect(updateRepositoryTranslationContext).toHaveBeenCalledWith(7, 'ASSET');
+    expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
+  });
 
   it('waits for a repository, excludes the source, and saves additions and removals', async () => {
     const queryClient = renderPage();
