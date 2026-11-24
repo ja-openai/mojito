@@ -51,11 +51,17 @@ public class RepositorySettingsServiceTest {
       mock(AiTranslateAutomationConfigService.class);
   private final RepositoryGenerationService generation = mock(RepositoryGenerationService.class);
   private final ConfigurationHistoryRepository rows = mock(ConfigurationHistoryRepository.class);
+  private final com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService
+      integrity =
+          mock(
+              com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService
+                  .class);
   private final ObjectMapper json = new ObjectMapper();
   private final ConfigurationHistoryService history =
       new ConfigurationHistoryService(rows, json, mock(AuditorAwareImpl.class));
   private final RepositorySettingsService service =
-      new RepositorySettingsService(global, repositories, targets, context, generation, history);
+      new RepositorySettingsService(
+          global, repositories, targets, context, generation, history, integrity);
   private final RepositoryTargetLocalesResponse initialTargets =
       new RepositoryTargetLocalesResponse("en", List.of("fr"), List.of("fr"), null);
   private final RepositoryContext initialContext =
@@ -66,6 +72,11 @@ public class RepositorySettingsServiceTest {
 
   @Before
   public void setup() throws Exception {
+    var integritySettings =
+        new com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService
+            .Settings(null, null, List.of(), List.of());
+    when(integrity.getSettings(7L)).thenReturn(integritySettings);
+    when(integrity.updateSelectionWithoutHistory(7L, null)).thenReturn(integritySettings);
     Repository repository = new Repository();
     repository.setId(7L);
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.of(repository));
@@ -107,7 +118,7 @@ public class RepositorySettingsServiceTest {
         ArgumentCaptor.forClass(ConfigurationHistory.class);
     order.verify(rows).save(entry.capture());
     assertThat(entry.getValue().getAction()).isEqualTo("SETTINGS_UPDATED");
-    assertThat(entry.getValue().getRepositoryId()).isEqualTo(7L);
+    assertThat(entry.getValue().getSubjectId()).isEqualTo(7L);
     var before = json.readTree(entry.getValue().getBeforeJson());
     var after = json.readTree(entry.getValue().getAfterJson());
     assertThat(before.get("targetLocaleTags").isNull()).isTrue();
@@ -140,6 +151,63 @@ public class RepositorySettingsServiceTest {
                 .get(0)
                 .asText())
         .isEqualTo("ja");
+  }
+
+  @Test
+  public void namedConfigurationSelectionIsSavedWithTheOtherSectionsAndRecorded() throws Exception {
+    var selection =
+        new com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService
+            .Selection(3L);
+    var configured =
+        new com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService
+            .Settings(3L, "web-messages", List.of(), List.of());
+    when(integrity.updateSelectionWithoutHistory(7L, selection)).thenReturn(configured);
+    mvc.perform(
+            put(PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    UPDATE.substring(0, UPDATE.length() - 1)
+                        + ",\"integrityCheckers\":{\"configurationId\":3}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.integrityCheckers.configurationId").value(3));
+    verify(integrity).updateSelectionWithoutHistory(7L, selection);
+    var captured = ArgumentCaptor.forClass(ConfigurationHistory.class);
+    verify(rows).save(captured.capture());
+    assertThat(
+            json.readTree(captured.getValue().getBeforeJson())
+                .get("integrityCheckerConfigurationId")
+                .isNull())
+        .isTrue();
+    assertThat(
+            json.readTree(captured.getValue().getAfterJson())
+                .get("integrityCheckerConfigurationName")
+                .asText())
+        .isEqualTo("web-messages");
+  }
+
+  @Test
+  public void optionalSelectionDistinguishesOmittedFromExplicitLocalAndRequiresNestedId()
+      throws Exception {
+    var local =
+        new com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService
+            .Selection(null);
+    when(integrity.updateSelectionWithoutHistory(7L, local))
+        .thenReturn(
+            new com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService
+                .Settings(null, null, List.of(), List.of()));
+    mvc.perform(
+            put(PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    UPDATE.substring(0, UPDATE.length() - 1)
+                        + ",\"integrityCheckers\":{\"configurationId\":null}}"))
+        .andExpect(status().isOk());
+    verify(integrity).updateSelectionWithoutHistory(7L, local);
+    mvc.perform(
+            put(PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(UPDATE.substring(0, UPDATE.length() - 1) + ",\"integrityCheckers\":{}}"))
+        .andExpect(status().isBadRequest());
   }
 
   @Test
@@ -234,6 +302,30 @@ public class RepositorySettingsServiceTest {
                     "select context_mode from settings_marker where id = 7", String.class))
             .isEqualTo("USAGES");
       }
+      org.mockito.Mockito.doReturn(initialGeneration)
+          .when(generation)
+          .updateOverrideWithoutHistory(7L, List.of());
+      var selected =
+          new com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService
+              .Selection(999L);
+      org.mockito.Mockito.doThrow(new IllegalArgumentException("Unknown integrity configuration"))
+          .when(integrity)
+          .updateSelectionWithoutHistory(7L, selected);
+      transactionalMvc
+          .perform(
+              put(PATH)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      UPDATE.substring(0, UPDATE.length() - 1)
+                          + ",\"integrityCheckers\":{\"configurationId\":999}}"))
+          .andExpect(status().isBadRequest());
+      assertThat(
+              jdbc.queryForObject("select targets from settings_marker where id = 7", String.class))
+          .isEqualTo("fr");
+      assertThat(
+              jdbc.queryForObject(
+                  "select context_mode from settings_marker where id = 7", String.class))
+          .isEqualTo("USAGES");
       verify(rows, never()).save(any());
     } finally {
       jdbc.execute("shutdown");

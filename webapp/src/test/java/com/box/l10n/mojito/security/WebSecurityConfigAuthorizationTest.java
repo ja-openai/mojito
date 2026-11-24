@@ -59,6 +59,12 @@ public class WebSecurityConfigAuthorizationTest {
   private static final String GENERATION_SETTINGS_PATH = GENERATION_EXCLUSIONS_PATH + "/settings";
   private static final String GENERATION_OVERRIDE_PATH = GENERATION_EXCLUSIONS_PATH + "/override";
   private static final String REPOSITORY_SETTINGS_PATH = "/api/repositories/7/settings";
+  private static final String INTEGRITY_CONFIGURATIONS_PATH =
+      "/api/integrity-checker-configurations";
+  private static final String INTEGRITY_CONFIGURATION_PATH = INTEGRITY_CONFIGURATIONS_PATH + "/3";
+  private static final String INTEGRITY_CONFIGURATION_HISTORY_PATH =
+      INTEGRITY_CONFIGURATION_PATH + "/history";
+  private static final String REPOSITORY_INTEGRITY_PATH = "/api/repositories/7/integrity-checkers";
   private static final String REPOSITORY_SETTINGS_HISTORY_PATH =
       REPOSITORY_SETTINGS_PATH + "/history";
   private static final String GLOBAL_TRANSLATION_HISTORY_PATH =
@@ -77,6 +83,22 @@ public class WebSecurityConfigAuthorizationTest {
   public void setup() {
     mockMvc =
         MockMvcBuilders.webAppContextSetup(applicationContext).apply(springSecurity()).build();
+  }
+
+  @Test
+  public void integrityConfigurationReadsAndWritesAreAdministratorOnly() throws Exception {
+    for (var request :
+        List.of(
+            get(INTEGRITY_CONFIGURATIONS_PATH),
+            post(INTEGRITY_CONFIGURATIONS_PATH),
+            put(INTEGRITY_CONFIGURATION_PATH),
+            get(INTEGRITY_CONFIGURATION_HISTORY_PATH),
+            get(REPOSITORY_INTEGRITY_PATH))) {
+      mockMvc.perform(request.with(user("test").roles("ADMIN"))).andExpect(status().isOk());
+      for (String role : List.of("USER", "TRANSLATOR", "PM"))
+        mockMvc.perform(request.with(user("test").roles(role))).andExpect(status().isForbidden());
+    }
+    mockMvc.perform(get(INTEGRITY_CONFIGURATIONS_PATH)).andExpect(status().isForbidden());
   }
 
   @Test
@@ -396,6 +418,9 @@ public class WebSecurityConfigAuthorizationTest {
   static class LinguistTimeSpentStubController {
 
     @GetMapping({
+      INTEGRITY_CONFIGURATIONS_PATH,
+      INTEGRITY_CONFIGURATION_HISTORY_PATH,
+      REPOSITORY_INTEGRITY_PATH,
       GENERATION_EXCLUSIONS_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
       GLOBAL_TRANSLATION_LOCALES_PATH,
@@ -412,6 +437,7 @@ public class WebSecurityConfigAuthorizationTest {
     }
 
     @PutMapping({
+      INTEGRITY_CONFIGURATION_PATH,
       GENERATION_EXCLUSIONS_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
       GLOBAL_TRANSLATION_LOCALES_PATH,
@@ -425,7 +451,7 @@ public class WebSecurityConfigAuthorizationTest {
       return "ok";
     }
 
-    @PostMapping(APPLY_TRANSLATION_LOCALES_PATH)
+    @PostMapping({APPLY_TRANSLATION_LOCALES_PATH, INTEGRITY_CONFIGURATIONS_PATH})
     public String applyTranslationLocales() {
       return "ok";
     }

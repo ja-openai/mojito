@@ -20,7 +20,7 @@ public class ConfigurationHistory extends BaseEntity {
   private String scope;
 
   @Column(name = "subject_id", updatable = false)
-  private Long repositoryId;
+  private Long subjectId;
 
   @Column(nullable = false, length = 64, updatable = false)
   private String action;
@@ -44,7 +44,7 @@ public class ConfigurationHistory extends BaseEntity {
 
   public ConfigurationHistory(
       String scope,
-      Long repositoryId,
+      Long subjectId,
       String action,
       String beforeJson,
       String afterJson,
@@ -52,7 +52,7 @@ public class ConfigurationHistory extends BaseEntity {
       Long createdByUserId,
       String createdByUsername) {
     this.scope = scope;
-    this.repositoryId = repositoryId;
+    this.subjectId = subjectId;
     this.action = action;
     this.beforeJson = beforeJson;
     this.afterJson = afterJson;
@@ -65,8 +65,8 @@ public class ConfigurationHistory extends BaseEntity {
     return scope;
   }
 
-  public Long getRepositoryId() {
-    return repositoryId;
+  public Long getSubjectId() {
+    return subjectId;
   }
 
   public String getAction() {

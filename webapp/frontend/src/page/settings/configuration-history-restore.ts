@@ -1,4 +1,8 @@
 import type { ConfigurationHistoryItem } from '../../api/configuration-history';
+import type {
+  IntegrityCheckerConfigurationUpdate,
+  IntegrityCheckerRule,
+} from '../../api/integrity-checker-configurations';
 import type { RepositorySettingsUpdate } from '../../api/repository-settings';
 
 export type ConfigurationRestore = Partial<RepositorySettingsUpdate>;
@@ -11,6 +15,7 @@ const repositoryActions = new Set([
   'GLOBAL_LOCALES_APPLIED',
   'GLOBAL_LOCALES_INHERITED',
   'GLOBAL_GENERATION_EXCLUSIONS_INHERITED',
+  'INTEGRITY_CONFIGURATION_UPDATED',
 ]);
 const contextModes = new Set(['USAGES', 'ASSET', 'ID_PREFIX', 'NONE']);
 const inheritedNote =
@@ -146,8 +151,95 @@ export function getHistoryRestore(
       if (previous === null) notes.add(inheritedNote);
     }
   }
+  const integrityField = 'integrityCheckerConfigurationId';
+  if (has(before, integrityField) !== has(after, integrityField)) {
+    return unavailable('This entry has incomplete integrity configuration snapshots.');
+  }
+  if (has(before, integrityField)) {
+    const previous = before[integrityField];
+    const next = after[integrityField];
+    const validId = (value: unknown): value is number | null =>
+      value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0);
+    if (!validId(previous) || !validId(next)) {
+      return unavailable('This entry contains an invalid integrity configuration.');
+    }
+    if (previous !== next) {
+      values.integrityCheckers = { configurationId: previous };
+      notes.add(
+        'Restoring an integrity configuration uses its current rules. Repository-specific checkers use the current saved repository rules.',
+      );
+    } else if (
+      item.action === 'INTEGRITY_CONFIGURATION_UPDATED' &&
+      Object.keys(values).length === 0
+    ) {
+      return unavailable(
+        'Restore shared rule changes from the named integrity configuration’s history.',
+      );
+    }
+  }
   if (Object.keys(values).length === 0) {
     return unavailable('This entry did not change an editable setting.');
   }
   return { values, ...(notes.size > 0 ? { note: [...notes].join(' ') } : {}) };
+}
+
+export function isIntegrityRules(value: unknown): value is IntegrityCheckerRule[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (rule: unknown) =>
+        isSnapshot(rule) &&
+        typeof rule.assetExtension === 'string' &&
+        typeof rule.integrityCheckerType === 'string' &&
+        rule.integrityCheckerType.length > 0,
+    )
+  );
+}
+
+export function sameIntegrityRules(before: IntegrityCheckerRule[], after: IntegrityCheckerRule[]) {
+  const keys = (rules: IntegrityCheckerRule[]) =>
+    new Set(rules.map((rule) => JSON.stringify([rule.assetExtension, rule.integrityCheckerType])));
+  const left = keys(before);
+  const right = keys(after);
+  return left.size === right.size && [...left].every((key) => right.has(key));
+}
+
+export function getIntegrityConfigurationRestore(item: ConfigurationHistoryItem): {
+  values: Partial<IntegrityCheckerConfigurationUpdate>;
+  note?: string;
+  unavailableReason?: string;
+} {
+  const unavailable = (unavailableReason: string) => ({ values: {}, unavailableReason });
+  if (item.action === 'INTEGRITY_CONFIGURATION_CREATED') {
+    return unavailable(
+      'This entry created the configuration; there are no previous values to restore.',
+    );
+  }
+  if (
+    item.action !== 'INTEGRITY_CONFIGURATION_UPDATED' ||
+    !isSnapshot(item.before) ||
+    !isSnapshot(item.after)
+  ) {
+    return unavailable('This entry does not contain a restorable integrity configuration.');
+  }
+  const { before, after } = item;
+  if (
+    typeof before.name !== 'string' ||
+    !before.name.trim() ||
+    typeof after.name !== 'string' ||
+    !isIntegrityRules(before.rules) ||
+    !isIntegrityRules(after.rules)
+  ) {
+    return unavailable('This entry does not contain complete integrity configuration values.');
+  }
+  const values: Partial<IntegrityCheckerConfigurationUpdate> = {};
+  if (before.name !== after.name) values.name = before.name;
+  if (!sameIntegrityRules(before.rules, after.rules))
+    values.rules = before.rules.map((rule) => ({ ...rule }));
+  if (!Object.keys(values).length)
+    return unavailable('This entry did not change an editable setting.');
+  return {
+    values,
+    note: 'Saving these values updates every repository currently using this configuration.',
+  };
 }

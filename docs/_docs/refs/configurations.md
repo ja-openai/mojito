@@ -177,8 +177,8 @@ Choose a global list before switching existing repositories to inheritance. File
 exclusions are a separate setting and do not remove translation or review access.
 
 Repository settings and global translation locales use a persistent **Save changes** /
-**Discard changes** bar. The repository Save applies all three sections together: translation
-locales, translation context, and file-generation exclusions. If any section is invalid, none
+**Discard changes** bar. The repository Save applies translation
+locales, translation context, file-generation exclusions, and the integrity checker selection together. If any section is invalid, none
 of the changes are saved. Applying the saved global list to selected repositories remains a
 separate action.
 
@@ -197,16 +197,49 @@ locale-specific requirements are not captured in this history.
 
 Use `GET`/`PUT /api/repositories/{id}/settings` for all repository sections together. The PUT body
 requires `targetLocaleTags`, `contextMode`, and `generationExcludedLocaleTags`; each accepts null
-to inherit its default. History is available at `/api/repositories/{id}/settings/history` and
+to inherit its default. An optional `integrityCheckers` object with `configurationId` selects a named
+integrity configuration; a null ID restores the repository-specific checker rules. Omitting this
+object leaves the current selection unchanged. History is available at `/api/repositories/{id}/settings/history` and
 `/api/translation-locales/history`. Responses contain `items` and `nextBeforeId`; pass the latter
 as `?beforeId=` for the next 20 older events. Global generation history is available at
 `/api/generation-excluded-locales/history`.
+
+### Named integrity checker configurations
+
+Administrators can create reusable configurations under **System settings → Integrity checker
+configurations**, with names such as `python-monorepo` or `formatjs-monorepo`. Each configuration
+contains asset-extension/checker pairs. A repository selects one under **Repository settings →
+Integrity checkers**, using the same Save action as its other settings.
+
+The selection stays linked: editing the configuration updates the checks used by every repository
+that selects it. The editor lists affected repositories before saving. A configuration replaces the
+entire checker map, so extensions absent from it have no configured checks. Existing repository-specific
+rules remain saved and become active again when **Repository-specific checkers** is selected.
+There is no single global default and no automatic assignment of existing repositories.
+
+Matching retains the existing case-sensitive last-extension behavior. Use `json`, not `.json` or
+`*.json`; a path ending in `.mf2.json` also matches `json`. An empty extension matches extensionless
+assets. Changes affect subsequent checks, not existing translation statuses or a running import's
+already-resolved checker set. See [Integrity checkers](../guides/009-integrity-checkers.md) for the
+checks and their save/import behavior.
+
+The global editor provides history, diffs, and restoration into its draft. Saving a restored
+configuration affects all currently linked repositories. Repository history records assignment and
+effective-rule changes; restoring an assignment uses its current rules, while shared rule changes
+are restored from the named configuration's history.
+
+`GET /api/integrity-checker-configurations` returns configurations and available checker types.
+Create with `POST` to that path, or update with `PUT /api/integrity-checker-configurations/{id}`,
+using `{"name":"web-catalogs","rules":[{"assetExtension":"json","integrityCheckerType":"FORMATJS"}]}`.
+History is at `/{id}/history` under the same path. Repository selection, saved local rules, and
+effective rules are available at `GET /api/repositories/{id}/integrity-checkers`. These settings
+endpoints are admin-only. Configurations can be renamed or edited; deletion is not exposed.
 
 ### AI translation context
 
 AI Translate uses `USAGES` for every repository by default. Configure repository overrides under
 **Settings → System → Repository settings → Translation context**. Select a
-repository, choose its mode, and save that section. Saved choices apply immediately to subsequent
+repository, choose its mode, and save changes. Saved choices apply immediately to subsequent
 requests, including repositories outside the automation scope, without restarting the application.
 
 The choices are stored in the database as a JSON map in

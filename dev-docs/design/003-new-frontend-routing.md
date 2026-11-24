@@ -99,10 +99,12 @@ Repository settings
   and partial-translation flags, integrity checkers, and generation exclusions are preserved.
   New targets inherit from the source and require full translation. Removing a parent needed
   by a retained child is rejected; global saves validate every inherited repository atomically.
-- The combined repository endpoint, `/api/repositories/{id}/settings`, reads all three sections
+- The combined repository endpoint, `/api/repositories/{id}/settings`, reads all repository sections
   and accepts a full replacement of their overrides: `targetLocaleTags`, `contextMode`, and
   `generationExcludedLocaleTags` are required; null inherits the corresponding default. Existing
   individual endpoints remain supported. Combined settings and configuration history are admin-only.
+  Optional `integrityCheckers: {configurationId}` selects a named configuration; a null ID restores
+  the saved repository-specific checker map. Omitting this object preserves the selection for older clients.
 - Translation context uses the narrow `/api/repositories/{id}/translation-context` endpoint. It
   displays the saved override, server fallback, and effective related-string mode. Use server
   default removes the override; `NONE` explicitly disables related strings. These defaults apply
@@ -117,6 +119,20 @@ Repository settings
   global exclusions; repositories without additions inherit. Rules outside current target
   membership remain saved. Unsaved effective exclusions are labeled as a preview. Translation
   membership and AI automation locale exclusions remain separate controls.
+- **Integrity checker configurations** at `/settings/system/integrity-checkers` manages reusable named
+  configurations, each containing exact asset-extension/checker pairs. Repository settings selects
+  one configuration or uses its existing repository-specific rules. A selected configuration replaces
+  the complete active rule map; unmatched extensions receive no configured checks. Changes apply to
+  every linked repository on subsequent checker resolution, without rewriting or revalidating existing
+  translations. The page shows affected repositories and uses the shared Save/Discard footer.
+  Last-extension matching remains case-sensitive; `.mf2.json` matches `json`, and no wildcard or suffix
+  matching is introduced. Existing repository rules remain saved for switching back. There is no
+  automatic assignment or global default configuration, and configurations cannot be deleted here.
+  V136 stores named configurations and assignments and adds their history scope. Configuration
+  edits record their own name/rules history and affected repository snapshots. The history modal restores
+  configuration values into a draft; restoring a repository assignment uses that configuration's current
+  rules. Shared rule changes are restored from the configuration's own history. The legacy CLI checker
+  payload remains repository-specific so unrelated read-modify-write operations preserve fallback rules.
 - Repository settings and global translation locales open paginated **View history** in a modal with actor,
   timestamp, and before/after values. V135 introduces immutable configuration events. Each combined
   repository save records one event in the same transaction as its settings; unchanged saves and

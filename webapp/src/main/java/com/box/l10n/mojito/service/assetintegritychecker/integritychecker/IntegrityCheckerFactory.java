@@ -4,6 +4,7 @@ import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.AssetIntegrityChecker;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.service.assetintegritychecker.AssetIntegrityCheckerRepository;
+import com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService;
 import com.google.common.collect.Lists;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
 public class IntegrityCheckerFactory {
 
   @Autowired AssetIntegrityCheckerRepository assetIntegrityCheckerRepository;
+  @Autowired IntegrityCheckerConfigurationService integrityConfigurations;
 
   @Autowired ApplicationContext applicationContext;
 
@@ -62,15 +64,20 @@ public class IntegrityCheckerFactory {
     Repository repository = asset.getRepository();
     String assetExtension = FilenameUtils.getExtension(asset.getPath());
 
-    Set<AssetIntegrityChecker> assetIntegrityCheckers =
-        assetIntegrityCheckerRepository.findByRepositoryAndAssetExtension(
-            repository, assetExtension);
     Set<TextUnitIntegrityChecker> textUnitIntegrityCheckers = new HashSet<>();
-
-    for (AssetIntegrityChecker assetIntegrityChecker : assetIntegrityCheckers) {
-      String className = assetIntegrityChecker.getIntegrityCheckerType().getClassName();
-      textUnitIntegrityCheckers.add(createInstanceForClassName(className));
+    var configuredRules = integrityConfigurations.selectedRules(repository.getId());
+    Set<IntegrityCheckerType> types = new HashSet<>();
+    if (configuredRules == null) {
+      for (AssetIntegrityChecker checker :
+          assetIntegrityCheckerRepository.findByRepositoryAndAssetExtension(
+              repository, assetExtension)) types.add(checker.getIntegrityCheckerType());
+    } else {
+      configuredRules.stream()
+          .filter(rule -> rule.assetExtension().equals(assetExtension))
+          .forEach(rule -> types.add(rule.integrityCheckerType()));
     }
+    for (IntegrityCheckerType type : types)
+      textUnitIntegrityCheckers.add(createInstanceForClassName(type.getClassName()));
 
     return textUnitIntegrityCheckers;
   }

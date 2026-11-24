@@ -30,6 +30,13 @@ public class Repository {
   @JsonProperty("assetIntegrityCheckers")
   Set<IntegrityChecker> integrityCheckers = new HashSet<>();
 
+  // Response metadata must not be included in the legacy GET-to-PATCH update flow.
+  @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+  private Set<IntegrityChecker> effectiveIntegrityCheckers;
+
+  @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+  private String integrityCheckerConfigurationName;
+
   RepositoryStatistic repositoryStatistic;
 
   public Long getId() {
@@ -78,6 +85,22 @@ public class Repository {
 
   public void setIntegrityCheckers(Set<IntegrityChecker> integrityCheckers) {
     this.integrityCheckers = integrityCheckers;
+  }
+
+  public Set<IntegrityChecker> getEffectiveIntegrityCheckers() {
+    return effectiveIntegrityCheckers;
+  }
+
+  public void setEffectiveIntegrityCheckers(Set<IntegrityChecker> effectiveIntegrityCheckers) {
+    this.effectiveIntegrityCheckers = effectiveIntegrityCheckers;
+  }
+
+  public String getIntegrityCheckerConfigurationName() {
+    return integrityCheckerConfigurationName;
+  }
+
+  public void setIntegrityCheckerConfigurationName(String integrityCheckerConfigurationName) {
+    this.integrityCheckerConfigurationName = integrityCheckerConfigurationName;
   }
 
   public Boolean getDeleted() {

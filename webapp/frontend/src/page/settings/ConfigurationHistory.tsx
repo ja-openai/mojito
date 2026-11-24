@@ -5,11 +5,19 @@ import {
   type ConfigurationHistoryItem,
   configurationHistoryQueryKey,
   fetchConfigurationHistory,
+  fetchIntegrityConfigurationHistory,
+  integrityConfigurationHistoryQueryKey,
 } from '../../api/configuration-history';
+import type { IntegrityCheckerConfigurationUpdate } from '../../api/integrity-checker-configurations';
 import type { RepositorySettingsUpdate } from '../../api/repository-settings';
 import { Modal } from '../../components/Modal';
 import { formatLocalDateTime } from '../../utils/dateTime';
-import { getHistoryRestore } from './configuration-history-restore';
+import {
+  getHistoryRestore,
+  getIntegrityConfigurationRestore,
+  isIntegrityRules,
+  sameIntegrityRules,
+} from './configuration-history-restore';
 
 const FIELDS: Record<string, string> = {
   targetLocaleTags: 'Translation locale override',
@@ -18,6 +26,10 @@ const FIELDS: Record<string, string> = {
   generationExcludedLocaleTags: 'Generation exclusion override',
   effectiveGenerationExcludedLocaleTags: 'Effective generation exclusions',
   localeTags: 'Global translation locales',
+  integrityCheckerConfigurationId: 'Integrity checker configuration',
+  integrityCheckerRules: 'Effective integrity checkers',
+  name: 'Name',
+  rules: 'Integrity checkers',
 };
 
 const ACTIONS: Record<string, string> = {
@@ -30,10 +42,33 @@ const ACTIONS: Record<string, string> = {
   GLOBAL_LOCALES_INHERITED: 'Global translation locales inherited',
   GLOBAL_GENERATION_EXCLUSIONS_UPDATED: 'Global generation exclusions updated',
   GLOBAL_GENERATION_EXCLUSIONS_INHERITED: 'Global generation exclusions inherited',
+  INTEGRITY_CONFIGURATION_CREATED: 'Integrity configuration created',
+  INTEGRITY_CONFIGURATION_UPDATED: 'Integrity configuration updated',
 };
 
-function describeValue(key: string, value: unknown): string {
+function describeValue(
+  key: string,
+  value: unknown,
+  snapshot: Record<string, unknown>,
+  configurationNames?: ReadonlyMap<number, string>,
+): string {
   if (value === undefined) return 'Not recorded';
+  if (key === 'name') return typeof value === 'string' ? value : 'Unavailable';
+  if (key === 'integrityCheckerConfigurationId') {
+    if (value === null) return 'Repository-specific checkers';
+    if (typeof value !== 'number') return 'Unavailable';
+    return typeof snapshot.integrityCheckerConfigurationName === 'string'
+      ? snapshot.integrityCheckerConfigurationName
+      : (configurationNames?.get(value) ?? `Configuration #${value}`);
+  }
+  if (key === 'rules' || key === 'integrityCheckerRules') {
+    if (!isIntegrityRules(value)) return 'Unavailable';
+    return value.length
+      ? value
+          .map((rule) => `${rule.assetExtension || '(no extension)'}: ${rule.integrityCheckerType}`)
+          .join('\n')
+      : 'None';
+  }
   if (key === 'contextMode') {
     if (value === null) return 'Use server default';
     if (typeof value !== 'string') return 'Unavailable';
@@ -57,6 +92,7 @@ function describeValue(key: string, value: unknown): string {
 }
 
 function sameValue(before: unknown, after: unknown) {
+  if (isIntegrityRules(before) && isIntegrityRules(after)) return sameIntegrityRules(before, after);
   if (Array.isArray(before) && Array.isArray(after)) {
     return before.length === after.length && before.every((value) => after.includes(value));
   }
@@ -68,12 +104,14 @@ function ChangesTable({
   before,
   after,
   repositoryId,
+  configurationNames,
   preview = false,
 }: {
   keys: string[];
   before: Record<string, unknown>;
   after: Record<string, unknown>;
   repositoryId?: number;
+  configurationNames?: ReadonlyMap<number, string>;
   preview?: boolean;
 }) {
   return (
@@ -97,8 +135,12 @@ function ChangesTable({
                   ? 'Global translation locales'
                   : FIELDS[key]}
               </th>
-              <td className="settings-history__diff-before">{describeValue(key, before[key])}</td>
-              <td className="settings-history__diff-after">{describeValue(key, after[key])}</td>
+              <td className="settings-history__diff-before">
+                {describeValue(key, before[key], before, configurationNames)}
+              </td>
+              <td className="settings-history__diff-after">
+                {describeValue(key, after[key], after, configurationNames)}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -114,6 +156,7 @@ export function ConfigurationHistory({
   onRestore,
   restoreDisabled = false,
   hasUnsavedChanges = false,
+  configurationNames,
 }: {
   repositoryId?: number;
   repositoryNames?: ReadonlyMap<number, string>;
@@ -121,6 +164,85 @@ export function ConfigurationHistory({
   onRestore: (values: Partial<RepositorySettingsUpdate>) => void;
   restoreDisabled?: boolean;
   hasUnsavedChanges?: boolean;
+  configurationNames?: ReadonlyMap<number, string>;
+}) {
+  const displayValues = (values: Partial<RepositorySettingsUpdate>): Record<string, unknown> => {
+    const { integrityCheckers, ...other } = values;
+    return {
+      ...other,
+      ...(integrityCheckers
+        ? { integrityCheckerConfigurationId: integrityCheckers.configurationId }
+        : {}),
+    };
+  };
+  return (
+    <ConfigurationHistoryDialog
+      repositoryId={repositoryId}
+      repositoryNames={repositoryNames}
+      configurationNames={configurationNames}
+      currentValues={currentValues}
+      onRestore={onRestore}
+      restoreDisabled={restoreDisabled}
+      hasUnsavedChanges={hasUnsavedChanges}
+      getRestore={(item) => getHistoryRestore(item, repositoryId)}
+      displayValues={displayValues}
+    />
+  );
+}
+
+export function IntegrityConfigurationHistory({
+  configurationId,
+  currentValues,
+  onRestore,
+  restoreDisabled = false,
+  hasUnsavedChanges = false,
+}: {
+  configurationId: number;
+  currentValues: IntegrityCheckerConfigurationUpdate;
+  onRestore: (values: Partial<IntegrityCheckerConfigurationUpdate>) => void;
+  restoreDisabled?: boolean;
+  hasUnsavedChanges?: boolean;
+}) {
+  return (
+    <ConfigurationHistoryDialog
+      key={configurationId}
+      configurationId={configurationId}
+      currentValues={currentValues}
+      onRestore={onRestore}
+      restoreDisabled={restoreDisabled}
+      hasUnsavedChanges={hasUnsavedChanges}
+      getRestore={getIntegrityConfigurationRestore}
+      displayValues={(values) => ({ ...values })}
+    />
+  );
+}
+
+function ConfigurationHistoryDialog<T extends object>({
+  repositoryId,
+  configurationId,
+  repositoryNames,
+  configurationNames,
+  currentValues,
+  onRestore,
+  restoreDisabled,
+  hasUnsavedChanges,
+  getRestore,
+  displayValues,
+}: {
+  repositoryId?: number;
+  configurationId?: number;
+  repositoryNames?: ReadonlyMap<number, string>;
+  configurationNames?: ReadonlyMap<number, string>;
+  currentValues: T;
+  onRestore: (values: T) => void;
+  restoreDisabled: boolean;
+  hasUnsavedChanges: boolean;
+  getRestore: (item: ConfigurationHistoryItem) => {
+    values: T;
+    note?: string;
+    unavailableReason?: string;
+  };
+  displayValues: (values: T) => Record<string, unknown>;
 }) {
   const [open, setOpen] = useState(false);
   const [reviewItem, setReviewItem] = useState<ConfigurationHistoryItem | null>(null);
@@ -132,15 +254,21 @@ export function ConfigurationHistory({
     setReviewItem(null);
   }, []);
   const history = useInfiniteQuery({
-    queryKey: configurationHistoryQueryKey(repositoryId),
+    queryKey:
+      configurationId === undefined
+        ? configurationHistoryQueryKey(repositoryId)
+        : integrityConfigurationHistoryQueryKey(configurationId),
     initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam }) => fetchConfigurationHistory(repositoryId, pageParam),
+    queryFn: ({ pageParam }) =>
+      configurationId === undefined
+        ? fetchConfigurationHistory(repositoryId, pageParam)
+        : fetchIntegrityConfigurationHistory(configurationId, pageParam),
     getNextPageParam: (page) => page.nextBeforeId ?? undefined,
     staleTime: 30_000,
     enabled: open,
   });
   const items = history.data?.pages.flatMap((page) => page.items) ?? [];
-  const reviewPlan = reviewItem ? getHistoryRestore(reviewItem, repositoryId) : null;
+  const reviewPlan = reviewItem ? getRestore(reviewItem) : null;
   const cannotRestore = restoreDisabled || history.isFetching;
 
   useEffect(() => {
@@ -241,10 +369,11 @@ export function ConfigurationHistory({
                   <p className="settings-hint">{reviewPlan.unavailableReason}</p>
                 ) : null}
                 <ChangesTable
-                  keys={Object.keys(reviewPlan.values)}
-                  before={currentValues}
-                  after={reviewPlan.values}
+                  keys={Object.keys(displayValues(reviewPlan.values))}
+                  before={displayValues(currentValues)}
+                  after={displayValues(reviewPlan.values)}
                   repositoryId={repositoryId}
+                  configurationNames={configurationNames}
                   preview
                 />
                 <div className="settings-actions settings-history__review-actions">
@@ -309,9 +438,13 @@ export function ConfigurationHistory({
                   <ol className="settings-history__list">
                     {items.map((item) => {
                       const changedKeys = Object.keys(FIELDS).filter(
-                        (key) => !sameValue(item.before?.[key], item.after?.[key]),
+                        (key) =>
+                          !sameValue(item.before?.[key], item.after?.[key]) ||
+                          (key === 'integrityCheckerConfigurationId' &&
+                            item.before?.integrityCheckerConfigurationName !==
+                              item.after?.integrityCheckerConfigurationName),
                       );
-                      const restore = getHistoryRestore(item, repositoryId);
+                      const restore = getRestore(item);
                       const repositoryIds = item.after?.repositoryIds as number[] | undefined;
                       return (
                         <li className="settings-history__entry" key={item.id}>
@@ -336,6 +469,7 @@ export function ConfigurationHistory({
                               before={item.before ?? {}}
                               after={item.after ?? {}}
                               repositoryId={repositoryId}
+                              configurationNames={configurationNames}
                             />
                           ) : null}
                           {restore.unavailableReason ? (

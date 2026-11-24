@@ -215,6 +215,9 @@ public class WebSecurityConfig {
                 .hasRole("ADMIN")
                 .requestMatchers(
                     "/api/repositories/*/translation-context",
+                    "/api/repositories/*/integrity-checkers",
+                    "/api/integrity-checker-configurations",
+                    "/api/integrity-checker-configurations/**",
                     "/api/repositories/*/settings",
                     "/api/repositories/*/settings/**",
                     "/api/translation-locales/history",

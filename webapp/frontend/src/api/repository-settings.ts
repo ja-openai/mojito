@@ -1,15 +1,18 @@
 import type { RepositoryGenerationExclusions } from './generation-settings';
+import type { RepositoryIntegrityCheckers } from './integrity-checker-configurations';
 
 export type RepositorySettings = {
   targetLocales: RepositoryTargetLocales;
   translationContext: RepositoryTranslationContext;
   generationExclusions: RepositoryGenerationExclusions;
+  integrityCheckers: RepositoryIntegrityCheckers;
 };
 
 export type RepositorySettingsUpdate = {
   targetLocaleTags: string[] | null;
   contextMode: string | null;
   generationExcludedLocaleTags: string[] | null;
+  integrityCheckers?: { configurationId: number | null };
 };
 
 export async function updateRepositorySettings(

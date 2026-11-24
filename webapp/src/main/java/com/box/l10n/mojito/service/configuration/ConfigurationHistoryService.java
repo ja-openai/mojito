@@ -21,8 +21,9 @@ public class ConfigurationHistoryService {
   public static final String REPOSITORY = "REPOSITORY";
   public static final String TRANSLATION_LOCALES = "TRANSLATION_LOCALES";
   public static final String GENERATION_EXCLUSIONS = "GENERATION_EXCLUSIONS";
+  public static final String INTEGRITY_CONFIGURATION = "INTEGRITY_CONFIGURATION";
   private static final Set<String> SCOPES =
-      Set.of(REPOSITORY, TRANSLATION_LOCALES, GENERATION_EXCLUSIONS);
+      Set.of(REPOSITORY, TRANSLATION_LOCALES, GENERATION_EXCLUSIONS, INTEGRITY_CONFIGURATION);
   private static final int PAGE_SIZE = 20;
 
   private final ConfigurationHistoryRepository repository;
@@ -50,8 +51,8 @@ public class ConfigurationHistoryService {
 
   /** Callers pass only the small, typed settings snapshots exposed by their configuration API. */
   @Transactional(propagation = Propagation.MANDATORY)
-  public void record(String scope, Long repositoryId, String action, Object before, Object after) {
-    validateScope(scope, repositoryId);
+  public void record(String scope, Long subjectId, String action, Object before, Object after) {
+    validateScope(scope, subjectId);
     if (action == null || action.isBlank() || action.length() > 64) {
       throw new IllegalArgumentException(
           "Configuration history action must contain 1 to 64 characters");
@@ -63,7 +64,7 @@ public class ConfigurationHistoryService {
     repository.save(
         new ConfigurationHistory(
             scope,
-            repositoryId,
+            subjectId,
             action,
             beforeNode.toString(),
             afterNode.toString(),
@@ -73,13 +74,13 @@ public class ConfigurationHistoryService {
   }
 
   @Transactional(readOnly = true)
-  public HistoryPage page(String scope, Long repositoryId, Long beforeId) {
-    validateScope(scope, repositoryId);
+  public HistoryPage page(String scope, Long subjectId, Long beforeId) {
+    validateScope(scope, subjectId);
     if (beforeId != null && beforeId <= 0) {
       throw new IllegalArgumentException("History cursor must be positive");
     }
     List<ConfigurationHistory> rows =
-        repository.findPage(scope, repositoryId, beforeId, PageRequest.of(0, PAGE_SIZE + 1));
+        repository.findPage(scope, subjectId, beforeId, PageRequest.of(0, PAGE_SIZE + 1));
     List<HistoryItem> items = rows.stream().limit(PAGE_SIZE).map(this::item).toList();
     Long nextBeforeId = rows.size() > PAGE_SIZE ? items.get(PAGE_SIZE - 1).id() : null;
     return new HistoryPage(items, nextBeforeId);
@@ -107,14 +108,15 @@ public class ConfigurationHistoryService {
     }
   }
 
-  private void validateScope(String scope, Long repositoryId) {
+  private void validateScope(String scope, Long subjectId) {
     if (scope == null || !SCOPES.contains(scope)) {
       throw new IllegalArgumentException("Unknown configuration history scope");
     }
-    if (REPOSITORY.equals(scope)
-        ? repositoryId == null || repositoryId <= 0
-        : repositoryId != null) {
-      throw new IllegalArgumentException("A repository ID is required only for repository history");
+    if ((REPOSITORY.equals(scope) || INTEGRITY_CONFIGURATION.equals(scope))
+        ? subjectId == null || subjectId <= 0
+        : subjectId != null) {
+      throw new IllegalArgumentException(
+          "A subject ID is required for repository and integrity configuration history");
     }
   }
 }

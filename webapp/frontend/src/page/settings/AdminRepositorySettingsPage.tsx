@@ -7,6 +7,12 @@ import { Link, Navigate } from 'react-router-dom';
 import { configurationHistoryQueryKey } from '../../api/configuration-history';
 import { fetchRepositoryGenerationExclusions } from '../../api/generation-settings';
 import {
+  fetchIntegrityCheckerConfigurations,
+  fetchRepositoryIntegrityCheckers,
+  INTEGRITY_CONFIGURATIONS_QUERY_KEY,
+  repositoryIntegrityCheckersQueryKey,
+} from '../../api/integrity-checker-configurations';
+import {
   fetchRepositoryTargetLocales,
   fetchRepositoryTranslationContext,
   updateRepositorySettings,
@@ -22,6 +28,7 @@ import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
 import type { ConfigurationRestore } from './configuration-history-restore';
 import { ConfigurationHistory } from './ConfigurationHistory';
+import { IntegrityCheckerRules } from './IntegrityCheckerRules';
 import { SettingsActionsFooter } from './SettingsActionsFooter';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
@@ -157,21 +164,62 @@ function RepositorySettingsForm({
         .map((tag) => ({ tag, label: resolveLocaleName(tag) })),
     [locales.data, selectedExclusions, resolveLocaleName],
   );
+  const integrityQueryKey = repositoryIntegrityCheckersQueryKey(repositoryId);
+  const integrity = useQuery({
+    queryKey: integrityQueryKey,
+    queryFn: () => fetchRepositoryIntegrityCheckers(repositoryId as number),
+    enabled: repositoryId !== null,
+    staleTime: 30_000,
+  });
+  const configurations = useQuery({
+    queryKey: INTEGRITY_CONFIGURATIONS_QUERY_KEY,
+    queryFn: fetchIntegrityCheckerConfigurations,
+    enabled: repositoryId !== null,
+    staleTime: 30_000,
+  });
+  const [integrityDraft, setIntegrityDraft] = useState<number | null | undefined>(undefined);
+  const selectedConfigurationId =
+    integrityDraft === undefined ? (integrity.data?.configurationId ?? null) : integrityDraft;
+  const selectedConfiguration = configurations.data?.configurations.find(
+    (configuration) => configuration.id === selectedConfigurationId,
+  );
+  const integrityDirty =
+    integrity.data !== undefined && selectedConfigurationId !== integrity.data.configurationId;
+  const configurationNames = new Map(
+    configurations.data?.configurations.map((configuration) => [
+      configuration.id,
+      configuration.name,
+    ]),
+  );
+  const integrityOptions = [
+    { value: 'LOCAL', label: 'Repository-specific checkers' },
+    ...(configurations.data?.configurations ?? []).map((configuration) => ({
+      value: String(configuration.id),
+      label: configuration.name,
+    })),
+  ];
+  const effectiveRules =
+    selectedConfigurationId === null
+      ? (integrity.data?.localRules ?? [])
+      : (selectedConfiguration?.rules ?? integrity.data?.effectiveRules ?? []);
   const save = useMutation({
     mutationFn: (update: Parameters<typeof updateRepositorySettings>[1]) =>
       updateRepositorySettings(repositoryId as number, update),
     onSuccess: async (saved) => {
       await Promise.all(
-        [queryKey, contextQueryKey, generationQueryKey].map((key) =>
+        [queryKey, contextQueryKey, generationQueryKey, integrityQueryKey].map((key) =>
           queryClient.cancelQueries({ queryKey: key }),
         ),
       );
       queryClient.setQueryData(queryKey, saved.targetLocales);
       queryClient.setQueryData(contextQueryKey, saved.translationContext);
       queryClient.setQueryData(generationQueryKey, saved.generationExclusions);
+      queryClient.setQueryData(integrityQueryKey, saved.integrityCheckers);
       setDraft(null);
       setContextDraft(undefined);
       setGenerationDraft(null);
+      setIntegrityDraft(undefined);
+      void queryClient.invalidateQueries({ queryKey: INTEGRITY_CONFIGURATIONS_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: REPOSITORIES_QUERY_KEY });
       void queryClient.invalidateQueries({
         queryKey: configurationHistoryQueryKey(repositoryId as number),
@@ -192,18 +240,25 @@ function RepositorySettingsForm({
     locales.isError ||
     save.isPending;
   const effectiveExclusions = generation.data !== undefined ? [...selectedExclusions].sort() : null;
+  const integrityDisabled =
+    integrity.data === undefined ||
+    integrity.isError ||
+    configurations.data === undefined ||
+    configurations.isError ||
+    save.isPending;
   const anySaving = save.isPending;
-  const anyDirty = dirty || contextDirty || generationDirty;
+  const anyDirty = dirty || contextDirty || generationDirty || integrityDirty;
 
   function discardChanges() {
     setDraft(null);
     setContextDraft(undefined);
     setGenerationDraft(null);
+    setIntegrityDraft(undefined);
     save.reset();
   }
 
   function restoreValues(values: ConfigurationRestore) {
-    if (disabled || contextDisabled || generationDisabled) return;
+    if (disabled || contextDisabled || generationDisabled || integrityDisabled) return;
     if (values.targetLocaleTags !== undefined) {
       setDraft({
         inherit: values.targetLocaleTags === null,
@@ -211,6 +266,8 @@ function RepositorySettingsForm({
       });
     }
     if (values.contextMode !== undefined) setContextDraft(values.contextMode);
+    if (values.integrityCheckers !== undefined)
+      setIntegrityDraft(values.integrityCheckers.configurationId);
     if (values.generationExcludedLocaleTags !== undefined) {
       setGenerationDraft({
         inherit: values.generationExcludedLocaleTags === null,
@@ -526,15 +583,80 @@ function RepositorySettingsForm({
                   </div>
                 ) : null}
               </section>
+              <section className="settings-card" aria-labelledby="repository-integrity-title">
+                <div className="settings-card__header">
+                  <h2 id="repository-integrity-title">Integrity checkers</h2>
+                </div>
+                <p className="settings-page__hint">
+                  Use repository-specific checker rules or select a shared configuration. A shared
+                  configuration replaces the repository-specific rules; switching back restores
+                  them.
+                </p>
+                <SingleSelectDropdown
+                  label="Integrity checker configuration"
+                  buttonAriaLabel="Integrity checker configuration"
+                  options={integrityOptions}
+                  value={
+                    selectedConfigurationId === null ? 'LOCAL' : String(selectedConfigurationId)
+                  }
+                  onChange={(value) => {
+                    setIntegrityDraft(value === null || value === 'LOCAL' ? null : Number(value));
+                    save.reset();
+                  }}
+                  disabled={integrityDisabled}
+                />
+                <Link className="settings-hint" to="/settings/system/integrity-checkers">
+                  Manage integrity checker configurations
+                </Link>
+                {integrity.isLoading || configurations.isLoading ? (
+                  <p className="settings-hint" role="status">
+                    Loading integrity checkers…
+                  </p>
+                ) : null}
+                {integrity.isError || configurations.isError ? (
+                  <div className="settings-field">
+                    <p className="settings-hint is-error" role="alert">
+                      {integrity.error?.message ?? configurations.error?.message}
+                    </p>
+                    <button
+                      type="button"
+                      className="settings-button settings-button--ghost"
+                      disabled={integrity.isFetching || configurations.isFetching || save.isPending}
+                      onClick={() => {
+                        if (integrity.isError) void integrity.refetch();
+                        if (configurations.isError) void configurations.refetch();
+                      }}
+                    >
+                      Retry integrity checkers
+                    </button>
+                  </div>
+                ) : null}
+                {integrity.data ? (
+                  <div role="group" aria-label="Effective integrity checkers">
+                    <p className="settings-hint">
+                      {integrityDirty ? 'Checker rules after saving' : 'Effective checker rules'}
+                    </p>
+                    <IntegrityCheckerRules rules={effectiveRules} />
+                    <p className="settings-hint">
+                      Shared configuration edits apply to future integrity checks. Existing
+                      translations are not rechecked automatically.
+                    </p>
+                  </div>
+                ) : null}
+              </section>
               <ConfigurationHistory
                 repositoryId={repositoryId}
+                configurationNames={configurationNames}
                 currentValues={{
                   targetLocaleTags: inherited ? null : overrideTags,
                   contextMode: selectedContext,
                   generationExcludedLocaleTags: generationInherited ? null : generationOverrideTags,
+                  integrityCheckers: { configurationId: selectedConfigurationId },
                 }}
                 onRestore={restoreValues}
-                restoreDisabled={disabled || contextDisabled || generationDisabled}
+                restoreDisabled={
+                  disabled || contextDisabled || generationDisabled || integrityDisabled
+                }
                 hasUnsavedChanges={anyDirty}
               />
             </>
@@ -546,7 +668,13 @@ function RepositorySettingsForm({
         pending={save.isPending}
         saved={save.isSuccess}
         error={save.error?.message}
-        saveDisabled={repositoryId === null || disabled || contextDisabled || generationDisabled}
+        saveDisabled={
+          repositoryId === null ||
+          disabled ||
+          contextDisabled ||
+          generationDisabled ||
+          integrityDisabled
+        }
         idleMessage={
           repositoryId === null ? 'Select a repository to edit its settings' : 'No unsaved changes'
         }
@@ -556,6 +684,7 @@ function RepositorySettingsForm({
             targetLocaleTags: inherited ? null : overrideTags,
             contextMode: selectedContext,
             generationExcludedLocaleTags: generationInherited ? null : generationOverrideTags,
+            integrityCheckers: { configurationId: selectedConfigurationId },
           })
         }
       />

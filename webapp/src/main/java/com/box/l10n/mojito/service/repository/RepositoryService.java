@@ -54,6 +54,10 @@ public class RepositoryService {
 
   @Autowired AssetIntegrityCheckerRepository assetIntegrityCheckerRepository;
 
+  @Autowired
+  com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService
+      integrityConfigurations;
+
   @Autowired TMRepository tmRepository;
 
   @Autowired LocaleService localeService;
@@ -940,6 +944,8 @@ public class RepositoryService {
       Set<AssetIntegrityChecker> assetIntegrityCheckers)
       throws RepositoryLocaleCreationException, RepositoryNameAlreadyUsedException {
     repository = settingsRepository(repository);
+
+    integrityConfigurations.validateLegacyUpdate(repository, assetIntegrityCheckers);
 
     if (!repositoryLocales.isEmpty()) useTargetLocaleOverride(repository);
 

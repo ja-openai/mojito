@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ConfigurationHistoryItem } from '../../api/configuration-history';
-import { getHistoryRestore } from './configuration-history-restore';
+import {
+  getHistoryRestore,
+  getIntegrityConfigurationRestore,
+} from './configuration-history-restore';
 
 function entry(
   before: Record<string, unknown>,
@@ -290,5 +293,100 @@ describe('configuration history restoration', () => {
     const result = getHistoryRestore(entry(before, { targetLocaleTags: [] }), 7);
     result.values.targetLocaleTags?.push('ja');
     expect(before.targetLocaleTags).toEqual(['fr']);
+  });
+
+  it.each([null, 4])(
+    'restores integrity assignment %s without changing unrelated settings',
+    (configurationId) => {
+      const result = getHistoryRestore(
+        entry(
+          { integrityCheckerConfigurationId: configurationId },
+          { integrityCheckerConfigurationId: 7 },
+        ),
+        2,
+      );
+      expect(result.values).toEqual({ integrityCheckers: { configurationId } });
+      expect(result.note).toContain('current rules');
+    },
+  );
+
+  it.each([0, -1, '4', 1.5])('rejects invalid integrity configuration ID %s', (configurationId) => {
+    const result = getHistoryRestore(
+      entry(
+        { integrityCheckerConfigurationId: configurationId },
+        { integrityCheckerConfigurationId: null },
+      ),
+      2,
+    );
+    expect(result.values).toEqual({});
+    expect(result.unavailableReason).toContain('invalid integrity');
+  });
+
+  it('does not reset an integrity assignment from an older entry lacking that field', () => {
+    expect(
+      getHistoryRestore(entry({ contextMode: 'ASSET' }, { contextMode: 'NONE' }), 2).values,
+    ).toEqual({ contextMode: 'ASSET' });
+  });
+
+  it('directs shared rule restoration to the configuration history', () => {
+    const result = getHistoryRestore(
+      entry(
+        { integrityCheckerConfigurationId: 7, integrityCheckerRules: [] },
+        {
+          integrityCheckerConfigurationId: 7,
+          integrityCheckerRules: [{ assetExtension: 'json', integrityCheckerType: 'FORMATJS' }],
+        },
+        'INTEGRITY_CONFIGURATION_UPDATED',
+      ),
+      2,
+    );
+    expect(result.values).toEqual({});
+    expect(result.unavailableReason).toContain('named integrity configuration');
+  });
+});
+
+describe('named integrity configuration restoration', () => {
+  const rule = { assetExtension: 'json', integrityCheckerType: 'FORMATJS' };
+  it('restores only changed rules and makes independent draft objects', () => {
+    const result = getIntegrityConfigurationRestore(
+      entry(
+        { name: 'website', rules: [rule] },
+        { name: 'website', rules: [] },
+        'INTEGRITY_CONFIGURATION_UPDATED',
+      ),
+    );
+    expect(result.values).toEqual({ rules: [rule] });
+    expect(result.note).toContain('every repository');
+    result.values.rules![0].assetExtension = 'properties';
+    expect(rule.assetExtension).toBe('json');
+  });
+
+  it('ignores rule ordering and restores only a renamed configuration', () => {
+    const other = { assetExtension: 'properties', integrityCheckerType: 'DOLLAR_TEMPLATE' };
+    expect(
+      getIntegrityConfigurationRestore(
+        entry(
+          { name: 'previous', rules: [rule, other] },
+          { name: 'current', rules: [other, rule] },
+          'INTEGRITY_CONFIGURATION_UPDATED',
+        ),
+      ).values,
+    ).toEqual({ name: 'previous' });
+  });
+
+  it('does not turn creation or incomplete snapshots into an empty checker list', () => {
+    for (const item of [
+      entry({}, { name: 'website', rules: [rule] }, 'INTEGRITY_CONFIGURATION_CREATED'),
+      entry({ name: 'website' }, { name: 'website', rules: [] }, 'INTEGRITY_CONFIGURATION_UPDATED'),
+      entry(
+        { name: 'website', rules: ['FORMATJS'] },
+        { name: 'website', rules: [] },
+        'INTEGRITY_CONFIGURATION_UPDATED',
+      ),
+    ]) {
+      const result = getIntegrityConfigurationRestore(item);
+      expect(result.values).toEqual({});
+      expect(result.unavailableReason).toBeTruthy();
+    }
   });
 });

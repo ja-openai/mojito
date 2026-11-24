@@ -5,12 +5,16 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as ConfigurationHistoryApi from '../../api/configuration-history';
-import { fetchConfigurationHistory } from '../../api/configuration-history';
-import { ConfigurationHistory } from './ConfigurationHistory';
+import {
+  fetchConfigurationHistory,
+  fetchIntegrityConfigurationHistory,
+} from '../../api/configuration-history';
+import { ConfigurationHistory, IntegrityConfigurationHistory } from './ConfigurationHistory';
 
 vi.mock('../../api/configuration-history', async (importOriginal) => ({
   ...(await importOriginal<typeof ConfigurationHistoryApi>()),
   fetchConfigurationHistory: vi.fn(),
+  fetchIntegrityConfigurationHistory: vi.fn(),
 }));
 
 const entry = {
@@ -288,5 +292,72 @@ describe('ConfigurationHistory', () => {
     expect(
       screen.queryByRole('button', { name: 'Restore previous values' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows historical configuration names and previews restoring the current linked configuration', async () => {
+    vi.mocked(fetchConfigurationHistory).mockResolvedValue({
+      items: [
+        {
+          ...entry,
+          before: {
+            integrityCheckerConfigurationId: 3,
+            integrityCheckerConfigurationName: 'old-name',
+          },
+          after: { integrityCheckerConfigurationId: null, integrityCheckerConfigurationName: null },
+        },
+      ],
+      nextBeforeId: null,
+    });
+    const { onRestore } = renderHistory({
+      currentValues: { integrityCheckers: { configurationId: null } },
+      configurationNames: new Map([[3, 'renamed-configuration']]),
+    });
+    await openHistory();
+    expect(await screen.findByRole('cell', { name: 'old-name' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Restore previous values' }));
+    expect(screen.getByRole('cell', { name: 'renamed-configuration' })).toBeInTheDocument();
+    expect(screen.getByText(/uses its current rules/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Use these values' }));
+    expect(onRestore).toHaveBeenCalledExactlyOnceWith({
+      integrityCheckers: { configurationId: 3 },
+    });
+  });
+
+  it('loads named configuration history separately and stages a rule restore without a save', async () => {
+    const rules = [{ assetExtension: 'json', integrityCheckerType: 'FORMATJS' }];
+    vi.mocked(fetchIntegrityConfigurationHistory).mockResolvedValue({
+      items: [
+        {
+          ...entry,
+          action: 'INTEGRITY_CONFIGURATION_UPDATED',
+          before: { name: 'web-config', rules },
+          after: { name: 'web-config', rules: [] },
+        },
+      ],
+      nextBeforeId: null,
+    });
+    const onRestore = vi.fn();
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <IntegrityConfigurationHistory
+          configurationId={4}
+          currentValues={{ name: 'draft-name', rules: [] }}
+          onRestore={onRestore}
+          hasUnsavedChanges
+        />
+      </QueryClientProvider>,
+    );
+    expect(fetchIntegrityConfigurationHistory).not.toHaveBeenCalled();
+    await openHistory();
+    expect(await screen.findByRole('cell', { name: 'json: FORMATJS' })).toBeInTheDocument();
+    expect(fetchIntegrityConfigurationHistory).toHaveBeenCalledWith(4, undefined);
+    expect(fetchConfigurationHistory).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Restore previous values' }));
+    expect(screen.getByText(/every repository currently using/)).toBeInTheDocument();
+    expect(onRestore).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Use these values' }));
+    expect(onRestore).toHaveBeenCalledExactlyOnceWith({ rules });
   });
 });

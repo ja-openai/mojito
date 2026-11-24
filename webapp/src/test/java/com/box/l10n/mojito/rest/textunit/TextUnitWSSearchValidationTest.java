@@ -322,6 +322,11 @@ public class TextUnitWSSearchValidationTest {
         .thenReturn(Set.of(configuredChecker));
 
     IntegrityCheckerFactory checkerFactory = new IntegrityCheckerFactory();
+    var configurations =
+        mock(
+            com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService.class);
+    when(configurations.selectedRules(org.mockito.ArgumentMatchers.any())).thenReturn(null);
+    ReflectionTestUtils.setField(checkerFactory, "integrityConfigurations", configurations);
     ReflectionTestUtils.setField(
         checkerFactory, "assetIntegrityCheckerRepository", checkerRepository);
     TMTextUnitRepository textUnitRepository = mock(TMTextUnitRepository.class);
@@ -373,6 +378,11 @@ public class TextUnitWSSearchValidationTest {
     when(checkerRepository.findByRepositoryAndAssetExtension(repository, "mf2"))
         .thenReturn(Set.of(configuredChecker));
     IntegrityCheckerFactory checkerFactory = new IntegrityCheckerFactory();
+    var configurations =
+        mock(
+            com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService.class);
+    when(configurations.selectedRules(org.mockito.ArgumentMatchers.any())).thenReturn(null);
+    ReflectionTestUtils.setField(checkerFactory, "integrityConfigurations", configurations);
     ReflectionTestUtils.setField(
         checkerFactory, "assetIntegrityCheckerRepository", checkerRepository);
     TMTextUnitRepository textUnitRepository = mock(TMTextUnitRepository.class);

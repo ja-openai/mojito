@@ -1,6 +1,7 @@
 package com.box.l10n.mojito.rest.repository;
 
 import com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.HistoryPage;
+import com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService.Selection;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleCreationException;
 import com.box.l10n.mojito.service.repository.RepositorySettingsService;
 import com.box.l10n.mojito.service.repository.RepositorySettingsService.Settings;
@@ -28,7 +29,8 @@ public class RepositorySettingsWS {
   public record UpdateRequest(
       @JsonProperty(required = true) List<String> targetLocaleTags,
       @JsonProperty(required = true) String contextMode,
-      @JsonProperty(required = true) List<String> generationExcludedLocaleTags) {}
+      @JsonProperty(required = true) List<String> generationExcludedLocaleTags,
+      Selection integrityCheckers) {}
 
   @GetMapping
   public Settings getSettings(@PathVariable Long repositoryId)
@@ -44,7 +46,8 @@ public class RepositorySettingsWS {
         repositoryId,
         request.targetLocaleTags(),
         request.contextMode(),
-        request.generationExcludedLocaleTags());
+        request.generationExcludedLocaleTags(),
+        request.integrityCheckers());
   }
 
   @GetMapping("/history")

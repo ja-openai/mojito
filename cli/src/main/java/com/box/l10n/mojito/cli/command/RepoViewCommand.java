@@ -10,6 +10,7 @@ import com.box.l10n.mojito.rest.entity.RepositoryLocale;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import org.fusesource.jansi.Ansi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,9 +60,19 @@ public class RepoViewCommand extends RepoCommand {
   }
 
   private void printIntegrityChecker(Repository repository) {
-    if (repository.getIntegrityCheckers() != null && !repository.getIntegrityCheckers().isEmpty()) {
+    if (repository.getIntegrityCheckerConfigurationName() != null) {
+      consoleWriter
+          .newLine()
+          .a("Integrity checker configuration --> ")
+          .fg(Ansi.Color.MAGENTA)
+          .a(repository.getIntegrityCheckerConfigurationName())
+          .println();
+    }
+    Set<IntegrityChecker> effective = repository.getEffectiveIntegrityCheckers();
+    if (effective == null) effective = repository.getIntegrityCheckers();
+    if (effective != null && !effective.isEmpty()) {
       List<IntegrityChecker> integrityCheckers = new ArrayList<>();
-      integrityCheckers.addAll(repository.getIntegrityCheckers());
+      integrityCheckers.addAll(effective);
       Collections.sort(integrityCheckers, IntegrityChecker.getComparator());
 
       consoleWriter.newLine().a("Integrity checkers --> ").fg(Ansi.Color.MAGENTA);
@@ -77,6 +88,8 @@ public class RepoViewCommand extends RepoCommand {
           consoleWriter.a(",");
         }
       }
+    } else if (repository.getIntegrityCheckerConfigurationName() != null) {
+      consoleWriter.newLine().a("Integrity checkers --> None").println();
     }
   }
 

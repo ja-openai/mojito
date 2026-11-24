@@ -36,6 +36,10 @@ public class RepositorySummaryService {
 
   @Autowired AssetIntegrityCheckerRepository assetIntegrityCheckerRepository;
 
+  @Autowired
+  com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService
+      integrityConfigurations;
+
   @Autowired GlossaryRepository glossaryRepository;
 
   @Autowired LocaleService localeService;
@@ -82,6 +86,7 @@ public class RepositorySummaryService {
 
     List<AssetIntegrityCheckerRow> assetIntegrityCheckerRows =
         assetIntegrityCheckerRepository.findRowsByRepositoryIdIn(repositoryIds);
+    var assignedRules = integrityConfigurations.assignedRules(repositoryIds);
     Map<Long, List<AssetIntegrityCheckerRow>> assetIntegrityCheckerByRepositoryId =
         assetIntegrityCheckerRows.stream()
             .collect(Collectors.groupingBy(AssetIntegrityCheckerRow::repositoryId));
@@ -122,6 +127,15 @@ public class RepositorySummaryService {
                       new AssetIntegrityCheckerSummary(
                           row.id(), row.assetExtension(), row.integrityCheckerType()))
               .toList();
+      if (assignedRules.containsKey(repositoryId)) {
+        assetIntegrityCheckers =
+            assignedRules.get(repositoryId).stream()
+                .map(
+                    rule ->
+                        new AssetIntegrityCheckerSummary(
+                            null, rule.assetExtension(), rule.integrityCheckerType()))
+                .toList();
+      }
 
       RepositorySummaryResponse repositoryResponse =
           new RepositorySummaryResponse(

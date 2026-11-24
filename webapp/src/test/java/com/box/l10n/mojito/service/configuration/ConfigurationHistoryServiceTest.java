@@ -51,9 +51,18 @@ public class ConfigurationHistoryServiceTest {
             "sa",
             "");
     jdbc = new JdbcTemplate(dataSource);
+    jdbc.execute("create table repository(id bigint primary key, deleted boolean)");
     new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/V135__Configuration_History.sql"))
         .execute(dataSource);
+    jdbc.update(
+        "insert into configuration_history(scope, subject_id, action, before_json, after_json, created_date) values ('REPOSITORY', 99, 'UPDATE', '{}', '{}', current_timestamp)");
+    new ResourceDatabasePopulator(
+            new ClassPathResource("db/migration/V136__Integrity_Checker_Configurations.sql"))
+        .execute(dataSource);
+    assertThat(jdbc.queryForObject("select subject_id from configuration_history", Long.class))
+        .isEqualTo(99L);
+    jdbc.update("delete from configuration_history");
     factory = new LocalContainerEntityManagerFactoryBean();
     factory.setDataSource(dataSource);
     factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
@@ -91,6 +100,42 @@ public class ConfigurationHistoryServiceTest {
     SecurityContextHolder.clearContext();
     if (factory != null) factory.destroy();
     if (jdbc != null) jdbc.execute("shutdown");
+  }
+
+  @Test
+  public void namedConfigurationsHaveIndependentHistoriesEvenWhenIdsMatchRepositories() {
+    transaction.executeWithoutResult(
+        status -> {
+          service.record(
+              ConfigurationHistoryService.REPOSITORY, 7L, "UPDATE", Map.of(), Map.of("value", 1));
+          service.record(
+              ConfigurationHistoryService.INTEGRITY_CONFIGURATION,
+              7L,
+              "UPDATE",
+              Map.of(),
+              Map.of("name", "web"));
+          service.record(
+              ConfigurationHistoryService.INTEGRITY_CONFIGURATION,
+              8L,
+              "UPDATE",
+              Map.of(),
+              Map.of("name", "mobile"));
+        });
+    assertThat(service.page(ConfigurationHistoryService.INTEGRITY_CONFIGURATION, 7L, null).items())
+        .hasSize(1);
+    assertThat(
+            service
+                .page(ConfigurationHistoryService.INTEGRITY_CONFIGURATION, 7L, null)
+                .items()
+                .get(0)
+                .after()
+                .get("name")
+                .asText())
+        .isEqualTo("web");
+    assertThat(service.page(ConfigurationHistoryService.REPOSITORY, 7L, null).items()).hasSize(1);
+    assertThatThrownBy(
+            () -> service.page(ConfigurationHistoryService.INTEGRITY_CONFIGURATION, null, null))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

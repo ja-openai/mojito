@@ -25,6 +25,29 @@ export async function fetchConfigurationHistory(
     repositoryId === undefined
       ? '/api/translation-locales/history'
       : `/api/repositories/${repositoryId}/settings/history`;
+  return fetchHistoryPage(path, beforeId);
+}
+
+export const integrityConfigurationHistoryQueryKey = (configurationId: number) => [
+  'configuration-history',
+  'integrity-configuration',
+  configurationId,
+];
+
+export async function fetchIntegrityConfigurationHistory(
+  configurationId: number,
+  beforeId?: number,
+): Promise<ConfigurationHistoryPage> {
+  return fetchHistoryPage(
+    `/api/integrity-checker-configurations/${configurationId}/history`,
+    beforeId,
+  );
+}
+
+async function fetchHistoryPage(
+  path: string,
+  beforeId?: number,
+): Promise<ConfigurationHistoryPage> {
   const response = await fetch(`${path}${beforeId === undefined ? '' : `?beforeId=${beforeId}`}`, {
     credentials: 'same-origin',
   });

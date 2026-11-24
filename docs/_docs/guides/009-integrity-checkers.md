@@ -8,7 +8,18 @@ permalink: /docs/guides/integrity-checkers/
 In this guide, let's go over the integrity checkers in {{ site.mojito_green }} in detail.  Integrity checkers perform checks on the translations against the source strings and reject the translations with errors.  This prevents translations with errors from being used in localized resource files which can lead to build faiilure or errors in application.
 
 
-We use `mojito-cli` to configure integrity checkers in a repository.  Integrity checkers can be configured when you create and update repository in {{ site.mojito_green }} with `-it` parameter.  You can set integrity checker for each file extension of resource files.  For example, `-it resw:COMPOSITE_FORMAT,xlf:PRINTF_LIKE`.
+Administrators can manage reusable named configurations under **System settings → Integrity checker
+configurations** and select one in **Repository settings → Integrity checkers**. Each configuration
+maps file extensions to checker types. Edits apply to all repositories selecting that configuration;
+the editor shows the affected repositories and keeps a restorable configuration history. Selection
+replaces the active checker map while retaining the repository-specific rules for switching back.
+Existing translations are not retroactively rechecked. See [configuration settings](../refs/configurations.md#named-integrity-checker-configurations)
+for the API and inheritance behavior.
+
+The `mojito-cli` configures repository-specific integrity checkers when creating or updating a
+repository with `-it`. Select **Repository-specific checkers** before changing those rules on a
+repository linked to a named configuration. You can set integrity checkers for each file extension
+of resource files. For example, `-it resw:COMPOSITE_FORMAT,xlf:PRINTF_LIKE`.
 
 ```bash
     mojito repo-create -n MyRepo -it "properties:MESSAGE_FORMAT" -l de-DE es-ES

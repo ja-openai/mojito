@@ -77,9 +77,9 @@ public class GlobalGenerationHistoryTest {
     ConfigurationHistory global = entries.getAllValues().get(0);
     ConfigurationHistory inherited = entries.getAllValues().get(1);
     assertThat(global.getAction()).isEqualTo("GLOBAL_GENERATION_EXCLUSIONS_UPDATED");
-    assertThat(global.getRepositoryId()).isNull();
+    assertThat(global.getSubjectId()).isNull();
     assertThat(inherited.getAction()).isEqualTo("GLOBAL_GENERATION_EXCLUSIONS_INHERITED");
-    assertThat(inherited.getRepositoryId()).isEqualTo(7L);
+    assertThat(inherited.getSubjectId()).isEqualTo(7L);
     var before = json.readTree(inherited.getBeforeJson());
     var after = json.readTree(inherited.getAfterJson());
     assertThat(before.get("generationExcludedLocaleTags").isNull()).isTrue();

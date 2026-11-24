@@ -5,6 +5,8 @@ import com.box.l10n.mojito.rest.repository.RepositoryTargetLocalesResponse;
 import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
 import com.box.l10n.mojito.service.configuration.ConfigurationHistoryService;
 import com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.HistoryPage;
+import com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService;
+import com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService.Selection;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService.RepositoryContext;
 import java.util.LinkedHashMap;
@@ -22,6 +24,7 @@ public class RepositorySettingsService {
   private final AiTranslateAutomationConfigService context;
   private final RepositoryGenerationService generation;
   private final ConfigurationHistoryService history;
+  private final IntegrityCheckerConfigurationService integrity;
 
   public RepositorySettingsService(
       TranslationLocaleSettingsStore globalLocales,
@@ -29,26 +32,30 @@ public class RepositorySettingsService {
       RepositoryTargetLocalesService targetLocales,
       AiTranslateAutomationConfigService context,
       RepositoryGenerationService generation,
-      ConfigurationHistoryService history) {
+      ConfigurationHistoryService history,
+      IntegrityCheckerConfigurationService integrity) {
     this.globalLocales = globalLocales;
     this.repositories = repositories;
     this.targetLocales = targetLocales;
     this.context = context;
     this.generation = generation;
     this.history = history;
+    this.integrity = integrity;
   }
 
   public record Settings(
       RepositoryTargetLocalesResponse targetLocales,
       RepositoryContext translationContext,
-      RepositoryGenerationService.Settings generationExclusions) {}
+      RepositoryGenerationService.Settings generationExclusions,
+      IntegrityCheckerConfigurationService.Settings integrityCheckers) {}
 
   @Transactional(readOnly = true)
   public Settings getSettings(Long repositoryId) throws RepositoryWithIdNotFoundException {
     return new Settings(
         targetLocales.getTargetLocales(repositoryId),
         context.getRepositoryContext(repositoryId),
-        generation.getSettings(repositoryId));
+        generation.getSettings(repositoryId),
+        integrity.getSettings(repositoryId));
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -57,6 +64,18 @@ public class RepositorySettingsService {
       List<String> targetLocaleTags,
       String contextMode,
       List<String> generationExcludedLocaleTags)
+      throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
+    return updateSettings(
+        repositoryId, targetLocaleTags, contextMode, generationExcludedLocaleTags, null);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Settings updateSettings(
+      Long repositoryId,
+      List<String> targetLocaleTags,
+      String contextMode,
+      List<String> generationExcludedLocaleTags,
+      Selection integrityCheckers)
       throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
     globalLocales.watchLocaleTags();
     getRepository(repositoryId, true);
@@ -67,7 +86,8 @@ public class RepositorySettingsService {
         new Settings(
             targetLocales.updateOverrideWithoutHistory(repositoryId, targetLocaleTags),
             context.updateRepositoryContextWithoutHistory(repositoryId, contextMode),
-            generation.updateOverrideWithoutHistory(repositoryId, generationExcludedLocaleTags));
+            generation.updateOverrideWithoutHistory(repositoryId, generationExcludedLocaleTags),
+            integrity.updateSelectionWithoutHistory(repositoryId, integrityCheckers));
     history.record("REPOSITORY", repositoryId, "SETTINGS_UPDATED", before, snapshot(after));
     return after;
   }
@@ -85,6 +105,7 @@ public class RepositorySettingsService {
     snapshot.put("effectiveTargetLocaleTags", settings.targetLocales().targetLocaleTags());
     snapshot.put("contextMode", settings.translationContext().overrideMode());
     snapshot.putAll(RepositoryGenerationService.snapshot(settings.generationExclusions()));
+    snapshot.putAll(IntegrityCheckerConfigurationService.snapshot(settings.integrityCheckers()));
     return snapshot;
   }
 

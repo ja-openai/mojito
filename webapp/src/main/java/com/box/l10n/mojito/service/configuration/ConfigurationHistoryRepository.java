@@ -17,13 +17,13 @@ public interface ConfigurationHistoryRepository extends Repository<Configuration
       """
       select h from ConfigurationHistory h
       where h.scope = :scope
-        and ((:repositoryId is null and h.repositoryId is null) or h.repositoryId = :repositoryId)
+        and ((:subjectId is null and h.subjectId is null) or h.subjectId = :subjectId)
         and (:beforeId is null or h.id < :beforeId)
       order by h.id desc
       """)
   List<ConfigurationHistory> findPage(
       @Param("scope") String scope,
-      @Param("repositoryId") Long repositoryId,
+      @Param("subjectId") Long subjectId,
       @Param("beforeId") Long beforeId,
       Pageable pageable);
 }

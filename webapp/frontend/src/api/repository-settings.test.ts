@@ -43,6 +43,25 @@ describe('atomic repository settings API', () => {
     ).rejects.toThrow('Locale dependency prevents saving');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it.each([null, 3])(
+    'preserves an explicit integrity configuration selection %s',
+    async (configurationId) => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}));
+      vi.stubGlobal('fetch', fetchMock);
+      const update = {
+        targetLocaleTags: null,
+        contextMode: null,
+        generationExcludedLocaleTags: null,
+        integrityCheckers: { configurationId },
+      };
+      await updateRepositorySettings(7, update);
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/repositories/7/settings',
+        expect.objectContaining({ body: JSON.stringify(update) }),
+      );
+    },
+  );
 });
 
 describe('repository target locales API', () => {

@@ -814,6 +814,10 @@
   font-weight: var(--font-weight-medium);
 }
 
+.settings-history__diff td {
+  white-space: pre-line;
+}
+
 .settings-history__diff-before {
   background: color-mix(in srgb, var(--color-danger) 6%, transparent);
 }
@@ -830,4 +834,26 @@
 .settings-history__review-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+.settings-integrity-rule-list {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.settings-integrity-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.settings-integrity-rule .settings-field {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+
+.settings-integrity-rules {
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
 }

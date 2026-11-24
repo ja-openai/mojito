@@ -7,6 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ConfigurationHistoryApi from '../../api/configuration-history';
 import { fetchConfigurationHistory } from '../../api/configuration-history';
 import { fetchRepositoryGenerationExclusions } from '../../api/generation-settings';
+import type * as IntegrityConfigurationsApi from '../../api/integrity-checker-configurations';
+import {
+  fetchIntegrityCheckerConfigurations,
+  fetchRepositoryIntegrityCheckers,
+} from '../../api/integrity-checker-configurations';
 import { fetchLocales } from '../../api/locales';
 import { fetchRepositories } from '../../api/repositories';
 import {
@@ -30,6 +35,11 @@ vi.mock('../../api/repository-settings', () => ({
   updateRepositorySettings: vi.fn(),
 }));
 vi.mock('../../api/generation-settings', () => ({ fetchRepositoryGenerationExclusions: vi.fn() }));
+vi.mock('../../api/integrity-checker-configurations', async (importOriginal) => ({
+  ...(await importOriginal<typeof IntegrityConfigurationsApi>()),
+  fetchIntegrityCheckerConfigurations: vi.fn(),
+  fetchRepositoryIntegrityCheckers: vi.fn(),
+}));
 vi.mock('../../api/configuration-history', async (importOriginal) => ({
   ...(await importOriginal<typeof ConfigurationHistoryApi>()),
   fetchConfigurationHistory: vi.fn(),
@@ -69,12 +79,19 @@ function savedSettings(update: RepositorySettingsUpdate): RepositorySettings {
       effectiveSource: update.contextMode === null ? 'DEFAULT' : 'REPOSITORY',
     },
     generationExclusions: generationSettings(update.generationExcludedLocaleTags),
+    integrityCheckers: {
+      configurationId: update.integrityCheckers?.configurationId ?? null,
+      configurationName: update.integrityCheckers?.configurationId ? 'formatjs-monorepo' : null,
+      localRules: [],
+      effectiveRules: [],
+    },
   };
 }
 const defaultUpdate = {
   targetLocaleTags: ['fr', 'fr-CA'],
   contextMode: null,
   generationExcludedLocaleTags: ['fr'],
+  integrityCheckers: { configurationId: null },
 };
 const repositoryButton = () => screen.getByRole('button', { name: 'Repository' });
 const localeButton = () => screen.getByRole('button', { name: 'Target locales' });
@@ -149,6 +166,23 @@ describe('AdminRepositorySettingsPage', () => {
     );
     vi.mocked(fetchRepositoryTranslationContext).mockResolvedValue(defaultContext);
     vi.mocked(fetchRepositoryGenerationExclusions).mockResolvedValue(generationSettings());
+    vi.mocked(fetchIntegrityCheckerConfigurations).mockResolvedValue({
+      configurations: [
+        {
+          id: 3,
+          name: 'formatjs-monorepo',
+          rules: [{ assetExtension: 'json', integrityCheckerType: 'FORMATJS' }],
+          repositoryIds: [],
+        },
+      ],
+      checkerTypes: ['FORMATJS'],
+    });
+    vi.mocked(fetchRepositoryIntegrityCheckers).mockResolvedValue({
+      configurationId: null,
+      configurationName: null,
+      localRules: [{ assetExtension: 'properties', integrityCheckerType: 'MESSAGE_FORMAT' }],
+      effectiveRules: [{ assetExtension: 'properties', integrityCheckerType: 'MESSAGE_FORMAT' }],
+    });
     vi.mocked(fetchConfigurationHistory).mockResolvedValue({ items: [], nextBeforeId: null });
     vi.mocked(updateRepositorySettings).mockImplementation((_id, update) =>
       Promise.resolve(savedSettings(update)),
@@ -173,6 +207,7 @@ describe('AdminRepositorySettingsPage', () => {
       targetLocaleTags: ['fr', 'fr-CA', 'ja'],
       contextMode: 'NONE',
       generationExcludedLocaleTags: null,
+      integrityCheckers: { configurationId: null },
     });
     expect(queryClient.getQueryData(['repository-target-locales', 7])).toEqual(
       targetSettings(['fr', 'fr-CA', 'ja']),
@@ -189,6 +224,33 @@ describe('AdminRepositorySettingsPage', () => {
     });
     expect(saveButton()).toBeDisabled();
     expect(discardButton()).toBeDisabled();
+  });
+
+  it('previews a shared configuration, saves it atomically, and restores repository-specific rules', async () => {
+    await loadedPage();
+    const integrityButton = () =>
+      screen.getByRole('button', { name: 'Integrity checker configuration' });
+    expect(screen.getByRole('group', { name: 'Effective integrity checkers' })).toHaveTextContent(
+      'MESSAGE_FORMAT',
+    );
+    await chooseMode(integrityButton, 'formatjs-monorepo');
+    expect(screen.getByRole('group', { name: 'Effective integrity checkers' })).toHaveTextContent(
+      'FORMATJS',
+    );
+    expect(updateRepositorySettings).not.toHaveBeenCalled();
+    await userEvent.click(discardButton());
+    expect(integrityButton()).toHaveTextContent('Repository-specific checkers');
+    await chooseMode(integrityButton, 'formatjs-monorepo');
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
+    expect(updateRepositorySettings).toHaveBeenLastCalledWith(7, {
+      ...defaultUpdate,
+      integrityCheckers: { configurationId: 3 },
+    });
+    await chooseMode(integrityButton, 'Repository-specific checkers');
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
+    expect(updateRepositorySettings).toHaveBeenLastCalledWith(7, defaultUpdate);
   });
 
   it('preserves every draft after an atomic failure and retries the complete request', async () => {
@@ -225,6 +287,7 @@ describe('AdminRepositorySettingsPage', () => {
       targetLocaleTags: ['fr', 'fr-CA', 'ja'],
       contextMode: 'ASSET',
       generationExcludedLocaleTags: [],
+      integrityCheckers: { configurationId: null },
     };
     expect(vi.mocked(updateRepositorySettings).mock.calls).toEqual([
       [7, update],
@@ -289,6 +352,22 @@ describe('AdminRepositorySettingsPage', () => {
           .mocked(fetchRepositoryGenerationExclusions)
           .mockRejectedValueOnce(new Error('Section unavailable')),
       retry: 'Retry generation exclusions',
+    },
+    {
+      section: 'integrity',
+      fail: () =>
+        vi
+          .mocked(fetchRepositoryIntegrityCheckers)
+          .mockRejectedValueOnce(new Error('Section unavailable')),
+      retry: 'Retry integrity checkers',
+    },
+    {
+      section: 'configurations',
+      fail: () =>
+        vi
+          .mocked(fetchIntegrityCheckerConfigurations)
+          .mockRejectedValueOnce(new Error('Section unavailable')),
+      retry: 'Retry integrity checkers',
     },
   ])(
     'blocks the combined Save until $section loads successfully',
@@ -522,6 +601,42 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(discardButton());
     expect(localeModeButton()).toHaveTextContent('Use global locales');
     expect(saveButton()).toBeDisabled();
+  });
+
+  it('restores a named integrity configuration without discarding other draft fields', async () => {
+    vi.mocked(fetchConfigurationHistory).mockResolvedValue({
+      items: [
+        {
+          id: 30,
+          createdDate: '2026-01-10T12:00:00Z',
+          createdBy: 'admin@example.com',
+          action: 'SETTINGS_UPDATED',
+          before: {
+            integrityCheckerConfigurationId: 3,
+            integrityCheckerConfigurationName: 'formatjs-monorepo',
+          },
+          after: { integrityCheckerConfigurationId: null, integrityCheckerConfigurationName: null },
+        },
+      ],
+      nextBeforeId: null,
+    });
+    await loadedPage();
+    await toggleJapanese();
+    await userEvent.click(screen.getByRole('button', { name: 'View history' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore previous values' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('formatjs-monorepo');
+    await userEvent.click(screen.getByRole('button', { name: 'Use these values' }));
+    expect(
+      screen.getByRole('button', { name: 'Integrity checker configuration' }),
+    ).toHaveTextContent('formatjs-monorepo');
+    expect(updateRepositorySettings).not.toHaveBeenCalled();
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
+    expect(updateRepositorySettings).toHaveBeenLastCalledWith(7, {
+      ...defaultUpdate,
+      targetLocaleTags: ['fr', 'fr-CA', 'ja'],
+      integrityCheckers: { configurationId: 3 },
+    });
   });
 
   it.each(['ROLE_PM', 'ROLE_TRANSLATOR', 'ROLE_USER'])(

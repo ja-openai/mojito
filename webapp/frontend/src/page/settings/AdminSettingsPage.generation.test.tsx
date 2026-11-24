@@ -26,6 +26,10 @@ function renderDirectory() {
           element={<h1>Translation locales destination</h1>}
         />
         <Route path="/settings/me" element={<h1>My settings destination</h1>} />
+        <Route
+          path="/settings/system/integrity-checkers"
+          element={<h1>Integrity configurations destination</h1>}
+        />
       </Routes>
     </MemoryRouter>,
   );
@@ -73,5 +77,16 @@ describe('generation settings directory entry', () => {
     expect(
       screen.queryByRole('button', { name: /Global translation locales/ }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Integrity checker configurations/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('lets administrators open named integrity configurations', async () => {
+    renderDirectory();
+    await userEvent.click(screen.getByRole('button', { name: /Integrity checker configurations/ }));
+    expect(
+      await screen.findByRole('heading', { name: 'Integrity configurations destination' }),
+    ).toBeInTheDocument();
   });
 });

@@ -6,6 +6,7 @@ import com.box.l10n.mojito.service.drop.exporter.DropExporterType;
 import com.box.l10n.mojito.service.repository.RepositoryService;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.*;
 import java.util.HashSet;
@@ -89,6 +90,17 @@ public class Repository extends AuditableEntity {
   @JsonManagedReference
   @OneToMany(mappedBy = "repository", fetch = FetchType.EAGER)
   Set<AssetIntegrityChecker> assetIntegrityCheckers = new HashSet<>();
+
+  /** Read-only response metadata; the persisted checker collection remains the local fallback. */
+  @Transient
+  @JsonView(View.Repository.class)
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+  private Set<AssetIntegrityChecker> effectiveIntegrityCheckers;
+
+  @Transient
+  @JsonView(View.Repository.class)
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+  private String integrityCheckerConfigurationName;
 
   @OneToMany(mappedBy = "repository", fetch = FetchType.LAZY)
   @NotAudited
@@ -213,6 +225,22 @@ public class Repository extends AuditableEntity {
 
   public void setAssetIntegrityCheckers(Set<AssetIntegrityChecker> assetIntegrityCheckers) {
     this.assetIntegrityCheckers = assetIntegrityCheckers;
+  }
+
+  public Set<AssetIntegrityChecker> getEffectiveIntegrityCheckers() {
+    return effectiveIntegrityCheckers;
+  }
+
+  public void setEffectiveIntegrityCheckers(Set<AssetIntegrityChecker> effectiveIntegrityCheckers) {
+    this.effectiveIntegrityCheckers = effectiveIntegrityCheckers;
+  }
+
+  public String getIntegrityCheckerConfigurationName() {
+    return integrityCheckerConfigurationName;
+  }
+
+  public void setIntegrityCheckerConfigurationName(String integrityCheckerConfigurationName) {
+    this.integrityCheckerConfigurationName = integrityCheckerConfigurationName;
   }
 
   public Boolean getDeleted() {
