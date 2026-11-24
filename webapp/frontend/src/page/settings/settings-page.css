@@ -88,6 +88,15 @@
   min-height: 100vh;
 }
 
+.settings-subpage.settings-editor {
+  height: 100dvh;
+  min-height: 0;
+}
+
+.settings-editor > .settings-subpage__topbar {
+  flex-shrink: 0;
+}
+
 .settings-subpage__topbar {
   height: var(--app-shell-header-height);
   min-height: var(--app-shell-header-height);

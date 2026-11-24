@@ -117,7 +117,7 @@ describe('AdminGenerationSettingsPage', () => {
     renderPage();
     await waitForLoaded();
     await user.click(screen.getByRole('button', { name: 'Clear selection' }));
-    await user.click(screen.getByRole('button', { name: 'Reset draft' }));
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
 
     expect(saveButton()).toBeDisabled();
     expect(updateGenerationExcludedLocales).not.toHaveBeenCalled();

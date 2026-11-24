@@ -27,6 +27,7 @@ import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
+import { SettingsActionsFooter } from './SettingsActionsFooter';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
 const CONTEXT_OPTIONS: SingleSelectOption<RepositoryTranslationContextMode | 'DEFAULT'>[] = [
@@ -83,7 +84,6 @@ function useRepositorySetting<Saved, Value>(
     query,
     value: draft === undefined ? saved : draft,
     dirty,
-    hasDraft: draft !== undefined,
     pending: mutation.isPending,
     saved: mutation.isSuccess,
     error: mutation.error,
@@ -98,6 +98,8 @@ function useRepositorySetting<Saved, Value>(
     save() {
       if (repositoryId !== null && dirty) {
         mutation.mutate({ id: repositoryId, value: draft });
+      } else {
+        mutation.reset();
       }
     },
   };
@@ -134,58 +136,6 @@ function LoadStatus({ label, queries }: { label: string; queries: QueryStatus[] 
       Loading {label}…
     </p>
   ) : null;
-}
-
-function SectionActions({
-  label,
-  setting,
-  disabled,
-}: {
-  label: 'changes' | 'context' | 'exclusions';
-  setting: {
-    dirty: boolean;
-    hasDraft: boolean;
-    pending: boolean;
-    saved: boolean;
-    error: Error | null;
-    reset: () => void;
-    save: () => void;
-  };
-  disabled: boolean;
-}) {
-  return (
-    <>
-      <div className="settings-actions">
-        <button
-          type="button"
-          className="settings-button settings-button--primary"
-          disabled={disabled || !setting.dirty}
-          onClick={setting.save}
-        >
-          {setting.pending ? 'Saving…' : `Save ${label}`}
-        </button>
-        <button
-          type="button"
-          className="settings-button settings-button--ghost"
-          disabled={setting.pending || !setting.hasDraft}
-          onClick={setting.reset}
-        >
-          {label === 'changes' ? 'Reset draft' : `Reset ${label} draft`}
-        </button>
-      </div>
-      {setting.error ? (
-        <p className="settings-hint is-error" role="alert">
-          {setting.error.message}
-        </p>
-      ) : setting.dirty || setting.saved ? (
-        <p className="settings-hint" role="status">
-          {setting.dirty
-            ? 'You have unsaved changes.'
-            : `${label.charAt(0).toUpperCase()}${label.slice(1)} saved.`}
-        </p>
-      ) : null}
-    </>
-  );
 }
 
 export function AdminRepositorySettingsPage() {
@@ -260,224 +210,241 @@ function RepositorySettingsForm({
   const excludedTags = exclusions.value?.inherit
     ? (globalExclusions ?? [])
     : (exclusions.value?.tags ?? []);
-  const sections = [targets, context, exclusions];
-  const anySaving = sections.some((section) => section.pending);
+  const sections = [
+    { label: 'Translation locales', setting: targets },
+    { label: 'Translation context', setting: context },
+    { label: 'Generation exclusions', setting: exclusions },
+  ];
+  const dirty = sections.some(({ setting }) => setting.dirty);
+  const anySaving = sections.some(({ setting }) => setting.pending);
+  const saved = sections.filter(({ setting }) => setting.saved);
+  const errors = sections.flatMap(({ label, setting }) =>
+    setting.error ? [`Could not save ${label.toLowerCase()}. ${setting.error.message}`] : [],
+  );
+  if (errors.length) errors.push(...saved.map(({ label }) => `${label} saved.`));
 
   function changeRepository(next: number | null) {
     if (next === repositoryId || anySaving) return;
-    if (
-      sections.some((section) => section.dirty) &&
-      !window.confirm('Discard unsaved changes for this repository?')
-    )
-      return;
+    if (dirty && !window.confirm('Discard unsaved changes for this repository?')) return;
     onRepositoryChange(next);
   }
 
   return (
-    <div className="settings-subpage">
+    <div className="settings-subpage settings-editor">
       <SettingsSubpageHeader
         backTo="/settings/system"
         backLabel="Back to system settings"
         context="System settings"
         title="Repository settings"
       />
-      <div className="settings-page">
-        <div className="settings-field">
-          <span className="settings-field__label">Repository</span>
-          <RepositorySingleSelect
-            options={repositoryOptions}
-            value={repositoryId}
-            onChange={changeRepository}
-            disabled={repositories.isLoading || anySaving}
-            placeholder={repositories.isLoading ? 'Loading repositories…' : 'Select repository'}
-            buttonAriaLabel="Repository"
-            className="settings-repository-select"
-          />
-          <LoadStatus label="repositories" queries={[repositories]} />
-        </div>
-        {repositoryId === null ? (
-          <p className="settings-hint">Select a repository to configure its settings.</p>
-        ) : (
-          <>
-            <section className="settings-card" aria-labelledby="repository-locales-title">
-              <div className="settings-card__header">
-                <h2 id="repository-locales-title">Translation locales</h2>
-              </div>
-              {sourceTag && (
-                <p className="settings-hint">
-                  Source locale: {resolveLocaleName(sourceTag)} (<code>{sourceTag}</code>)
-                </p>
-              )}
-              {repository?.isGlossary ? (
-                <p className="settings-hint">
-                  Glossary repositories use their own translation locales.
-                </p>
-              ) : (
-                <>
-                  <Link to="/settings/system/translation-locales">
-                    Edit global translation locales
-                  </Link>
-                  <SingleSelectDropdown
-                    label="Translation locale list"
-                    buttonAriaLabel="Translation locale mode"
-                    options={[
-                      { value: 'GLOBAL', label: 'Use global locales' },
-                      { value: 'OVERRIDE', label: 'Override locale list' },
-                    ]}
-                    value={targets.value?.inherit ? 'GLOBAL' : 'OVERRIDE'}
-                    onChange={(mode) =>
-                      targets.edit({ inherit: mode === 'GLOBAL', tags: targets.value?.tags ?? [] })
-                    }
-                    searchable={false}
-                    disabled={targetsDisabled}
-                  />
-                </>
-              )}
-              <LocaleMultiSelect
-                label="Target locales"
-                options={localeOptions(targetTags, sourceTag)}
-                selectedTags={targetTags}
-                onChange={(tags) => targets.edit({ inherit: false, tags })}
-                disabled={targetsDisabled || targets.value?.inherit}
-                showAllSelectedSummary={false}
-              />
-              <p className="settings-hint">
-                New locales inherit from the source locale. To remove a parent locale, remove its
-                dependent locales first.
-              </p>
-              {targets.query.data && (
-                <p
-                  className="settings-hint"
-                  role="group"
-                  aria-label="Effective translation locales"
-                >
-                  {targets.dirty
-                    ? 'Target locales after saving: '
-                    : 'Effective translation locales: '}
-                  {targetTags.join(', ') || 'None'}
-                </p>
-              )}
-              <LoadStatus label="locales" queries={[targets.query, locales]} />
-              <SectionActions label="changes" setting={targets} disabled={targetsDisabled} />
-            </section>
-
-            <section className="settings-card" aria-labelledby="repository-context-title">
-              <div className="settings-card__header">
-                <h2 id="repository-context-title">Translation context</h2>
-              </div>
-              <p className="settings-hint">
-                Choose which related strings accompany manual and automated AI translation. A choice
-                on an individual request takes precedence.
-              </p>
-              <SingleSelectDropdown
-                label="Related strings"
-                buttonAriaLabel="Translation context"
-                options={CONTEXT_OPTIONS}
-                value={context.value ?? 'DEFAULT'}
-                onChange={(mode) => context.edit(mode === 'DEFAULT' ? null : mode)}
-                searchable={false}
-                disabled={contextDisabled}
-              />
-              {context.query.data && (
-                <>
+      <div className="settings-editor__scroll">
+        <div className="settings-page">
+          <div className="settings-field">
+            <span className="settings-field__label">Repository</span>
+            <RepositorySingleSelect
+              options={repositoryOptions}
+              value={repositoryId}
+              onChange={changeRepository}
+              disabled={repositories.isLoading || anySaving}
+              placeholder={repositories.isLoading ? 'Loading repositories…' : 'Select repository'}
+              buttonAriaLabel="Repository"
+              className="settings-repository-select"
+            />
+            <LoadStatus label="repositories" queries={[repositories]} />
+          </div>
+          {repositoryId === null ? (
+            <p className="settings-hint">Select a repository to configure its settings.</p>
+          ) : (
+            <>
+              <section className="settings-card" aria-labelledby="repository-locales-title">
+                <div className="settings-card__header">
+                  <h2 id="repository-locales-title">Translation locales</h2>
+                </div>
+                {sourceTag && (
                   <p className="settings-hint">
-                    Server default: {contextLabel(context.query.data.defaultMode)}.
+                    Source locale: {resolveLocaleName(sourceTag)} (<code>{sourceTag}</code>)
                   </p>
+                )}
+                {repository?.isGlossary ? (
                   <p className="settings-hint">
-                    Effective context:{' '}
-                    {contextLabel(
-                      context.query.data.overrideMode ?? context.query.data.defaultMode,
-                    )}{' '}
-                    (
-                    {context.query.data.overrideMode === null
-                      ? 'server default'
-                      : 'repository override'}
-                    ).
+                    Glossary repositories use their own translation locales.
                   </p>
-                  {context.dirty && (
-                    <p className="settings-hint">
-                      After saving: {contextLabel(context.value ?? context.query.data.defaultMode)}{' '}
-                      ({context.value === null ? 'server default' : 'repository override'}).
-                    </p>
-                  )}
-                </>
-              )}
-              <LoadStatus label="context" queries={[context.query]} />
-              <SectionActions label="context" setting={context} disabled={contextDisabled} />
-            </section>
-
-            <section className="settings-card" aria-labelledby="repository-generation-title">
-              <div className="settings-card__header">
-                <h2 id="repository-generation-title">File generation / pull</h2>
-              </div>
-              <p className="settings-hint">
-                Excluded locales remain available for translation and review. Existing generated
-                files are kept.
-              </p>
-              <div
-                className="settings-field"
-                role="group"
-                aria-label="Global generation exclusions"
-              >
-                <span className="settings-field__label">Global exclusions</span>
-                <p className="settings-hint">
-                  {globalExclusions ? globalExclusions.join(', ') || 'None' : 'Unavailable'}
-                  {' · '}
-                  <Link to="/settings/system/generation">Manage global exclusions</Link>
-                </p>
-              </div>
-              <div className="settings-field">
-                <SingleSelectDropdown
-                  label="Generation exclusion list"
-                  buttonAriaLabel="Generation exclusion mode"
-                  options={[
-                    { value: 'GLOBAL', label: 'Use global exclusions' },
-                    { value: 'OVERRIDE', label: 'Override exclusions' },
-                  ]}
-                  value={exclusions.value?.inherit ? 'GLOBAL' : 'OVERRIDE'}
-                  onChange={(mode) =>
-                    exclusions.edit({
-                      inherit: mode === 'GLOBAL',
-                      tags: exclusions.value?.tags ?? [],
-                    })
-                  }
-                  searchable={false}
-                  disabled={exclusionsDisabled}
-                />
+                ) : (
+                  <>
+                    <Link to="/settings/system/translation-locales">
+                      Edit global translation locales
+                    </Link>
+                    <SingleSelectDropdown
+                      label="Translation locale list"
+                      buttonAriaLabel="Translation locale mode"
+                      options={[
+                        { value: 'GLOBAL', label: 'Use global locales' },
+                        { value: 'OVERRIDE', label: 'Override locale list' },
+                      ]}
+                      value={targets.value?.inherit ? 'GLOBAL' : 'OVERRIDE'}
+                      onChange={(mode) =>
+                        targets.edit({
+                          inherit: mode === 'GLOBAL',
+                          tags: targets.value?.tags ?? [],
+                        })
+                      }
+                      searchable={false}
+                      disabled={targetsDisabled}
+                    />
+                  </>
+                )}
                 <LocaleMultiSelect
-                  label="Excluded locales"
-                  buttonAriaLabel="Repository generation exclusions"
-                  options={localeOptions(excludedTags)}
-                  selectedTags={excludedTags}
-                  onChange={(tags) => exclusions.edit({ inherit: false, tags })}
-                  disabled={exclusionsDisabled || exclusions.value?.inherit}
+                  label="Target locales"
+                  options={localeOptions(targetTags, sourceTag)}
+                  selectedTags={targetTags}
+                  onChange={(tags) => targets.edit({ inherit: false, tags })}
+                  disabled={targetsDisabled || targets.value?.inherit}
                   showAllSelectedSummary={false}
                 />
-              </div>
-              <div
-                className="settings-field"
-                role="group"
-                aria-label="Effective generation exclusions"
-              >
-                <span className="settings-field__label">
-                  {exclusions.dirty ? 'Effective exclusions after saving' : 'Effective exclusions'}
-                </span>
                 <p className="settings-hint">
-                  {exclusions.query.data
-                    ? [...excludedTags].sort().join(', ') || 'None'
-                    : 'Unavailable until generation settings load.'}
+                  New locales inherit from the source locale. To remove a parent locale, remove its
+                  dependent locales first.
                 </p>
-              </div>
-              <LoadStatus label="generation exclusions" queries={[exclusions.query]} />
-              <SectionActions
-                label="exclusions"
-                setting={exclusions}
-                disabled={exclusionsDisabled}
-              />
-            </section>
-          </>
-        )}
+                {targets.query.data && (
+                  <p
+                    className="settings-hint"
+                    role="group"
+                    aria-label="Effective translation locales"
+                  >
+                    {targets.dirty
+                      ? 'Target locales after saving: '
+                      : 'Effective translation locales: '}
+                    {targetTags.join(', ') || 'None'}
+                  </p>
+                )}
+                <LoadStatus label="locales" queries={[targets.query, locales]} />
+              </section>
+
+              <section className="settings-card" aria-labelledby="repository-context-title">
+                <div className="settings-card__header">
+                  <h2 id="repository-context-title">Translation context</h2>
+                </div>
+                <p className="settings-hint">
+                  Choose which related strings accompany manual and automated AI translation. A
+                  choice on an individual request takes precedence.
+                </p>
+                <SingleSelectDropdown
+                  label="Related strings"
+                  buttonAriaLabel="Translation context"
+                  options={CONTEXT_OPTIONS}
+                  value={context.value ?? 'DEFAULT'}
+                  onChange={(mode) => context.edit(mode === 'DEFAULT' ? null : mode)}
+                  searchable={false}
+                  disabled={contextDisabled}
+                />
+                {context.query.data && (
+                  <>
+                    <p className="settings-hint">
+                      Server default: {contextLabel(context.query.data.defaultMode)}.
+                    </p>
+                    <p className="settings-hint">
+                      Effective context:{' '}
+                      {contextLabel(
+                        context.query.data.overrideMode ?? context.query.data.defaultMode,
+                      )}{' '}
+                      (
+                      {context.query.data.overrideMode === null
+                        ? 'server default'
+                        : 'repository override'}
+                      ).
+                    </p>
+                    {context.dirty && (
+                      <p className="settings-hint">
+                        After saving:{' '}
+                        {contextLabel(context.value ?? context.query.data.defaultMode)} (
+                        {context.value === null ? 'server default' : 'repository override'}).
+                      </p>
+                    )}
+                  </>
+                )}
+                <LoadStatus label="context" queries={[context.query]} />
+              </section>
+
+              <section className="settings-card" aria-labelledby="repository-generation-title">
+                <div className="settings-card__header">
+                  <h2 id="repository-generation-title">File generation / pull</h2>
+                </div>
+                <p className="settings-hint">
+                  Excluded locales remain available for translation and review. Existing generated
+                  files are kept.
+                </p>
+                <div
+                  className="settings-field"
+                  role="group"
+                  aria-label="Global generation exclusions"
+                >
+                  <span className="settings-field__label">Global exclusions</span>
+                  <p className="settings-hint">
+                    {globalExclusions ? globalExclusions.join(', ') || 'None' : 'Unavailable'}
+                    {' · '}
+                    <Link to="/settings/system/generation">Manage global exclusions</Link>
+                  </p>
+                </div>
+                <div className="settings-field">
+                  <SingleSelectDropdown
+                    label="Generation exclusion list"
+                    buttonAriaLabel="Generation exclusion mode"
+                    options={[
+                      { value: 'GLOBAL', label: 'Use global exclusions' },
+                      { value: 'OVERRIDE', label: 'Override exclusions' },
+                    ]}
+                    value={exclusions.value?.inherit ? 'GLOBAL' : 'OVERRIDE'}
+                    onChange={(mode) =>
+                      exclusions.edit({
+                        inherit: mode === 'GLOBAL',
+                        tags: exclusions.value?.tags ?? [],
+                      })
+                    }
+                    searchable={false}
+                    disabled={exclusionsDisabled}
+                  />
+                  <LocaleMultiSelect
+                    label="Excluded locales"
+                    buttonAriaLabel="Repository generation exclusions"
+                    options={localeOptions(excludedTags)}
+                    selectedTags={excludedTags}
+                    onChange={(tags) => exclusions.edit({ inherit: false, tags })}
+                    disabled={exclusionsDisabled || exclusions.value?.inherit}
+                    showAllSelectedSummary={false}
+                  />
+                </div>
+                <div
+                  className="settings-field"
+                  role="group"
+                  aria-label="Effective generation exclusions"
+                >
+                  <span className="settings-field__label">
+                    {exclusions.dirty
+                      ? 'Effective exclusions after saving'
+                      : 'Effective exclusions'}
+                  </span>
+                  <p className="settings-hint">
+                    {exclusions.query.data
+                      ? [...excludedTags].sort().join(', ') || 'None'
+                      : 'Unavailable until generation settings load.'}
+                  </p>
+                </div>
+                <LoadStatus label="generation exclusions" queries={[exclusions.query]} />
+              </section>
+            </>
+          )}
+        </div>
       </div>
+      {repositoryId !== null && (
+        <SettingsActionsFooter
+          dirty={dirty}
+          pending={anySaving}
+          saved={saved.length > 0}
+          error={errors.join(' ')}
+          onSave={() => sections.forEach(({ setting }) => setting.save())}
+          onDiscard={() => sections.forEach(({ setting }) => setting.reset())}
+        />
+      )}
     </div>
   );
 }

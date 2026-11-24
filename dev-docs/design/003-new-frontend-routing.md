@@ -75,7 +75,8 @@ Repository settings
 
 - `/settings/system/repositories` is the admin entry point for repository configuration. It uses
   one repository selector for translation locales, translation context, and file-generation exclusions.
-  Each section saves independently. Switching repositories prompts before discarding an unsaved draft.
+  One Save changes button submits edited sections. If a section fails, its edits stay in the draft
+  for retry. Switching repositories prompts before discarding an unsaved draft.
 - `/settings/system/translation-locales` holds the global target locale list. Repository settings
   lets administrators inherit global targets or specify a replacement list. The same choices
   apply independently to file-generation exclusions.

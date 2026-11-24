@@ -188,8 +188,8 @@ describe('AdminRepositorySettingsPage', () => {
     ).not.toBeInTheDocument();
     expect(localeButton()).toBeEnabled();
     await chooseGenerationMode('Use global exclusions');
-    await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
-    await screen.findByText('Exclusions saved.');
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
     expect(updateRepositoryGenerationExclusionOverride).toHaveBeenCalledWith(7, null);
     expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
   });
@@ -199,8 +199,11 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(localeButton());
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await userEvent.click(localeButton());
-    await userEvent.click(screen.getByRole('button', { name: 'Reset draft' }));
+    await chooseContext('Same asset');
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(saveButton()).toBeDisabled();
+    expect(contextButton()).toHaveTextContent('Use server default');
+    expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
     expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     await userEvent.click(localeButton());
     expect(french()).toBeChecked();
@@ -282,7 +285,7 @@ describe('AdminRepositorySettingsPage', () => {
     expect(japanese()).toBeChecked();
     expect(canadianFrench()).not.toBeChecked();
     await userEvent.click(localeButton());
-    await userEvent.click(screen.getByRole('button', { name: 'Reset draft' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(localeModeButton()).toHaveTextContent('Use global locales');
     expect(localeButton()).toBeDisabled();
     expect(screen.getByRole('group', { name: 'Effective translation locales' })).toHaveTextContent(
@@ -402,7 +405,7 @@ describe('AdminRepositorySettingsPage', () => {
     ]);
   });
 
-  it('prevents repository switching while saving', async () => {
+  it('keeps a new context edit made while target locales are saving', async () => {
     let finishSave!: (settings: RepositoryTargetLocales) => void;
     vi.mocked(updateRepositoryTargetLocaleOverride).mockReturnValue(
       new Promise((resolve) => {
@@ -416,10 +419,15 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(saveButton());
     expect(repositoryButton()).toBeDisabled();
     expect(localeButton()).toBeDisabled();
+    await chooseContext('Same asset');
+    expect(saveButton()).toBeDisabled();
     act(() => {
       finishSave(targetSettings(['fr', 'fr-CA', 'ja']));
     });
     await waitFor(() => expect(repositoryButton()).toBeEnabled());
+    expect(contextButton()).toHaveTextContent('Same asset');
+    expect(saveButton()).toBeEnabled();
+    expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
   });
 
   it('preserves a draft when saved data refreshes, and resets to the latest saved list', async () => {
@@ -432,7 +440,7 @@ describe('AdminRepositorySettingsPage', () => {
     expect(canadianFrench()).toBeChecked();
     expect(japanese()).toBeChecked();
     await userEvent.click(localeButton());
-    await userEvent.click(screen.getByRole('button', { name: 'Reset draft' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     await userEvent.click(localeButton());
     expect(french()).toBeChecked();
     expect(canadianFrench()).not.toBeChecked();
@@ -445,21 +453,18 @@ describe('AdminRepositorySettingsPage', () => {
     expect(screen.getByText(/Effective context:/)).toHaveTextContent(
       'Shared usage paths within this asset (server default)',
     );
-    await userEvent.click(localeButton());
-    await userEvent.click(japanese());
-    await userEvent.click(localeButton());
     await chooseContext('No related strings');
     expect(screen.getByText(/After saving:/)).toHaveTextContent(
       'No related strings (repository override)',
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Save context' }));
-    await screen.findByText('Context saved.');
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
     expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, 'NONE');
     expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
-    expect(saveButton()).toBeEnabled();
+    expect(saveButton()).toBeDisabled();
     await chooseContext('Use server default');
-    await userEvent.click(screen.getByRole('button', { name: 'Save context' }));
+    await userEvent.click(saveButton());
     await waitFor(() =>
       expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, null),
     );
@@ -497,8 +502,8 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(exclusionsButton());
     expect(effective).toHaveTextContent('Effective exclusions after saving');
     expect(effective).toHaveTextContent('fr, ja, pt');
-    await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
-    await screen.findByText('Exclusions saved.');
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
     expect(updateRepositoryGenerationExclusionOverride).toHaveBeenLastCalledWith(7, [
       'ja',
       'pt',
@@ -509,7 +514,7 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(exclusionsButton());
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await userEvent.click(exclusionsButton());
-    await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
+    await userEvent.click(saveButton());
     await waitFor(() =>
       expect(updateRepositoryGenerationExclusionOverride).toHaveBeenLastCalledWith(7, []),
     );
@@ -550,13 +555,13 @@ describe('AdminRepositorySettingsPage', () => {
     expect(screen.getByRole('checkbox', { name: /^English\s*en\b/ })).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await userEvent.click(exclusionsButton());
-    await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
+    await userEvent.click(saveButton());
     await waitFor(() =>
       expect(updateRepositoryGenerationExclusionOverride).toHaveBeenLastCalledWith(7, []),
     );
     expect(effective).toHaveTextContent('None');
     await chooseGenerationMode('Use global exclusions');
-    await userEvent.click(screen.getByRole('button', { name: 'Save exclusions' }));
+    await userEvent.click(saveButton());
     await waitFor(() =>
       expect(updateRepositoryGenerationExclusionOverride).toHaveBeenLastCalledWith(7, null),
     );
@@ -579,7 +584,7 @@ describe('AdminRepositorySettingsPage', () => {
         screen.getByRole('group', { name: 'Effective generation exclusions' }),
       ).toHaveTextContent('fr'),
     );
-    expect(screen.getByRole('button', { name: 'Save exclusions' })).toBeDisabled();
+    expect(saveButton()).toBeDisabled();
     await chooseGenerationMode('Override exclusions');
     await userEvent.click(exclusionsButton());
     await userEvent.click(japanese());
@@ -597,7 +602,7 @@ describe('AdminRepositorySettingsPage', () => {
     expect(japanese()).toBeChecked();
     expect(canadianFrench()).not.toBeChecked();
     await userEvent.click(exclusionsButton());
-    await userEvent.click(screen.getByRole('button', { name: 'Reset exclusions draft' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(generationModeButton()).toHaveTextContent('Use global exclusions');
     expect(exclusionsButton()).toBeDisabled();
     expect(
@@ -625,21 +630,27 @@ describe('AdminRepositorySettingsPage', () => {
       await chooseRepository('Second repository');
       await waitFor(() => expect(contextButton()).toBeEnabled());
       expect(contextButton()).toHaveTextContent('Use server default');
-      expect(screen.getByRole('button', { name: 'Save exclusions' })).toBeDisabled();
+      expect(saveButton()).toBeDisabled();
     },
   );
 
-  it('keeps a failed context edit available for retry', async () => {
+  it('saves changed sections together and retries only the failed draft', async () => {
     vi.mocked(updateRepositoryTranslationContext).mockRejectedValueOnce(new Error('Save failed'));
     await loadedPage();
+    await chooseLocaleMode('Use global locales');
     await chooseContext('Shared ID prefix within this asset');
-    const save = screen.getByRole('button', { name: 'Save context' });
-    await userEvent.click(save);
-    await screen.findByText('Save failed');
+    await userEvent.click(saveButton());
+    const alert = await screen.findByText(/Could not save translation context/);
+    expect(alert).toHaveTextContent('Save failed');
+    expect(alert).toHaveTextContent('Translation locales saved.');
+    expect(updateRepositoryTargetLocaleOverride).toHaveBeenCalledWith(7, null);
     expect(contextButton()).toHaveTextContent('Shared ID prefix within this asset');
-    await userEvent.click(save);
-    await screen.findByText('Context saved.');
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
+    expect(updateRepositoryTranslationContext).toHaveBeenCalledTimes(2);
     expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, 'ID_PREFIX');
+    expect(updateRepositoryTargetLocaleOverride).toHaveBeenCalledOnce();
+    expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
   });
 
   it.each(['ROLE_PM', 'ROLE_TRANSLATOR', 'ROLE_USER'])(

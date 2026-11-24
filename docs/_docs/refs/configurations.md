@@ -155,7 +155,7 @@ to inherit, or supply an array to replace the list. The original array PUT at
 
 AI Translate uses `USAGES` for every repository by default. Configure repository overrides under
 **Settings → System → Repository settings → Translation context**. Select a repository, choose its
-mode and save that section. **Use server default** clears the override. The choice applies to the
+mode and click **Save changes**. **Use server default** clears the override. The choice applies to the
 next request, including for repositories outside the automation scope.
 
 Admins can read one repository's `overrideMode` and `defaultMode` with

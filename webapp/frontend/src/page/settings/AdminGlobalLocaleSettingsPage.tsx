@@ -18,6 +18,7 @@ import { REPOSITORIES_QUERY_KEY } from '../../hooks/useRepositories';
 import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
+import { SettingsActionsFooter } from './SettingsActionsFooter';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
 const LOCALE_SETTINGS = {
@@ -91,103 +92,88 @@ function LocaleSettingsForm({ setting }: { setting: LocaleSetting }) {
   }
 
   return (
-    <div className="settings-subpage">
+    <div className="settings-subpage settings-editor">
       <SettingsSubpageHeader
         backTo="/settings/system"
         backLabel="Back to system settings"
         context="System settings"
         title={config.title}
       />
-      <div className="settings-page">
-        <section className="settings-card" aria-labelledby="locale-list-title">
-          <div className="settings-card__header">
-            <h2 id="locale-list-title">{config.label}</h2>
-          </div>
-          <p className="settings-page__hint">{config.description}</p>
-          {setting === 'generation' && (
-            <p className="settings-hint is-warning">
-              Parallel pulls skip excluded locales. Other pulls fail if they request an excluded
-              locale.
-            </p>
-          )}
-          <div className="settings-field">
-            <LocaleMultiSelect
-              label={config.label}
-              buttonAriaLabel={config.label}
-              options={options}
-              selectedTags={selectedTags}
-              onChange={changeSelection}
-              disabled={disabled}
-              showAllSelectedSummary={false}
-            />
-            <p className="settings-hint">{config.hint}</p>
-          </div>
-          {settings.isLoading || locales.isLoading ? (
-            <p className="settings-hint" role="status">
-              Loading locales…
-            </p>
-          ) : null}
-          {settings.isError || locales.isError ? (
-            <div className="settings-field">
-              <p className="settings-hint is-error" role="alert">
-                {settings.error?.message ?? locales.error?.message ?? 'Could not load settings.'}
-              </p>
-              <div className="settings-actions">
-                <button
-                  type="button"
-                  className="settings-button settings-button--ghost"
-                  disabled={settings.isFetching || locales.isFetching || save.isPending}
-                  onClick={() => {
-                    if (settings.isError) void settings.refetch();
-                    if (locales.isError) void locales.refetch();
-                  }}
-                >
-                  Retry
-                </button>
-              </div>
+      <div className="settings-editor__scroll">
+        <div className="settings-page">
+          <section className="settings-card" aria-labelledby="locale-list-title">
+            <div className="settings-card__header">
+              <h2 id="locale-list-title">{config.label}</h2>
             </div>
-          ) : null}
-          {save.isError ? (
-            <p className="settings-hint is-error" role="alert">
-              {save.error.message}
-            </p>
-          ) : null}
-          <div className="settings-actions settings-actions--wrap">
-            <button
-              type="button"
-              className="settings-button settings-button--primary"
-              disabled={disabled || !dirty}
-              onClick={() => save.mutate(selectedTags)}
-            >
-              {save.isPending ? 'Saving…' : 'Save changes'}
-            </button>
-            <button
-              type="button"
-              className="settings-button settings-button--ghost"
-              disabled={disabled || draft === null}
-              onClick={() => {
-                setDraft(null);
-                save.reset();
-              }}
-            >
-              Reset draft
-            </button>
-            <button
-              type="button"
-              className="settings-button settings-button--ghost"
-              disabled={disabled || selectedTags.length === 0}
-              onClick={() => changeSelection([])}
-            >
-              Clear selection
-            </button>
-          </div>
-          {save.isSuccess || dirty ? (
-            <p className="settings-hint" role="status">
-              {dirty ? 'You have unsaved changes.' : 'Changes saved.'}
-            </p>
-          ) : null}
-        </section>
+            <p className="settings-page__hint">{config.description}</p>
+            {setting === 'generation' && (
+              <p className="settings-hint is-warning">
+                Parallel pulls skip excluded locales. Other pulls fail if they request an excluded
+                locale.
+              </p>
+            )}
+            <div className="settings-field">
+              <LocaleMultiSelect
+                label={config.label}
+                buttonAriaLabel={config.label}
+                options={options}
+                selectedTags={selectedTags}
+                onChange={changeSelection}
+                disabled={disabled}
+                showAllSelectedSummary={false}
+              />
+              <p className="settings-hint">{config.hint}</p>
+            </div>
+            {settings.isLoading || locales.isLoading ? (
+              <p className="settings-hint" role="status">
+                Loading locales…
+              </p>
+            ) : null}
+            {settings.isError || locales.isError ? (
+              <div className="settings-field">
+                <p className="settings-hint is-error" role="alert">
+                  {settings.error?.message ?? locales.error?.message ?? 'Could not load settings.'}
+                </p>
+                <div className="settings-actions">
+                  <button
+                    type="button"
+                    className="settings-button settings-button--ghost"
+                    disabled={settings.isFetching || locales.isFetching || save.isPending}
+                    onClick={() => {
+                      if (settings.isError) void settings.refetch();
+                      if (locales.isError) void locales.refetch();
+                    }}
+                  >
+                    Retry
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            <div className="settings-actions">
+              <button
+                type="button"
+                className="settings-button settings-button--ghost"
+                disabled={disabled || selectedTags.length === 0}
+                onClick={() => changeSelection([])}
+              >
+                Clear selection
+              </button>
+            </div>
+          </section>
+        </div>
       </div>
+      <SettingsActionsFooter
+        dirty={dirty}
+        pending={save.isPending}
+        saved={save.isSuccess}
+        error={save.error?.message}
+        saveDisabled={disabled}
+        onSave={() => save.mutate(selectedTags)}
+        onDiscard={() => {
+          setDraft(null);
+          save.reset();
+        }}
+      />
     </div>
   );
 }
