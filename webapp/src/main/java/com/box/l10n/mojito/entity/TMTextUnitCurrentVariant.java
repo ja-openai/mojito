@@ -2,7 +2,10 @@ package com.box.l10n.mojito.entity;
 
 import com.box.l10n.mojito.entity.security.user.User;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Index;
@@ -46,6 +49,19 @@ import org.springframework.data.annotation.CreatedBy;
           attributeNodes = {@NamedAttributeNode("tmTextUnitVariantComments")})
     })
 public class TMTextUnitCurrentVariant extends AuditableEntity {
+
+  @Enumerated(EnumType.STRING)
+  @org.hibernate.annotations.ColumnDefault("'NORMAL'")
+  @Column(name = "update_policy", nullable = false, length = 32)
+  private TranslationUpdatePolicy updatePolicy = TranslationUpdatePolicy.NORMAL;
+
+  public TranslationUpdatePolicy getUpdatePolicy() {
+    return updatePolicy == null ? TranslationUpdatePolicy.NORMAL : updatePolicy;
+  }
+
+  public void setUpdatePolicy(TranslationUpdatePolicy updatePolicy) {
+    this.updatePolicy = java.util.Objects.requireNonNull(updatePolicy);
+  }
 
   // This field has been added to be able to rollback a TM to a previous state.
   // Without this field, it would not be possible to filter on a TM, as Envers does not support

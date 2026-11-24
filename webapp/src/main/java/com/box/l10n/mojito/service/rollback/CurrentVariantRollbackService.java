@@ -6,17 +6,23 @@ import com.box.l10n.mojito.entity.TMTextUnitCurrentVariant;
 import com.box.l10n.mojito.entity.TMTextUnitCurrentVariant_;
 import com.box.l10n.mojito.entity.TMTextUnit_;
 import com.box.l10n.mojito.entity.TM_;
+import com.box.l10n.mojito.entity.TranslationUpdatePolicy;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitUpdatePolicyService;
 import com.google.common.base.Preconditions;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.Query;
 import jakarta.persistence.criteria.CriteriaBuilder;
-import jakarta.persistence.criteria.CriteriaDelete;
+import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeSet;
 import org.hibernate.envers.AuditReader;
 import org.hibernate.envers.AuditReaderFactory;
 import org.hibernate.envers.query.AuditEntity;
@@ -40,6 +46,8 @@ public class CurrentVariantRollbackService {
 
   @Autowired TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
 
+  @Autowired TMTextUnitUpdatePolicyService updatePolicyService;
+
   /**
    * Rollbacks the current variants of the given TM to the state at the given date.
    *
@@ -48,6 +56,7 @@ public class CurrentVariantRollbackService {
    * @param tmId ID of the TM the {@link TMTextUnitCurrentVariant}s to be rolled back should belong
    *     to
    */
+  @Transactional
   public void rollbackCurrentVariantsFromTMToDate(ZonedDateTime rollbackDateTime, Long tmId) {
     rollbackCurrentVariantsFromTMToDate(
         rollbackDateTime, tmId, new CurrentVariantRollbackParameters());
@@ -69,44 +78,50 @@ public class CurrentVariantRollbackService {
 
     Preconditions.checkNotNull(extraParameters, "Extra parameters should not be null");
 
-    deleteExistingCurrentVariants(tmId, extraParameters);
-    addCurrentVariantsAsOfRollbackDate(rollbackDateTime, tmId, extraParameters);
+    Map<TranslationKey, TMTextUnitCurrentVariant> historicalVariants = new LinkedHashMap<>();
+    for (var historical : findHistoricalVariants(rollbackDateTime, tmId, extraParameters)) {
+      historicalVariants.put(key(historical), historical);
+    }
+    var keys =
+        new TreeSet<>(
+            Comparator.comparing(TranslationKey::textUnitId)
+                .thenComparing(TranslationKey::localeId));
+    keys.addAll(historicalVariants.keySet());
+    findCurrentVariants(tmId, extraParameters).forEach(current -> keys.add(key(current)));
+
+    // The policy belongs to the present translation, not the historical target being restored.
+    // Lock and reread each row before applying the rollback so policy changes cannot race it.
+    for (var key : keys) {
+      var current = updatePolicyService.lockCurrent(key.textUnitId(), key.localeId());
+      var policy = TMTextUnitUpdatePolicyService.policy(current);
+      if (policy == TranslationUpdatePolicy.READ_ONLY) {
+        continue;
+      }
+      var historical = historicalVariants.get(key);
+      if (historical == null) {
+        if (current == null) continue;
+        if (policy == TranslationUpdatePolicy.NORMAL) {
+          tmTextUnitCurrentVariantRepository.delete(current);
+        } else if (current.getTmTextUnitVariant() != null) {
+          current.setTmTextUnitVariant(null);
+          tmTextUnitCurrentVariantRepository.save(current);
+        }
+      } else if (current == null) {
+        // Historical policies must not be resurrected by a target rollback.
+        tmTextUnitCurrentVariantRepository.save(copyAsNewCurrentVariant(historical));
+      } else if (!Objects.equals(variantId(current), variantId(historical))) {
+        current.setTmTextUnitVariant(historical.getTmTextUnitVariant());
+        tmTextUnitCurrentVariantRepository.save(current);
+      }
+    }
   }
 
-  /**
-   * Deletes the {@link com.box.l10n.mojito.entity.TMTextUnitCurrentVariant}s based on the given
-   * parameters. These variants will be recreated later in the same state as at the rollback date.
-   *
-   * @param tmId ID of the TM the {@link TMTextUnitCurrentVariant}s to be rolled back should belong
-   *     to
-   * @param extraParameters Extra parameters to filter what to rollback
-   */
-  protected void deleteExistingCurrentVariants(
+  protected List<TMTextUnitCurrentVariant> findCurrentVariants(
       Long tmId, CurrentVariantRollbackParameters extraParameters) {
-
-    logger.debug("Deleting tmTextUnitCurrentVariants for the TM {}", tmId);
-
-    Query deleteQuery = buildDeleteQuery(tmId, extraParameters);
-    deleteQuery.executeUpdate();
-  }
-
-  /**
-   * Builds the query to delete {@link com.box.l10n.mojito.entity.TMTextUnitCurrentVariant}s that
-   * will be rolled back
-   *
-   * @param tmId ID of the TM the {@link TMTextUnitCurrentVariant}s to be rolled back should belong
-   *     to
-   * @param extraParameters Extra parameters to filter what to rollback
-   * @return The delete query
-   */
-  protected Query buildDeleteQuery(Long tmId, CurrentVariantRollbackParameters extraParameters) {
-
-    logger.trace("Building the delete tmTextUnitCurrentVariants query");
-
     CriteriaBuilder criteriaBuilder = entityManager.getCriteriaBuilder();
-    CriteriaDelete<TMTextUnitCurrentVariant> deleteCriteria =
-        criteriaBuilder.createCriteriaDelete(TMTextUnitCurrentVariant.class);
-    Root<TMTextUnitCurrentVariant> root = deleteCriteria.from(TMTextUnitCurrentVariant.class);
+    CriteriaQuery<TMTextUnitCurrentVariant> criteria =
+        criteriaBuilder.createQuery(TMTextUnitCurrentVariant.class);
+    Root<TMTextUnitCurrentVariant> root = criteria.from(TMTextUnitCurrentVariant.class);
 
     List<Predicate> predicates = new ArrayList<>();
 
@@ -132,31 +147,25 @@ public class CurrentVariantRollbackService {
       predicates.add(tmTextUnitPredicate);
     }
 
-    deleteCriteria.where(predicates.toArray(new Predicate[predicates.size()]));
+    criteria.where(predicates.toArray(new Predicate[0]));
 
-    return entityManager.createQuery(deleteCriteria);
+    return entityManager.createQuery(criteria).getResultList();
   }
 
-  /**
-   * Deletes the {@link com.box.l10n.mojito.entity.TMTextUnitCurrentVariant}s based on the given
-   * parameters. These variants will be recreated later in the same state as at the rollback date.
-   *
-   * @param rollbackDateTime Date at which the {@link TMTextUnitCurrentVariant}s will be rollbacked
-   *     to
-   * @param tmId ID of the TM the {@link TMTextUnitCurrentVariant}s to be rolled back should belong
-   *     to
-   * @param extraParameters Extra parameters to filter what to rollback
-   */
-  protected void addCurrentVariantsAsOfRollbackDate(
+  protected List<TMTextUnitCurrentVariant> findHistoricalVariants(
       ZonedDateTime rollbackDateTime, Long tmId, CurrentVariantRollbackParameters extraParameters) {
-
-    logger.debug("Adding back TMTextUnitCurrentVariants as of {}", rollbackDateTime);
-
     AuditQuery auditQuery = buildInsertAuditQuery(rollbackDateTime, tmId, extraParameters);
-    List<TMTextUnitCurrentVariant> tmTextUnitCurrentVariantsToAdd =
-        (List<TMTextUnitCurrentVariant>) auditQuery.getResultList();
-    tmTextUnitCurrentVariantRepository.saveAll(
-        tmTextUnitCurrentVariantsToAdd.stream().map(this::copyAsNewCurrentVariant).toList());
+    return (List<TMTextUnitCurrentVariant>) auditQuery.getResultList();
+  }
+
+  private record TranslationKey(Long textUnitId, Long localeId) {}
+
+  private static TranslationKey key(TMTextUnitCurrentVariant variant) {
+    return new TranslationKey(variant.getTmTextUnit().getId(), variant.getLocale().getId());
+  }
+
+  private static Long variantId(TMTextUnitCurrentVariant current) {
+    return current.getTmTextUnitVariant() == null ? null : current.getTmTextUnitVariant().getId();
   }
 
   private TMTextUnitCurrentVariant copyAsNewCurrentVariant(
@@ -205,18 +214,20 @@ public class CurrentVariantRollbackService {
 
     List<Long> localeIdsToRollback = extraParameters.getLocaleIds();
     if (localeIdsToRollback != null && !localeIdsToRollback.isEmpty()) {
-      // Using "in" does not work with relatedId() nor property() so using loop instead
+      var locales = AuditEntity.disjunction();
       for (Long localeIdToRollback : localeIdsToRollback) {
-        auditQuery.add(AuditEntity.relatedId("locale").eq(localeIdToRollback));
+        locales.add(AuditEntity.relatedId("locale").eq(localeIdToRollback));
       }
+      auditQuery.add(locales);
     }
 
     List<Long> tmTextUnitIdsToRollback = extraParameters.getTmTextUnitIds();
     if (tmTextUnitIdsToRollback != null && !tmTextUnitIdsToRollback.isEmpty()) {
-      // Using "in" does not work with relatedId() nor property() so using loop instead
+      var textUnits = AuditEntity.disjunction();
       for (Long tmTextUnitIdToRollback : tmTextUnitIdsToRollback) {
-        auditQuery.add(AuditEntity.relatedId("tmTextUnit").eq(tmTextUnitIdToRollback));
+        textUnits.add(AuditEntity.relatedId("tmTextUnit").eq(tmTextUnitIdToRollback));
       }
+      auditQuery.add(textUnits);
     }
 
     return auditQuery;

@@ -16,6 +16,16 @@ public class AddTMTextUnitCurrentVariantResult {
 
   TMTextUnitCurrentVariant tmTextUnitCurrentVariant;
 
+  private boolean skippedByUpdatePolicy;
+
+  public boolean isSkippedByUpdatePolicy() {
+    return skippedByUpdatePolicy;
+  }
+
+  public void setSkippedByUpdatePolicy(boolean skippedByUpdatePolicy) {
+    this.skippedByUpdatePolicy = skippedByUpdatePolicy;
+  }
+
   public AddTMTextUnitCurrentVariantResult(
       boolean tmTextUnitCurrentVariantUpdated, TMTextUnitCurrentVariant tmTextUnitCurrentVariant) {
     this.tmTextUnitCurrentVariantUpdated = tmTextUnitCurrentVariantUpdated;

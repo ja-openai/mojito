@@ -285,8 +285,13 @@ public class BulkImportLineageService {
     try {
       List<OutputTextUnit> outputTextUnits = createOutputTextUnits(textUnits, importResults);
 
-      run.setImportedCount(importResults.size());
-      run.setSkippedCount(textUnits.size() - importResults.size());
+      int importedCount =
+          (int)
+              importResults.stream()
+                  .filter(r -> !r.addTMTextUnitCurrentVariantResult().isSkippedByUpdatePolicy())
+                  .count();
+      run.setImportedCount(importedCount);
+      run.setSkippedCount(textUnits.size() - importedCount);
       String outputBlobName = run.getRunId() + "/output.json";
       OutputPayload outputPayload =
           new OutputPayload(
@@ -441,8 +446,13 @@ public class BulkImportLineageService {
                 currentVariant.getTmTextUnit().getId(),
                 getTextUnitName(textUnit),
                 result.previousTmTextUnitVariantId(),
-                currentVariant.getTmTextUnitVariant().getId(),
-                OutputStatus.IMPORTED.name(),
+                result.addTMTextUnitCurrentVariantResult().isSkippedByUpdatePolicy()
+                        || currentVariant.getTmTextUnitVariant() == null
+                    ? null
+                    : currentVariant.getTmTextUnitVariant().getId(),
+                result.addTMTextUnitCurrentVariantResult().isSkippedByUpdatePolicy()
+                    ? OutputStatus.SKIPPED.name()
+                    : OutputStatus.IMPORTED.name(),
                 normalizeIdentity(textUnit.getTranslatorIdentity()),
                 normalizeIdentity(textUnit.getReviewerIdentity())));
       } else if (tmTextUnitId != null) {

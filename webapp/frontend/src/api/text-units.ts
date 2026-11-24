@@ -28,6 +28,15 @@ export type TextSearch = {
 // Backend-defined status values for a translation variant.
 // Note: untranslated rows can still appear in results, but will have `target: null` (and `status` may be null/undefined).
 export type ApiTextUnitStatus = 'APPROVED' | 'REVIEW_NEEDED' | 'TRANSLATION_NEEDED';
+export type TranslationUpdatePolicy = 'NORMAL' | 'PRESERVE' | 'READ_ONLY';
+export type ApiTranslationUpdatePolicy = {
+  tmTextUnitId: number;
+  localeId: number;
+  updatePolicy: TranslationUpdatePolicy;
+};
+export type SaveTranslationUpdatePolicyRequest = ApiTranslationUpdatePolicy & {
+  expectedUpdatePolicy: TranslationUpdatePolicy;
+};
 export type GlossaryStatusFilter = 'ALL' | 'APPROVED' | 'CANDIDATE' | 'REJECTED' | 'DEPRECATED';
 
 export type ApiTextUnit = {
@@ -302,6 +311,28 @@ export async function fetchSourceTextUnit(tmTextUnitId: number): Promise<ApiText
 
 export async function saveTextUnit(request: SaveTextUnitRequest): Promise<ApiTextUnit> {
   return postJson<ApiTextUnit>('/api/textunits', request);
+}
+
+export async function fetchTranslationUpdatePolicy(
+  tmTextUnitId: number,
+  localeId: number,
+): Promise<ApiTranslationUpdatePolicy> {
+  return getJson<ApiTranslationUpdatePolicy>(
+    `/api/textunits/${tmTextUnitId}/update-policy?localeId=${localeId}`,
+  );
+}
+
+export async function saveTranslationUpdatePolicy({
+  tmTextUnitId,
+  localeId,
+  expectedUpdatePolicy,
+  updatePolicy,
+}: SaveTranslationUpdatePolicyRequest): Promise<ApiTranslationUpdatePolicy> {
+  return writeJson<ApiTranslationUpdatePolicy>(
+    `/api/textunits/${tmTextUnitId}/update-policy?localeId=${localeId}`,
+    { expectedUpdatePolicy, updatePolicy },
+    'PUT',
+  );
 }
 
 export async function deleteTextUnitCurrentVariant(
@@ -607,8 +638,16 @@ async function pollForHybridResults(pollingToken: {
 }
 
 async function postJson<TResponse>(url: string, body: unknown): Promise<TResponse> {
+  return writeJson<TResponse>(url, body, 'POST');
+}
+
+async function writeJson<TResponse>(
+  url: string,
+  body: unknown,
+  method: 'POST' | 'PUT',
+): Promise<TResponse> {
   const response = await fetch(url, {
-    method: 'POST',
+    method,
     credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',

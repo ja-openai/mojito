@@ -24,6 +24,7 @@ import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcherParameters;
 import com.google.common.base.Predicate;
 import com.google.common.collect.Iterables;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -179,7 +180,12 @@ public class LeveragingService {
 
   void copyTranslationBetweenTextUnits(Map<Long, Long> sourceToTargetTmTextUnitId) {
     if (sourceToTargetTmTextUnitId != null) {
-      for (Map.Entry<Long, Long> sourceToTargetTmTextUnit : sourceToTargetTmTextUnitId.entrySet()) {
+      for (Map.Entry<Long, Long> sourceToTargetTmTextUnit :
+          sourceToTargetTmTextUnitId.entrySet().stream()
+              .sorted(
+                  Map.Entry.<Long, Long>comparingByValue()
+                      .thenComparing(Map.Entry.comparingByKey()))
+              .toList()) {
         copyTranslationsBetweenTextUnits(
             sourceToTargetTmTextUnit.getKey(), sourceToTargetTmTextUnit.getValue());
       }
@@ -197,9 +203,10 @@ public class LeveragingService {
     textUnitSearcherParameters.setStatusFilter(StatusFilter.TRANSLATED_AND_NOT_REJECTED);
     List<TextUnitDTO> textUnitDTOS = textUnitSearcher.search(textUnitSearcherParameters);
 
-    for (TextUnitDTO textUnitDTO : textUnitDTOS) {
+    for (TextUnitDTO textUnitDTO :
+        textUnitDTOS.stream().sorted(Comparator.comparing(TextUnitDTO::getLocaleId)).toList()) {
       AddTMTextUnitCurrentVariantResult result =
-          tmService.addTMTextUnitCurrentVariantWithResult(
+          tmService.importTMTextUnitCurrentVariantWithResult(
               targetTmTextUnitId,
               textUnitDTO.getLocaleId(),
               textUnitDTO.getTarget(),

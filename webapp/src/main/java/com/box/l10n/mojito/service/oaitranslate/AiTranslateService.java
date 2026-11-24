@@ -841,7 +841,6 @@ public class AiTranslateService {
                                 importResult
                                     .addTMTextUnitCurrentVariantResult()
                                     .getTmTextUnitCurrentVariant()
-                                    .getTmTextUnitVariant()
                                     .getTmTextUnit()
                                     .getId(),
                             Function.identity()));
@@ -867,7 +866,12 @@ public class AiTranslateService {
                             t.textUnitDTOWithVariantComment().textUnitDTO().getTmTextUnitId()))
                 .filter(t -> t.error() != null)
                 .count();
-        long importedTextUnitCount = importResultByTmTextUnitId.size();
+        long policySkippedCount =
+            importResultByTmTextUnitId.values().stream()
+                .filter(r -> r.addTMTextUnitCurrentVariantResult().isSkippedByUpdatePolicy())
+                .count();
+        skippedTextUnitCount += (int) policySkippedCount;
+        long importedTextUnitCount = importResultByTmTextUnitId.size() - policySkippedCount;
         ResponsesUsageTotals responsesUsageTotals =
             sumResponsesUsage(
                 java.util.stream.Stream.concat(
@@ -946,15 +950,26 @@ public class AiTranslateService {
                           // used to distinguish
                           textUnitDTO.getTarget(),
                           importResult == null
+                                  || importResult
+                                      .addTMTextUnitCurrentVariantResult()
+                                      .isSkippedByUpdatePolicy()
                               ? null
                               : importResult
                                   .addTMTextUnitCurrentVariantResult()
                                   .getTmTextUnitCurrentVariant()
                                   .getTmTextUnitVariant()
                                   .getId(),
-                          tu.error(),
+                          importResult != null
+                                  && importResult
+                                      .addTMTextUnitCurrentVariantResult()
+                                      .isSkippedByUpdatePolicy()
+                              ? "Skipped by translation update policy"
+                              : tu.error(),
                           tmTextUnitCurrentVariantUpdated,
                           importResult == null
+                                  || importResult
+                                      .addTMTextUnitCurrentVariantResult()
+                                      .isSkippedByUpdatePolicy()
                               ? null
                               : importResult.tmTextUnitVariantComments().stream()
                                   .map(
@@ -1182,7 +1197,10 @@ public class AiTranslateService {
                   TextUnitDTO textUnitDTO = t.textUnitDTOWithVariantComment().textUnitDTO();
                   ImportResult importResult =
                       importResultByTmTextUnitId.get(textUnitDTO.getTmTextUnitId());
-                  if (importResult == null) {
+                  if (importResult == null
+                      || importResult
+                          .addTMTextUnitCurrentVariantResult()
+                          .isSkippedByUpdatePolicy()) {
                     return null;
                   }
 
@@ -1674,18 +1692,19 @@ public class AiTranslateService {
                 })
             .toList();
 
-    textUnitBatchImporterService.importTextUnitsWithVariantComment(
-        forImport.stream()
-            .filter(t -> t.error() == null)
-            .map(TextUnitDTOWithVariantCommentOrError::textUnitDTOWithVariantComment)
-            .toList(),
-        TextUnitBatchImporterService.IntegrityChecksType
-            .KEEP_STATUS_IF_SAME_TARGET_AND_NOT_INCLUDED,
-        ALWAYS_IMPORT,
-        textUnitBatchImporterService.contextForPollableTask(
-            currentTask,
-            BulkImportLineageService.SOURCE_AI_TRANSLATE,
-            BulkImportLineageService.AI_TRANSLATE_IDENTITY));
+    var batchImportResults =
+        textUnitBatchImporterService.importTextUnitsWithVariantComment(
+            forImport.stream()
+                .filter(t -> t.error() == null)
+                .map(TextUnitDTOWithVariantCommentOrError::textUnitDTOWithVariantComment)
+                .toList(),
+            TextUnitBatchImporterService.IntegrityChecksType
+                .KEEP_STATUS_IF_SAME_TARGET_AND_NOT_INCLUDED,
+            ALWAYS_IMPORT,
+            textUnitBatchImporterService.contextForPollableTask(
+                currentTask,
+                BulkImportLineageService.SOURCE_AI_TRANSLATE,
+                BulkImportLineageService.AI_TRANSLATE_IDENTITY));
 
     Set<Long> repairIds =
         repairs.stream().map(BatchRepairCandidate::tmTextUnitId).collect(Collectors.toSet());
@@ -1700,6 +1719,16 @@ public class AiTranslateService {
                                 t.textUnitDTOWithVariantComment().textUnitDTO().getTmTextUnitId()))
                 .map(TextUnitDTOWithVariantCommentOrError::error)
                 .toList());
+    batchImportResults.stream()
+        .filter(r -> r.addTMTextUnitCurrentVariantResult().isSkippedByUpdatePolicy())
+        .forEach(
+            r ->
+                errors.add(
+                    "Skipped by translation update policy: tmTextUnitId "
+                        + r.addTMTextUnitCurrentVariantResult()
+                            .getTmTextUnitCurrentVariant()
+                            .getTmTextUnit()
+                            .getId()));
     requestedIds.stream()
         .filter(id -> !seenIds.contains(id))
         .forEach(id -> errors.add("Batch response missing tmTextUnitId: " + id));

@@ -40,6 +40,8 @@ public class LegacyJsonCommentMigrationService {
 
   @Autowired TMService tmService;
 
+  @Autowired com.box.l10n.mojito.service.tm.TMTextUnitUpdatePolicyService updatePolicies;
+
   @Autowired UserService userService;
 
   @Autowired TMTextUnitVariantCommentService tmTextUnitVariantCommentService;
@@ -61,8 +63,7 @@ public class LegacyJsonCommentMigrationService {
 
     for (TextUnitDTO source : translatedVariants(legacyTmTextUnitId)) {
       TMTextUnitCurrentVariant current =
-          tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
-              source.getLocaleId(), destinationTmTextUnitId);
+          updatePolicies.lockCurrent(destinationTmTextUnitId, source.getLocaleId());
       if (!isMissingOrLeveragedFromLegacy(current, legacyTmTextUnitId)) {
         logger.debug(
             "Preserve corrected JSON translation without matching legacy provenance, text unit: {}, locale: {}",
@@ -72,7 +73,7 @@ public class LegacyJsonCommentMigrationService {
       }
 
       AddTMTextUnitCurrentVariantResult result =
-          tmService.addTMTextUnitCurrentVariantWithResult(
+          tmService.importTMTextUnitCurrentVariantWithResult(
               current,
               destination.getTm().getId(),
               destination.getAsset().getId(),

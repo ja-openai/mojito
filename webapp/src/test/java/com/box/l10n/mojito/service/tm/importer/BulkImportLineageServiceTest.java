@@ -49,6 +49,38 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 public class BulkImportLineageServiceTest {
 
+  @Test
+  public void policySkipIsReportedWithoutClaimingAnImportedVariant() {
+    TextUnitForBatchMatcherImport textUnit = createTextUnit(21L, "dialog.title");
+    BulkImportRun run =
+        service.startRun(
+            asset,
+            locale,
+            IntegrityChecksType.SKIP,
+            ImportMode.ALWAYS_IMPORT,
+            service.captureCurrentContext(BulkImportLineageService.SOURCE_BATCH_API),
+            List.of(textUnit));
+    var unit = new TMTextUnit();
+    unit.setId(21L);
+    var current = new TMTextUnitCurrentVariant();
+    current.setTmTextUnit(unit);
+    var write = new AddTMTextUnitCurrentVariantResult(false, current);
+    write.setSkippedByUpdatePolicy(true);
+    service.completeRun(run, List.of(textUnit), List.of(new ImportResult(write, List.of(), null)));
+    assertThat(run.getImportedCount()).isZero();
+    assertThat(run.getSkippedCount()).isEqualTo(1);
+    var payload = ArgumentCaptor.forClass(String.class);
+    verify(structuredBlobStorage)
+        .put(
+            eq(BULK_IMPORT_LINEAGE),
+            eq(run.getRunId() + "/output.json"),
+            payload.capture(),
+            eq(Retention.PERMANENT));
+    assertThat(payload.getValue())
+        .contains("\"status\":\"SKIPPED\"")
+        .doesNotContain("\"status\":\"IMPORTED\"");
+  }
+
   private final BulkImportRunRepository runRepository = mock(BulkImportRunRepository.class);
   private final StructuredBlobStorage structuredBlobStorage = mock(StructuredBlobStorage.class);
   private final AuditorAwareImpl auditorAware = mock(AuditorAwareImpl.class);

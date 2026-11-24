@@ -2,7 +2,13 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { importTextUnitsBatch, saveTextUnit, searchTextUnits } from './text-units';
+import {
+  fetchTranslationUpdatePolicy,
+  importTextUnitsBatch,
+  saveTextUnit,
+  saveTranslationUpdatePolicy,
+  searchTextUnits,
+} from './text-units';
 
 function mockSearchResponse() {
   const fetchMock = vi.fn().mockResolvedValue({
@@ -53,6 +59,51 @@ describe('saveTextUnit', () => {
       includedInLocalizedFile: true,
     });
     expect(getPostedBody(fetchMock)).not.toHaveProperty('expectedVariantId');
+  });
+});
+
+describe('translation update policy', () => {
+  it('addresses the source string and locale independently of a target variant', async () => {
+    const fetchMock = mockSearchResponse();
+    await fetchTranslationUpdatePolicy(3, 17);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/textunits/3/update-policy?localeId=17',
+      expect.objectContaining({ method: 'GET' }),
+    );
+    fetchMock.mockClear();
+    await saveTranslationUpdatePolicy({
+      tmTextUnitId: 3,
+      localeId: 17,
+      expectedUpdatePolicy: 'NORMAL',
+      updatePolicy: 'READ_ONLY',
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/textunits/3/update-policy?localeId=17',
+      expect.objectContaining({ method: 'PUT' }),
+    );
+    expect(getPostedBody(fetchMock)).toEqual({
+      expectedUpdatePolicy: 'NORMAL',
+      updatePolicy: 'READ_ONLY',
+    });
+  });
+
+  it('surfaces stale policy rejection rather than treating it as a saved setting', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        text: () => Promise.resolve('Update policy changed'),
+      }),
+    );
+    await expect(
+      saveTranslationUpdatePolicy({
+        tmTextUnitId: 3,
+        localeId: 17,
+        expectedUpdatePolicy: 'NORMAL',
+        updatePolicy: 'PRESERVE',
+      }),
+    ).rejects.toMatchObject({ status: 409, message: 'Update policy changed' });
   });
 });
 

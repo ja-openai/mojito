@@ -25,6 +25,8 @@ const fetchGlossaryTermsMock = vi.hoisted(() => vi.fn());
 const matchGlossaryTermsMock = vi.hoisted(() => vi.fn());
 const requestAiReviewMock = vi.hoisted(() => vi.fn());
 const saveTextUnitMock = vi.hoisted(() => vi.fn());
+const fetchTranslationUpdatePolicyMock = vi.hoisted(() => vi.fn());
+const saveTranslationUpdatePolicyMock = vi.hoisted(() => vi.fn());
 const checkTextUnitIntegrityMock = vi.hoisted(() => vi.fn());
 const editorPreference = vi.hoisted(() => ({ enabled: true }));
 const fetchRepositoriesMock = vi.hoisted(() => vi.fn());
@@ -65,6 +67,8 @@ vi.mock('../../api/text-units', async (importActual) => {
     fetchTextUnitHistory: fetchTextUnitHistoryMock,
     searchTextUnits: searchTextUnitsMock,
     saveTextUnit: saveTextUnitMock,
+    fetchTranslationUpdatePolicy: fetchTranslationUpdatePolicyMock,
+    saveTranslationUpdatePolicy: saveTranslationUpdatePolicyMock,
     checkTextUnitIntegrity: checkTextUnitIntegrityMock,
   };
 });
@@ -257,6 +261,20 @@ describe('TextUnitDetailPage', () => {
     saveTextUnitMock.mockImplementation((request: TextUnitsApi.SaveTextUnitRequest) =>
       Promise.resolve(request),
     );
+    fetchTranslationUpdatePolicyMock
+      .mockReset()
+      .mockImplementation((tmTextUnitId: number, localeId: number) =>
+        Promise.resolve({ tmTextUnitId, localeId, updatePolicy: 'NORMAL' }),
+      );
+    saveTranslationUpdatePolicyMock
+      .mockReset()
+      .mockImplementation((request: TextUnitsApi.SaveTranslationUpdatePolicyRequest) =>
+        Promise.resolve({
+          tmTextUnitId: request.tmTextUnitId,
+          localeId: request.localeId,
+          updatePolicy: request.updatePolicy,
+        }),
+      );
     searchTextUnitsMock.mockResolvedValue([
       {
         tmTextUnitId: 3,
@@ -286,6 +304,121 @@ describe('TextUnitDetailPage', () => {
       message: { role: 'assistant', content: 'No issues found.' },
       suggestions: [],
       review: null,
+    });
+  });
+
+  it('locks edits and status changes while retaining a way to unlock the translation', async () => {
+    editorPreference.enabled = false;
+    fetchTranslationUpdatePolicyMock.mockResolvedValue({
+      tmTextUnitId: 3,
+      localeId: 17,
+      updatePolicy: 'READ_ONLY',
+    });
+    renderTextUnitDetailPage();
+    await waitFor(() => expect(screen.getByLabelText('Update policy')).toHaveValue('READ_ONLY'));
+    expect(screen.getByRole('textbox', { name: 'Translation' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Translation status' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByLabelText('Update policy')).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText('Update policy'), { target: { value: 'NORMAL' } });
+    expect(saveTranslationUpdatePolicyMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply policy' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Translation' })).toBeEnabled());
+    expect(saveTranslationUpdatePolicyMock).toHaveBeenCalledWith(
+      {
+        tmTextUnitId: 3,
+        localeId: 17,
+        expectedUpdatePolicy: 'READ_ONLY',
+        updatePolicy: 'NORMAL',
+      },
+      expect.anything(),
+    );
+    expect(saveTextUnitMock).not.toHaveBeenCalled();
+  });
+
+  it('saves policy separately without discarding an unsaved translation or its status', async () => {
+    editorPreference.enabled = false;
+    renderTextUnitDetailPage();
+    const editor = await screen.findByRole('textbox', { name: 'Translation' });
+    await waitFor(() => expect(editor).toBeEnabled());
+    fireEvent.change(editor, { target: { value: 'Pague {price} agora' } });
+    fireEvent.change(screen.getByLabelText('Update policy'), { target: { value: 'PRESERVE' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply policy' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Apply policy' })).toBeDisabled(),
+    );
+    expect(editor).toHaveValue('Pague {price} agora');
+    expect(editor).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Translation status' })).toHaveTextContent(
+      'Accepted',
+    );
+    expect(saveTextUnitMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saveTextUnitMock).toHaveBeenCalled());
+    expect(saveTextUnitMock.mock.calls[0][0]).toMatchObject({ target: 'Pague {price} agora' });
+  });
+
+  it('retains the draft and reloads the current policy when another editor wins a policy update', async () => {
+    editorPreference.enabled = false;
+    renderTextUnitDetailPage();
+    const editor = await screen.findByRole('textbox', { name: 'Translation' });
+    await waitFor(() => expect(editor).toBeEnabled());
+    fireEvent.change(editor, { target: { value: 'Pague {price} agora' } });
+    fetchTranslationUpdatePolicyMock.mockResolvedValue({
+      tmTextUnitId: 3,
+      localeId: 17,
+      updatePolicy: 'READ_ONLY',
+    });
+    saveTranslationUpdatePolicyMock.mockRejectedValueOnce(
+      new Error('Update policy changed. Reload it.'),
+    );
+    fireEvent.change(screen.getByLabelText('Update policy'), { target: { value: 'PRESERVE' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply policy' }));
+    expect(await screen.findByText('Update policy changed. Reload it.')).toBeInTheDocument();
+    await waitFor(() => expect(editor).toBeDisabled());
+    expect(editor).toHaveValue('Pague {price} agora');
+    expect(saveTranslationUpdatePolicyMock).toHaveBeenCalledTimes(1);
+    expect(saveTextUnitMock).not.toHaveBeenCalled();
+  });
+
+  it('does not apply a late policy save to the next locale or discard its policy choice', async () => {
+    editorPreference.enabled = false;
+    const baseUnit = ((await searchTextUnitsMock()) as TextUnitsApi.ApiTextUnit[])[0];
+    searchTextUnitsMock.mockImplementation((request: TextUnitsApi.TextUnitSearchRequest) =>
+      Promise.resolve([
+        {
+          ...baseUnit,
+          targetLocale: request.localeTags[0],
+          localeId: request.localeTags[0] === 'fr' ? 18 : 17,
+        },
+      ]),
+    );
+    let finishSave!: (result: TextUnitsApi.ApiTranslationUpdatePolicy) => void;
+    saveTranslationUpdatePolicyMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishSave = resolve;
+        }),
+    );
+    const rendered = renderEmbeddedEditor();
+    await waitFor(() => expect(screen.getByLabelText('Update policy')).toHaveValue('NORMAL'));
+    fireEvent.change(screen.getByLabelText('Update policy'), { target: { value: 'PRESERVE' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply policy' }));
+    await waitFor(() => expect(saveTranslationUpdatePolicyMock).toHaveBeenCalledTimes(1));
+    rendered.updateOptions({ localeTag: 'fr' });
+    await waitFor(() => expect(fetchTranslationUpdatePolicyMock).toHaveBeenCalledWith(3, 18));
+    await waitFor(() => expect(screen.getByLabelText('Update policy')).toHaveValue('NORMAL'));
+    fireEvent.change(screen.getByLabelText('Update policy'), { target: { value: 'READ_ONLY' } });
+    await act(async () => {
+      finishSave({ tmTextUnitId: 3, localeId: 17, updatePolicy: 'PRESERVE' });
+      await Promise.resolve();
+    });
+    expect(screen.getByLabelText('Update policy')).toHaveValue('READ_ONLY');
+    expect(screen.getByRole('textbox', { name: 'Translation' })).toBeEnabled();
+    expect(rendered.queryClient.getQueryData(['translation-update-policy', 3, 18])).toMatchObject({
+      updatePolicy: 'NORMAL',
     });
   });
 

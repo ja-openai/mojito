@@ -21,6 +21,35 @@ Use source changes and PRs as evidence and triggers. Translate against a complet
 
 Give translation and review access to the same evidence. Evaluate a separate critic as an optional pipeline component; do not assume a second call repairs missing information or always improves correct translations. Capture every verified correction as an immutable feedback event and a candidate regression case.
 
+### Practical adoption for location-rich catalogs
+
+The normal generation mode is now `TRANSLATE`; historical `TARGET_ONLY_NEW` inputs remain
+accepted. Context selection and permission to replace an existing translation are separate concerns.
+
+Stored usage locations are the practical starting point for a large resource catalog. Current
+`USAGES` already selects source strings sharing a file, but supplies source/comment references
+without neighboring target translations. The richer `ASSET` request builder first tries complete
+bilingual context, then shared usage files and nearby line/column positions. However, its loader
+requires the asset snapshot to fit 2,000 units, 10,000 usages and 256,000 characters before that
+request trimming can run. An over-limit snapshot supplies selected-only context marked
+`unavailable`; selected existing targets are retained. It does not load a bounded neighborhood
+directly from a larger catalog.
+
+The next increment should query bilingual neighborhoods by usage path before applying whole-asset
+loading limits, group compatible selections within those scopes, and reuse that evidence for AI
+review. Keep complete context for small coherent assets, including virtual assets. Verify actual
+extracted locations, effective repository settings, request membership and coverage before calling
+the feature adopted. A repository-wide language label does not establish that every asset has
+usable locations.
+
+Normal interactive/background AI review currently uses per-unit evidence. The full MDX document
+preview is for human review and is not evidence that AI review receives the complete blob. A source
+usage path also does not supply the source code at that path. Reading an underlying source file
+requires a revision-bound adapter; a complete translation catalog blob cannot recover missing
+call-site semantics. Compare bounded excerpts or complete small files against the structured
+evidence they add rather than assuming raw files are better. No global mode or deployment setting
+is changed by this recommendation.
+
 ## 2. Findings from the current source
 
 | Finding | Evidence and implication |

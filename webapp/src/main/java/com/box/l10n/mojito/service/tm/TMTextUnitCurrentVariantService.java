@@ -2,7 +2,6 @@ package com.box.l10n.mojito.service.tm;
 
 import com.box.l10n.mojito.entity.TMTextUnitCurrentVariant;
 import com.box.l10n.mojito.entity.TMTextUnitVariant;
-import java.util.LinkedHashSet;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +19,8 @@ public class TMTextUnitCurrentVariantService {
 
   @Autowired TMService tmService;
 
+  @Autowired TMTextUnitUpdatePolicyService updatePolicies;
+
   /**
    * Removes a {@link TMTextUnitVariant} from being the current variant. In other words, removes the
    * translation.
@@ -33,6 +34,7 @@ public class TMTextUnitCurrentVariantService {
    *
    * @param textUnitId
    */
+  @Transactional
   public boolean removeCurrentVariant(Long tmTextUnitCurrentVariantId) {
     TMTextUnitCurrentVariant tmtucv =
         tmTextUnitCurrentVariantRepository.findById(tmTextUnitCurrentVariantId).orElse(null);
@@ -41,6 +43,10 @@ public class TMTextUnitCurrentVariantService {
       logger.debug("No current variant, do nothing");
       return false;
     } else {
+      tmtucv =
+          updatePolicies.lockCurrent(tmtucv.getTmTextUnit().getId(), tmtucv.getLocale().getId());
+      if (tmtucv == null) return false;
+      TMTextUnitUpdatePolicyService.requireEditable(tmtucv);
       logger.debug(
           "Update tmTextUnitCurrentVariant with id: {} to remove the current variant (\"remove\" current translation)",
           tmtucv.getId());
@@ -57,8 +63,8 @@ public class TMTextUnitCurrentVariantService {
     }
 
     int removedCount = 0;
-    for (Long tmTextUnitCurrentVariantId : new LinkedHashSet<>(tmTextUnitCurrentVariantIds)) {
-      if (tmTextUnitCurrentVariantId != null && removeCurrentVariant(tmTextUnitCurrentVariantId)) {
+    for (TMTextUnitCurrentVariant current : orderedCurrents(tmTextUnitCurrentVariantIds)) {
+      if (removeCurrentVariant(current.getId())) {
         removedCount += 1;
       }
     }
@@ -76,17 +82,17 @@ public class TMTextUnitCurrentVariantService {
     }
 
     int updatedCount = 0;
-    for (Long tmTextUnitCurrentVariantId : new LinkedHashSet<>(tmTextUnitCurrentVariantIds)) {
-      if (tmTextUnitCurrentVariantId == null) {
-        continue;
-      }
-
-      TMTextUnitCurrentVariant currentVariant =
-          tmTextUnitCurrentVariantRepository.findById(tmTextUnitCurrentVariantId).orElse(null);
+    for (TMTextUnitCurrentVariant initial : orderedCurrents(tmTextUnitCurrentVariantIds)) {
+      TMTextUnitCurrentVariant currentVariant = initial;
       if (currentVariant == null || currentVariant.getTmTextUnitVariant() == null) {
         continue;
       }
 
+      currentVariant =
+          updatePolicies.lockCurrent(
+              currentVariant.getTmTextUnit().getId(), currentVariant.getLocale().getId());
+      if (currentVariant == null || currentVariant.getTmTextUnitVariant() == null) continue;
+      TMTextUnitUpdatePolicyService.requireEditable(currentVariant);
       TMTextUnitVariant variant = currentVariant.getTmTextUnitVariant();
       AddTMTextUnitCurrentVariantResult result =
           tmService.addTMTextUnitCurrentVariantWithResult(
@@ -103,5 +109,18 @@ public class TMTextUnitCurrentVariantService {
     }
 
     return updatedCount;
+  }
+
+  private List<TMTextUnitCurrentVariant> orderedCurrents(List<Long> ids) {
+    return ids.stream()
+        .filter(java.util.Objects::nonNull)
+        .distinct()
+        .map(id -> tmTextUnitCurrentVariantRepository.findById(id).orElse(null))
+        .filter(java.util.Objects::nonNull)
+        .sorted(
+            java.util.Comparator.comparing(
+                    (TMTextUnitCurrentVariant c) -> c.getTmTextUnit().getId())
+                .thenComparing(c -> c.getLocale().getId()))
+        .toList();
   }
 }

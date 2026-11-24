@@ -13,6 +13,7 @@ import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantCommentService;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import org.slf4j.Logger;
@@ -91,6 +92,7 @@ public abstract class AbstractLeverager {
 
     logger.debug("Perform leveraging: {}", getType());
 
+    tmTextUnits.sort(Comparator.comparing(TMTextUnit::getId));
     for (Iterator<TMTextUnit> tmTextUnitsIterator = tmTextUnits.iterator();
         tmTextUnitsIterator.hasNext(); ) {
 
@@ -146,10 +148,11 @@ public abstract class AbstractLeverager {
     logger.debug("Add leveraged translations in tmTextUnit, id: {}", tmTextUnit.getId());
     User leverageUser = userService.findOrCreateLeverageUser();
 
-    for (TextUnitDTO translation : translations) {
+    for (TextUnitDTO translation :
+        translations.stream().sorted(Comparator.comparing(TextUnitDTO::getLocaleId)).toList()) {
 
       AddTMTextUnitCurrentVariantResult addTMTextUnitCurrentVariantWithResult =
-          tmService.addTMTextUnitCurrentVariantWithResult(
+          tmService.importTMTextUnitCurrentVariantWithResult(
               tmTextUnit.getId(),
               translation.getLocaleId(),
               translation.getTarget(),

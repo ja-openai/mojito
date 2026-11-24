@@ -412,6 +412,7 @@ public class TextUnitBatchImporterService {
                     logger,
                     "Update not needed, skip: {}",
                     TextUnitForBatchMatcherImport::getName))
+            .sorted(java.util.Comparator.comparing(t -> t.getCurrentTextUnit().getTmTextUnitId()))
             .map(
                 textUnitForBatchImport -> {
                   logger.debug(
@@ -446,7 +447,7 @@ public class TextUnitBatchImporterService {
                   }
 
                   AddTMTextUnitCurrentVariantResult addTMTextUnitCurrentVariantResult;
-                  List<TMTextUnitVariantComment> tmTextUnitVariantComments = null;
+                  List<TMTextUnitVariantComment> tmTextUnitVariantComments = List.of();
                   Long previousTmTextUnitVariantId =
                       tmTextUnitCurrentVariant == null
                               || tmTextUnitCurrentVariant.getTmTextUnitVariant() == null
@@ -454,7 +455,7 @@ public class TextUnitBatchImporterService {
                           : tmTextUnitCurrentVariant.getTmTextUnitVariant().getId();
 
                   addTMTextUnitCurrentVariantResult =
-                      tmService.addTMTextUnitCurrentVariantWithResult(
+                      tmService.importTMTextUnitCurrentVariantWithResult(
                           tmTextUnitCurrentVariant,
                           asset.getRepository().getTm().getId(),
                           asset.getId(),

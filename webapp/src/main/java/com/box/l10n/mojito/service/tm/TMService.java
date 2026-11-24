@@ -145,6 +145,8 @@ public class TMService {
 
   @Autowired TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
 
+  @Autowired TMTextUnitUpdatePolicyService updatePolicies;
+
   @Autowired EntityManager entityManager;
 
   @Autowired AssetExtractor assetExtractor;
@@ -352,6 +354,7 @@ public class TMService {
    * @return the created {@link TMTextUnitVariant} or an existing one with same content
    * @throws DataIntegrityViolationException If tmTextUnitId or localeId are invalid
    */
+  @Transactional
   public TMTextUnitVariant addCurrentTMTextUnitVariant(
       Long tmTextUnitId, Long localeId, String content) {
     return addTMTextUnitCurrentVariant(tmTextUnitId, localeId, content, null)
@@ -375,6 +378,7 @@ public class TMService {
    * @return the created {@link TMTextUnitVariant} or an existing one with same content
    * @throws DataIntegrityViolationException If tmTextUnitId or localeId are invalid
    */
+  @Transactional
   public TMTextUnitVariant addCurrentTMTextUnitVariant(
       Long tmTextUnitId,
       Long localeId,
@@ -404,6 +408,7 @@ public class TMService {
    * @return the created {@link TMTextUnitVariant} or an existing one with same content
    * @throws DataIntegrityViolationException If tmTextUnitId or localeId are invalid
    */
+  @Transactional
   public TMTextUnitVariant addCurrentTMTextUnitVariant(
       Long tmTextUnitId,
       Long localeId,
@@ -432,6 +437,7 @@ public class TMService {
    *     or an existing one with same content
    * @throws DataIntegrityViolationException If tmTextUnitId or localeId are invalid
    */
+  @Transactional
   public TMTextUnitCurrentVariant addTMTextUnitCurrentVariant(
       Long tmTextUnitId, Long localeId, String content, String comment) {
     return addTMTextUnitCurrentVariant(
@@ -448,6 +454,7 @@ public class TMService {
    *     or an existing one with same content
    * @throws DataIntegrityViolationException If tmTextUnitId or localeId are invalid
    */
+  @Transactional
   public TMTextUnitCurrentVariant addTMTextUnitCurrentVariant(
       Long tmTextUnitId,
       Long localeId,
@@ -476,6 +483,7 @@ public class TMService {
    *     or an existing one with same content
    * @throws DataIntegrityViolationException If tmTextUnitId or localeId are invalid
    */
+  @Transactional
   public TMTextUnitCurrentVariant addTMTextUnitCurrentVariant(
       Long tmTextUnitId,
       Long localeId,
@@ -508,6 +516,7 @@ public class TMService {
    *     or an existing one with same content
    * @throws DataIntegrityViolationException If tmTextUnitId or localeId are invalid
    */
+  @Transactional
   public TMTextUnitCurrentVariant addTMTextUnitCurrentVariant(
       Long tmTextUnitId,
       Long localeId,
@@ -544,6 +553,7 @@ public class TMService {
    *     TMTextUnitVariant} or an existing one with same content
    * @throws DataIntegrityViolationException If tmTextUnitId or localeId are invalid
    */
+  @Transactional
   public AddTMTextUnitCurrentVariantResult addTMTextUnitCurrentVariantWithResult(
       Long tmTextUnitId,
       Long localeId,
@@ -583,6 +593,7 @@ public class TMService {
         createdBy);
   }
 
+  @Transactional
   public AddTMTextUnitCurrentVariantResult addTMTextUnitCurrentVariantWithResult(
       Long tmTextUnitId,
       Long localeId,
@@ -622,13 +633,38 @@ public class TMService {
         createdBy);
   }
 
+  @Transactional
+  public AddTMTextUnitCurrentVariantResult importTMTextUnitCurrentVariantWithResult(
+      Long tmTextUnitId,
+      Long localeId,
+      String content,
+      String comment,
+      TMTextUnitVariant.Status status,
+      boolean includedInLocalizedFile,
+      ZonedDateTime createdDate,
+      User createdBy) {
+    TMTextUnit unit = tmTextUnitRepository.findById(tmTextUnitId).orElseThrow();
+    return importTMTextUnitCurrentVariantWithResult(
+        null,
+        unit.getTm().getId(),
+        unit.getAsset().getId(),
+        tmTextUnitId,
+        localeId,
+        content,
+        comment,
+        status,
+        includedInLocalizedFile,
+        createdDate,
+        createdBy);
+  }
+
   /**
    * Adds a current {@link TMTextUnitVariant} in a {@link TMTextUnit} for a locale other than the
    * default locale.
    *
-   * <p>Requires the {@link TMTextUnitCurrentVariant} and TM id for optimization purpose.
+   * <p>Loads the current variant under lock before checking update policy and saving.
    *
-   * @param tmTextUnitCurrentVariant current variant or null is there is none
+   * @param tmTextUnitCurrentVariant retained for compatibility; the current variant is reloaded
    * @param tmId the {@link TM} id in which the translation is added
    * @param assetId
    * @param tmTextUnitId the text unit that will contains the translation
@@ -646,6 +682,7 @@ public class TMService {
    *     TMTextUnitVariant} or an existing one with same content
    * @throws DataIntegrityViolationException If tmTextUnitId or localeId are invalid
    */
+  @Transactional
   public AddTMTextUnitCurrentVariantResult addTMTextUnitCurrentVariantWithResult(
       TMTextUnitCurrentVariant tmTextUnitCurrentVariant,
       Long tmId,
@@ -659,11 +696,88 @@ public class TMService {
       ZonedDateTime createdDate,
       User createdBy) {
 
-    boolean noUpdate = false;
+    return writeCurrentVariant(
+        tmId,
+        assetId,
+        tmTextUnitId,
+        localeId,
+        content,
+        comment,
+        status,
+        includedInLocalizedFile,
+        createdDate,
+        createdBy,
+        false);
+  }
+
+  @Transactional
+  public AddTMTextUnitCurrentVariantResult importTMTextUnitCurrentVariantWithResult(
+      TMTextUnitCurrentVariant tmTextUnitCurrentVariant,
+      Long tmId,
+      Long assetId,
+      Long tmTextUnitId,
+      Long localeId,
+      String content,
+      String comment,
+      TMTextUnitVariant.Status status,
+      boolean includedInLocalizedFile,
+      ZonedDateTime createdDate,
+      User createdBy) {
+
+    return writeCurrentVariant(
+        tmId,
+        assetId,
+        tmTextUnitId,
+        localeId,
+        content,
+        comment,
+        status,
+        includedInLocalizedFile,
+        createdDate,
+        createdBy,
+        true);
+  }
+
+  private AddTMTextUnitCurrentVariantResult writeCurrentVariant(
+      Long tmId,
+      Long assetId,
+      Long tmTextUnitId,
+      Long localeId,
+      String content,
+      String comment,
+      TMTextUnitVariant.Status status,
+      boolean includedInLocalizedFile,
+      ZonedDateTime createdDate,
+      User createdBy,
+      boolean automaticUpdate) {
+
+    // Policy changes and first writes share this lock.
+    TMTextUnitCurrentVariant tmTextUnitCurrentVariant =
+        updatePolicies.lockCurrent(tmTextUnitId, localeId);
+    if (automaticUpdate
+        && TMTextUnitUpdatePolicyService.blocksAutomaticWrite(tmTextUnitCurrentVariant)) {
+      var skipped = new AddTMTextUnitCurrentVariantResult(false, tmTextUnitCurrentVariant);
+      skipped.setSkippedByUpdatePolicy(true);
+      return skipped;
+    }
+    if (tmTextUnitCurrentVariant != null
+        && tmTextUnitCurrentVariant.getTmTextUnitVariant() != null) {
+      var current = tmTextUnitCurrentVariant.getTmTextUnitVariant();
+      if (!isUpdateNeededForTmTextUnitVariant(
+          current.getStatus(),
+          current.getContentMD5(),
+          current.isIncludedInLocalizedFile(),
+          current.getComment(),
+          status,
+          DigestUtils.md5Hex(content),
+          includedInLocalizedFile,
+          comment)) {
+        return new AddTMTextUnitCurrentVariantResult(false, tmTextUnitCurrentVariant);
+      }
+    }
+    TMTextUnitUpdatePolicyService.requireEditable(tmTextUnitCurrentVariant);
 
     TMTextUnitVariant tmTextUnitVariant;
-
-    int i = 0;
 
     if (tmTextUnitCurrentVariant == null
         || tmTextUnitCurrentVariant.getTmTextUnitVariant() == null) {
@@ -691,48 +805,27 @@ public class TMService {
       logger.trace("Put the actual tmTextUnitVariant instead of the proxy");
       tmTextUnitCurrentVariant.setTmTextUnitVariant(tmTextUnitVariant);
     } else {
-      logger.debug("There is a current text unit variant, check if an update is needed");
-      TMTextUnitVariant currentTmTextUnitVariant = tmTextUnitCurrentVariant.getTmTextUnitVariant();
-      boolean updateNeeded =
-          isUpdateNeededForTmTextUnitVariant(
-              currentTmTextUnitVariant.getStatus(),
-              currentTmTextUnitVariant.getContentMD5(),
-              currentTmTextUnitVariant.isIncludedInLocalizedFile(),
-              currentTmTextUnitVariant.getComment(),
+      tmTextUnitVariant =
+          addTMTextUnitVariant(
+              tmTextUnitId,
+              localeId,
+              content,
+              comment,
               status,
-              DigestUtils.md5Hex(content),
               includedInLocalizedFile,
-              comment);
+              createdDate,
+              createdBy);
+      logger.debug(
+          "Updating the current TextUnitVariant with id: {} current for locale: {}",
+          tmTextUnitVariant.getId(),
+          localeId);
 
-      if (updateNeeded) {
-        logger.debug(
-            "The current text unit variant has different content, comment or needs review. Add entities");
-        tmTextUnitVariant =
-            addTMTextUnitVariant(
-                tmTextUnitId,
-                localeId,
-                content,
-                comment,
-                status,
-                includedInLocalizedFile,
-                createdDate,
-                createdBy);
-        logger.debug(
-            "Updating the current TextUnitVariant with id: {} current for locale: {}",
-            tmTextUnitVariant.getId(),
-            localeId);
-
-        tmTextUnitCurrentVariantRepository.flush();
-        tmTextUnitCurrentVariant.setTmTextUnitVariant(tmTextUnitVariant);
-        tmTextUnitCurrentVariantRepository.save(tmTextUnitCurrentVariant);
-      } else {
-        logger.debug(
-            "The current text unit variant has same content, comment and review status, don't add entities and return it instead");
-        noUpdate = true;
-      }
+      tmTextUnitCurrentVariantRepository.flush();
+      tmTextUnitCurrentVariant.setTmTextUnitVariant(tmTextUnitVariant);
+      tmTextUnitCurrentVariantRepository.save(tmTextUnitCurrentVariant);
     }
 
-    return new AddTMTextUnitCurrentVariantResult(!noUpdate, tmTextUnitCurrentVariant);
+    return new AddTMTextUnitCurrentVariantResult(true, tmTextUnitCurrentVariant);
   }
 
   /**
@@ -1878,21 +1971,22 @@ public class TMService {
       TMTextUnitCurrentVariant current =
           currentVariantForPortableImport(
               hasTranslationWithoutInheritance, localeId, source.getId());
+      var importedVariant =
+          importTMTextUnitCurrentVariantWithResult(
+              current,
+              source.getTm().getId(),
+              asset.getId(),
+              source.getId(),
+              localeId,
+              translation,
+              comment,
+              status,
+              errors.isEmpty(),
+              created,
+              createdBy);
+      if (importedVariant.isSkippedByUpdatePolicy()) continue;
       TMTextUnitVariant variant =
-          addTMTextUnitCurrentVariantWithResult(
-                  current,
-                  source.getTm().getId(),
-                  asset.getId(),
-                  source.getId(),
-                  localeId,
-                  translation,
-                  comment,
-                  status,
-                  errors.isEmpty(),
-                  created,
-                  createdBy)
-              .getTmTextUnitCurrentVariant()
-              .getTmTextUnitVariant();
+          importedVariant.getTmTextUnitCurrentVariant().getTmTextUnitVariant();
       for (String error : errors) {
         tmTextUnitVariantCommentService.addComment(
             variant,

@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom';
 
 import type { AiReviewSuggestion } from '../../api/ai-review';
 import type { ApiGlossaryTerm, ApiMatchedGlossaryTerm } from '../../api/glossaries';
+import type { TranslationUpdatePolicy } from '../../api/text-units';
 import { AiChatReview, type AiChatReviewMessage } from '../../components/AiChatReview';
 import { AiReviewSpeedControl } from '../../components/AiReviewSpeedControl';
 import { AutoTextarea } from '../../components/AutoTextarea';
@@ -106,6 +107,18 @@ type TextUnitDetailPageViewProps = {
     errorMessage: string | null;
     warningMessage: string | null;
   };
+  updatePolicy?: {
+    saved?: TranslationUpdatePolicy;
+    selected?: TranslationUpdatePolicy;
+    canEdit: boolean;
+    isReady: boolean;
+    isLoading: boolean;
+    isSaving: boolean;
+    error: string | null;
+    onChange: (policy: TranslationUpdatePolicy) => void;
+    save: () => void;
+    retry: () => void;
+  } | null;
   visibleTextEditor: {
     enabled: boolean;
     marksMode: VisibleTextMarksMode;
@@ -209,6 +222,7 @@ export function TextUnitDetailPageView({
   backLabel = 'Back to workbench',
   openInWorkbench = false,
   editorInfo,
+  updatePolicy,
   visibleTextEditor,
   keyInfo,
   onChangeTarget,
@@ -611,6 +625,71 @@ export function TextUnitDetailPageView({
                     </button>
                   ) : null}
                 </div>
+              </div>
+            ) : null}
+            {updatePolicy ? (
+              <div className="text-unit-detail-page__update-policy">
+                <div className="text-unit-detail-page__update-policy-controls">
+                  <label>
+                    <span>Update policy</span>
+                    <select
+                      aria-label="Update policy"
+                      value={updatePolicy.selected ?? ''}
+                      disabled={
+                        !updatePolicy.canEdit || !updatePolicy.isReady || updatePolicy.isSaving
+                      }
+                      onChange={(event) =>
+                        updatePolicy.onChange(event.target.value as TranslationUpdatePolicy)
+                      }
+                    >
+                      {!updatePolicy.selected ? (
+                        <option value="">
+                          {updatePolicy.isLoading ? 'Loading…' : 'Unavailable'}
+                        </option>
+                      ) : null}
+                      <option value="NORMAL">Normal</option>
+                      <option value="PRESERVE">Preserve</option>
+                      <option value="READ_ONLY">Read only</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="text-unit-detail-page__button"
+                    onClick={updatePolicy.save}
+                    disabled={
+                      !updatePolicy.canEdit ||
+                      !updatePolicy.isReady ||
+                      updatePolicy.isSaving ||
+                      updatePolicy.selected === updatePolicy.saved
+                    }
+                  >
+                    {updatePolicy.isSaving ? 'Applying…' : 'Apply policy'}
+                  </button>
+                </div>
+                {updatePolicy.selected ? (
+                  <p className="text-unit-detail-page__draft-hint">
+                    {updatePolicy.selected === 'READ_ONLY'
+                      ? 'Blocks edits, deletion and status changes until unlocked. Applies only to this translation.'
+                      : updatePolicy.selected === 'PRESERVE'
+                        ? 'Allows a first translation, then prevents automatic updates and imports from replacing it. You can still edit it explicitly.'
+                        : 'Allows requested edits, automatic updates and imports for this translation.'}
+                    {updatePolicy.selected !== updatePolicy.saved
+                      ? ' Apply policy to save this change.'
+                      : null}
+                  </p>
+                ) : null}
+                {updatePolicy.error ? (
+                  <div role="alert" className="text-unit-detail-page__state--error">
+                    <span>{updatePolicy.error}</span>{' '}
+                    <button
+                      type="button"
+                      className="text-unit-detail-page__button"
+                      onClick={updatePolicy.retry}
+                    >
+                      Reload policy
+                    </button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
             {embedded && editorInfo.isDirty ? (

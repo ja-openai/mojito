@@ -232,8 +232,13 @@ public abstract class AbstractImportTranslationsStep extends AbstractMd5Computat
         if (statusForImport != null) {
           TMTextUnitVariant importTextUnit =
               importTextUnit(tmTextUnit, target, statusForImport, createdDate);
-          importNoteBuilder = buildImportNoteBuilderFromVariant(importTextUnit);
-          xliffState = getXliffState(importTextUnit);
+          if (importTextUnit == null) {
+            importNoteBuilder = new ImportNoteBuilder();
+            importNoteBuilder.addInfo("Skipped by translation update policy");
+          } else {
+            importNoteBuilder = buildImportNoteBuilderFromVariant(importTextUnit);
+            xliffState = getXliffState(importTextUnit);
+          }
         } else {
           logger.debug("Skip import for TMTextUnit id: {}", textUnit.getId());
           importNoteBuilder = new ImportNoteBuilder();
@@ -420,22 +425,23 @@ public abstract class AbstractImportTranslationsStep extends AbstractMd5Computat
     TMTextUnitVariant addedTMTextUnitVariant;
 
     if (shouldImportAsCurrentTranslation(tmTextUnitId)) {
-      addedTMTextUnitVariant =
-          tmService
-              .addTMTextUnitCurrentVariantWithResult(
-                  getTMTextUnitCurrentVariant(targetLocaleId, tmTextUnit),
-                  tmTextUnit.getTm().getId(),
-                  tmTextUnit.getAsset().getId(),
-                  tmTextUnitId,
-                  targetLocaleId,
-                  targetString,
-                  targetComment,
-                  status,
-                  includedInLocalizedFile,
-                  createdDate,
-                  createdBy)
-              .getTmTextUnitCurrentVariant()
-              .getTmTextUnitVariant();
+      var imported =
+          tmService.importTMTextUnitCurrentVariantWithResult(
+              getTMTextUnitCurrentVariant(targetLocaleId, tmTextUnit),
+              tmTextUnit.getTm().getId(),
+              tmTextUnit.getAsset().getId(),
+              tmTextUnitId,
+              targetLocaleId,
+              targetString,
+              targetComment,
+              status,
+              includedInLocalizedFile,
+              createdDate,
+              createdBy);
+      if (imported.isSkippedByUpdatePolicy()) {
+        return null;
+      }
+      addedTMTextUnitVariant = imported.getTmTextUnitCurrentVariant().getTmTextUnitVariant();
     } else {
       addedTMTextUnitVariant =
           tmService.addTMTextUnitVariant(

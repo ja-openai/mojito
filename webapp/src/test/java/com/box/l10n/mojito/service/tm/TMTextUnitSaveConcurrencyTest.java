@@ -8,6 +8,7 @@ import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.TMTextUnitCurrentVariant;
 import com.box.l10n.mojito.entity.TMTextUnitVariant;
+import com.box.l10n.mojito.entity.TranslationUpdatePolicy;
 import com.box.l10n.mojito.service.content.ContentTranslationCandidate;
 import com.box.l10n.mojito.service.content.ContentTranslationCandidateQueries;
 import com.box.l10n.mojito.service.content.ContentTranslationCandidateService;
@@ -65,7 +66,7 @@ public class TMTextUnitSaveConcurrencyTest {
     jdbc.update("insert into tm (id) values (1)");
     jdbc.update("insert into repository_statistic (id) values (1)");
     jdbc.update(
-        "insert into repository (id, name, source_locale_id, tm_id, repository_statistic_id, deleted, checkSLA, hidden) values (1, 'demo', 10, 1, 1, false, false, false)");
+        "insert into repository (id, name, source_locale_id, tm_id, repository_statistic_id, deleted, checkSLA, hidden, target_locales_override) values (1, 'demo', 10, 1, 1, false, false, false, false)");
     jdbc.update(
         "insert into asset (id, repository_id, path, deleted, `virtual`) values (2, 1, 'page.mdx', false, false)");
     jdbc.update(
@@ -113,6 +114,157 @@ public class TMTextUnitSaveConcurrencyTest {
       assertThatThrownBy(() -> guard.save(3L, 11L, null, TextUnitDTO::new))
           .isInstanceOf(IllegalTransactionStateException.class);
     }
+  }
+
+  @Test
+  public void policyPersistsBeforeTranslationAndSurvivesExplicitDeletion() {
+    try (var advice = new ThreadBoundTransactionAdvice(transactions)) {
+      new TransactionTemplate(transactions)
+          .executeWithoutResult(
+              status -> {
+                var entities =
+                    EntityManagerFactoryUtils.getTransactionalEntityManager(factory.getObject());
+                var currents =
+                    new JpaRepositoryFactory(entities)
+                        .getRepository(TMTextUnitCurrentVariantRepository.class);
+                new TMTextUnitUpdatePolicyService(entities, currents)
+                    .update(
+                        3L, 11L, TranslationUpdatePolicy.NORMAL, TranslationUpdatePolicy.PRESERVE);
+              });
+      assertThat(
+              jdbc.queryForObject(
+                  "select update_policy from tm_text_unit_current_variant where tm_text_unit_id=3 and locale_id=11",
+                  String.class))
+          .isEqualTo("PRESERVE");
+      assertThat(
+              jdbc.queryForObject(
+                  "select tm_text_unit_variant_id from tm_text_unit_current_variant where tm_text_unit_id=3 and locale_id=11",
+                  Long.class))
+          .isNull();
+      new TransactionTemplate(transactions)
+          .executeWithoutResult(
+              status -> {
+                var entities =
+                    EntityManagerFactoryUtils.getTransactionalEntityManager(factory.getObject());
+                write(entities);
+              });
+      new TransactionTemplate(transactions)
+          .executeWithoutResult(
+              status -> {
+                var entities =
+                    EntityManagerFactoryUtils.getTransactionalEntityManager(factory.getObject());
+                var currents =
+                    new JpaRepositoryFactory(entities)
+                        .getRepository(TMTextUnitCurrentVariantRepository.class);
+                var delete = new TMTextUnitCurrentVariantService();
+                delete.tmTextUnitCurrentVariantRepository = currents;
+                delete.updatePolicies = new TMTextUnitUpdatePolicyService(entities, currents);
+                assertThat(
+                        delete.removeCurrentVariant(
+                            currents.findByLocale_IdAndTmTextUnit_Id(11L, 3L).getId()))
+                    .isTrue();
+              });
+      assertThat(
+              jdbc.queryForObject(
+                  "select update_policy from tm_text_unit_current_variant where tm_text_unit_id=3 and locale_id=11",
+                  String.class))
+          .isEqualTo("PRESERVE");
+      assertThat(
+              jdbc.queryForObject(
+                  "select tm_text_unit_variant_id from tm_text_unit_current_variant where tm_text_unit_id=3 and locale_id=11",
+                  Long.class))
+          .isNull();
+    }
+  }
+
+  @Test
+  public void importWaitingOnPolicyChangeCannotCreateLockedTranslation() throws Exception {
+    var policySaved = new CountDownLatch(1);
+    var releasePolicy = new CountDownLatch(1);
+    var importStarted = new CountDownLatch(1);
+    var threads = new HashSet<Thread>();
+    var workers =
+        (ThreadPoolExecutor)
+            Executors.newFixedThreadPool(
+                2,
+                runnable -> {
+                  var thread = new Thread(runnable);
+                  threads.add(thread);
+                  return thread;
+                });
+    workers.prestartAllCoreThreads();
+    try (workers;
+        var advice = new ThreadBoundTransactionAdvice(transactions, threads)) {
+      var policy =
+          workers.submit(
+              () ->
+                  new TransactionTemplate(transactions)
+                      .execute(
+                          status -> {
+                            var entities =
+                                EntityManagerFactoryUtils.getTransactionalEntityManager(
+                                    factory.getObject());
+                            var currents =
+                                new JpaRepositoryFactory(entities)
+                                    .getRepository(TMTextUnitCurrentVariantRepository.class);
+                            new TMTextUnitUpdatePolicyService(entities, currents)
+                                .update(
+                                    3L,
+                                    11L,
+                                    TranslationUpdatePolicy.NORMAL,
+                                    TranslationUpdatePolicy.READ_ONLY);
+                            policySaved.countDown();
+                            await(releasePolicy);
+                            return true;
+                          }));
+      try {
+        assertThat(policySaved.await(10, TimeUnit.SECONDS)).isTrue();
+        var imported =
+            workers.submit(
+                () ->
+                    new TransactionTemplate(transactions)
+                        .execute(
+                            status -> {
+                              var entities =
+                                  EntityManagerFactoryUtils.getTransactionalEntityManager(
+                                      factory.getObject());
+                              var currents =
+                                  new JpaRepositoryFactory(entities)
+                                      .getRepository(TMTextUnitCurrentVariantRepository.class);
+                              var tm = new TMService();
+                              tm.updatePolicies =
+                                  new TMTextUnitUpdatePolicyService(entities, currents);
+                              importStarted.countDown();
+                              return tm.importTMTextUnitCurrentVariantWithResult(
+                                      null,
+                                      1L,
+                                      2L,
+                                      3L,
+                                      11L,
+                                      "Une page calme",
+                                      null,
+                                      TMTextUnitVariant.Status.REVIEW_NEEDED,
+                                      true,
+                                      null,
+                                      null)
+                                  .isSkippedByUpdatePolicy();
+                            }));
+        assertThat(importStarted.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThatThrownBy(() -> imported.get(200, TimeUnit.MILLISECONDS))
+            .isInstanceOf(TimeoutException.class);
+        releasePolicy.countDown();
+        assertThat(policy.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(imported.get(10, TimeUnit.SECONDS)).isTrue();
+      } finally {
+        releasePolicy.countDown();
+      }
+    }
+    assertThat(jdbc.queryForObject("select count(*) from tm_text_unit_variant", Integer.class))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "select update_policy from tm_text_unit_current_variant", String.class))
+        .isEqualTo("READ_ONLY");
   }
 
   private void race(boolean firstCandidate, boolean secondCandidate) throws Exception {

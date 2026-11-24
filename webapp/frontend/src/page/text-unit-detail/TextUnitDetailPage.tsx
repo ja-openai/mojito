@@ -70,6 +70,7 @@ import {
   type TextUnitDetailScreenshot,
 } from './TextUnitDetailPageView';
 import { isTextUnitDetailDraftDirty, useTextUnitDetailDraft } from './useTextUnitDetailDraft';
+import { useTranslationUpdatePolicy } from './useTranslationUpdatePolicy';
 
 type LocationState = {
   from?: string;
@@ -292,6 +293,13 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
   const activeTextUnit = textUnitQuery.data;
   const localeForEditing = localeTag;
   const displayLocale = localeTag ?? activeTextUnit?.targetLocale ?? null;
+  const updatePolicy = useTranslationUpdatePolicy(
+    tmTextUnitId,
+    isSourceOnly ? null : (activeTextUnit?.localeId ?? null),
+  );
+  const canChangePolicy = Boolean(
+    activeTextUnit && localeForEditing && canEditLocaleForUser(currentUser, localeForEditing),
+  );
 
   const glossaryTargetsQuery = useQuery({
     queryKey: ['text-unit-detail-glossary-targets'],
@@ -395,8 +403,10 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
   const canEdit = Boolean(
     (!isEmbedded || Boolean(activeTextUnit)) &&
     !staleDraft &&
-    localeForEditing &&
-    canEditLocaleForUser(currentUser, localeForEditing),
+    canChangePolicy &&
+    updatePolicy.isReady &&
+    !updatePolicy.isSaving &&
+    updatePolicy.saved !== 'READ_ONLY',
   );
   const feedback = useTextUnitReviewFeedback({
     username: currentUser.username,
@@ -1363,6 +1373,7 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
 
   const handleConfirmValidationSave = useCallback(() => {
     if (
+      !canEdit ||
       !pendingValidationSave ||
       pendingValidationSave.canRetry ||
       !pendingValidationSave.canBypass ||
@@ -1381,10 +1392,10 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
       .finally(() => {
         saveInFlightRef.current = false;
       });
-  }, [pendingValidationSave, saveMutation]);
+  }, [canEdit, pendingValidationSave, saveMutation]);
 
   const handleRetryValidationSave = useCallback(() => {
-    if (!pendingValidationSave?.canRetry) {
+    if (!canEdit || !pendingValidationSave?.canRetry) {
       return;
     }
 
@@ -1392,7 +1403,7 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
     setPendingValidationSave(null);
     setSaveErrorMessage(null);
     void saveRequestWithIntegrityCheck(request);
-  }, [pendingValidationSave, saveRequestWithIntegrityCheck]);
+  }, [canEdit, pendingValidationSave, saveRequestWithIntegrityCheck]);
 
   const handleDismissValidationDialog = useCallback(() => {
     nextAfterSaveRef.current = null;
@@ -1528,7 +1539,7 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
 
   const handleUseAiSuggestion = useCallback(
     (suggestion: AiReviewSuggestion) => {
-      if (isEditorSaving || deleteMutation.isPending) {
+      if (!canEdit || isEditorSaving || deleteMutation.isPending) {
         return;
       }
       const error = getAiSuggestionError(suggestion);
@@ -1541,6 +1552,7 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
       setSaveErrorMessage(null);
     },
     [
+      canEdit,
       deleteMutation.isPending,
       getAiSuggestionError,
       isEditorSaving,
@@ -1555,9 +1567,13 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
       ? 'Open this page with a target locale to edit a translation or view translation history.'
       : !localeForEditing || !activeTextUnit
         ? 'Missing locale. Open this page from a workbench row to enable editing.'
-        : !canEdit
+        : !canChangePolicy
           ? 'You do not have permission to edit this locale.'
-          : null;
+          : !updatePolicy.isReady
+            ? 'Translation editing is unavailable until its update policy is loaded.'
+            : updatePolicy.saved === 'READ_ONLY'
+              ? 'This translation is read only. Change its update policy to edit it.'
+              : null;
 
   if (tmTextUnitId === null) {
     return (
@@ -1602,6 +1618,14 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
         errorMessage: saveErrorMessage ?? editorDraft.operationError,
         warningMessage: editorWarningMessage,
       }}
+      updatePolicy={
+        isSourceOnly
+          ? null
+          : {
+              ...updatePolicy,
+              canEdit: canChangePolicy && !isEditorSaving && !deleteMutation.isPending,
+            }
+      }
       visibleTextEditor={{
         enabled: isVisibleTextEditorEnabled && !isSourceOnly,
         marksMode: translationMarksMode,

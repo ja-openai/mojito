@@ -273,39 +273,19 @@ public class ImportExportedXliffStep extends BasePipelineStep {
         logger.warn(msg);
       } else {
 
-        TMTextUnitVariant addTMTextUnitVariant = null;
-
-        if (updateTM) {
-          logger.debug("Import assuming there is already some translations in the TM");
-          addTMTextUnitVariant =
-              tmService.addCurrentTMTextUnitVariant(
-                  tmTextUnitId,
-                  targetLocale.getId(),
-                  translation,
-                  importExportNote.getStatus(),
-                  importExportNote.isIncludedInLocalizedFile(),
-                  importExportNote.getCreatedDate());
-
-        } else {
-          logger.debug(
-              "Import assuming there is no translation in the TM yet (optimized, don't check for update)");
-          addTMTextUnitVariant =
-              tmService.addTMTextUnitVariant(
-                  tmTextUnitId,
-                  targetLocale.getId(),
-                  translation,
-                  importExportNote.getTargetComment(),
-                  importExportNote.getStatus(),
-                  importExportNote.isIncludedInLocalizedFile(),
-                  importExportNote.getCreatedDate());
-
-          tmService.makeTMTextUnitVariantCurrent(
-              asset.getRepository().getTm().getId(),
-              tmTextUnitId,
-              targetLocale.getId(),
-              addTMTextUnitVariant.getId(),
-              asset.getId());
-        }
+        var imported =
+            tmService.importTMTextUnitCurrentVariantWithResult(
+                tmTextUnitId,
+                targetLocale.getId(),
+                translation,
+                importExportNote.getTargetComment(),
+                importExportNote.getStatus(),
+                importExportNote.isIncludedInLocalizedFile(),
+                importExportNote.getCreatedDate(),
+                null);
+        if (imported.isSkippedByUpdatePolicy()) return;
+        TMTextUnitVariant addTMTextUnitVariant =
+            imported.getTmTextUnitCurrentVariant().getTmTextUnitVariant();
 
         for (TMTextUnitVariantComment variantComment : importExportNote.getVariantComments()) {
           tmTextUnitVariantCommentService.addComment(

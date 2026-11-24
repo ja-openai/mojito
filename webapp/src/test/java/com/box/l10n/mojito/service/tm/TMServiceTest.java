@@ -62,7 +62,6 @@ import java.util.concurrent.ExecutionException;
 import net.sf.okapi.common.resource.TextUnit;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
-import org.hibernate.proxy.HibernateProxy;
 import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
@@ -354,16 +353,9 @@ public class TMServiceTest extends ServiceTestBase {
         tmService.addCurrentTMTextUnitVariant(tmTextUnitId, localeId, content);
     assertEquals(content, addCurrentTMTextUnitVariant.getContent());
     assertEquals(contentMD5, addCurrentTMTextUnitVariant.getContentMD5());
-    assertEquals(
-        localeId,
-        ((HibernateProxy) addCurrentTMTextUnitVariant.getLocale())
-            .getHibernateLazyInitializer()
-            .getIdentifier());
-    assertEquals(
-        tmTextUnitId,
-        ((HibernateProxy) addCurrentTMTextUnitVariant.getTmTextUnit())
-            .getHibernateLazyInitializer()
-            .getIdentifier());
+    assertEquals(localeId, addCurrentTMTextUnitVariant.getLocale().getId());
+    // Guarded writes load and lock the parent; its identity must not depend on proxy shape.
+    assertEquals(tmTextUnitId, addCurrentTMTextUnitVariant.getTmTextUnit().getId());
     assertNotNull(addCurrentTMTextUnitVariant.getCreatedByUser());
     return addCurrentTMTextUnitVariant;
   }

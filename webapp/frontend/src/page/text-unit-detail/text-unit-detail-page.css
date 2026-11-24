@@ -253,6 +253,30 @@
   align-items: center;
 }
 
+.text-unit-detail-page__update-policy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.text-unit-detail-page__update-policy-controls,
+.text-unit-detail-page__update-policy-controls label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.text-unit-detail-page__update-policy-controls select {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  padding: var(--space-2);
+}
+
 .text-unit-detail-page__editor-actions {
   display: inline-flex;
   align-items: center;
