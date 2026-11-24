@@ -1,3 +1,34 @@
+import type { RepositoryGenerationExclusions } from './generation-settings';
+
+export type RepositorySettings = {
+  targetLocales: RepositoryTargetLocales;
+  translationContext: RepositoryTranslationContext;
+  generationExclusions: RepositoryGenerationExclusions;
+};
+
+export type RepositorySettingsUpdate = {
+  targetLocaleTags: string[] | null;
+  contextMode: string | null;
+  generationExcludedLocaleTags: string[] | null;
+};
+
+export async function updateRepositorySettings(
+  repositoryId: number,
+  settings: RepositorySettingsUpdate,
+): Promise<RepositorySettings> {
+  const response = await fetch(`/api/repositories/${repositoryId}/settings`, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settings),
+  });
+  if (!response.ok) {
+    const message = await response.text().catch(() => '');
+    throw new Error(message || 'Failed to save repository settings');
+  }
+  return (await response.json()) as RepositorySettings;
+}
+
 export type RepositoryTargetLocales = {
   sourceLocaleTag: string;
   targetLocaleTags: string[];
@@ -26,23 +57,6 @@ export async function fetchRepositoryTranslationContext(
   return (await response.json()) as RepositoryTranslationContext;
 }
 
-export async function updateRepositoryTranslationContext(
-  repositoryId: number,
-  overrideMode: string | null,
-): Promise<RepositoryTranslationContext> {
-  const response = await fetch(`/api/repositories/${repositoryId}/translation-context`, {
-    method: 'PUT',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ overrideMode }),
-  });
-  if (!response.ok) {
-    const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to save repository translation context');
-  }
-  return (await response.json()) as RepositoryTranslationContext;
-}
-
 export async function fetchRepositoryTargetLocales(
   repositoryId: number,
 ): Promise<RepositoryTargetLocales> {
@@ -52,40 +66,6 @@ export async function fetchRepositoryTargetLocales(
   if (!response.ok) {
     const message = await response.text().catch(() => '');
     throw new Error(message || 'Failed to load repository locales');
-  }
-  return (await response.json()) as RepositoryTargetLocales;
-}
-
-export async function updateRepositoryTargetLocales(
-  repositoryId: number,
-  localeTags: string[],
-): Promise<RepositoryTargetLocales> {
-  const response = await fetch(`/api/repositories/${repositoryId}/target-locales`, {
-    method: 'PUT',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(localeTags),
-  });
-  if (!response.ok) {
-    const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to save repository locales');
-  }
-  return (await response.json()) as RepositoryTargetLocales;
-}
-
-export async function updateRepositoryTargetLocaleOverride(
-  repositoryId: number,
-  overrideLocaleTags: string[] | null,
-): Promise<RepositoryTargetLocales> {
-  const response = await fetch(`/api/repositories/${repositoryId}/target-locales/override`, {
-    method: 'PUT',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ overrideLocaleTags }),
-  });
-  if (!response.ok) {
-    const message = await response.text().catch(() => '');
-    throw new Error(message || 'Failed to save repository locale override');
   }
   return (await response.json()) as RepositoryTargetLocales;
 }

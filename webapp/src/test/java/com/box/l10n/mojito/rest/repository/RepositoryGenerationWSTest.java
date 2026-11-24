@@ -53,13 +53,20 @@ public class RepositoryGenerationWSTest {
 
   @Before
   public void setUp() {
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "translationLocaleSettings",
+        mock(com.box.l10n.mojito.service.repository.TranslationLocaleSettingsStore.class));
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "history",
+        mock(com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.class));
     repository.setId(7L);
     repository.setName("example-project");
     repository.setDescription("Existing repository metadata");
     Locale english = locale("en");
     repository.setSourceLocale(english);
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.of(repository));
-    when(repositories.findNoGraphByIdForUpdate(7L)).thenReturn(Optional.of(repository));
     when(global.getExcludedLocaleTags()).thenReturn(List.of("ja-JP"));
     when(locales.findByBcp47Tag("en")).thenReturn(english);
     when(locales.findByBcp47Tag("fr-FR")).thenReturn(locale("fr-FR"));
@@ -167,7 +174,6 @@ public class RepositoryGenerationWSTest {
   @Test
   public void missingAndDeletedRepositoriesReturnNotFound() throws Exception {
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.empty());
-    when(repositories.findNoGraphByIdForUpdate(7L)).thenReturn(Optional.empty());
     mvc.perform(get(PATH)).andExpect(status().isNotFound());
     mvc.perform(put(PATH).contentType(MediaType.APPLICATION_JSON).content("[]"))
         .andExpect(status().isNotFound());
@@ -180,7 +186,6 @@ public class RepositoryGenerationWSTest {
 
     repository.setDeleted(true);
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.of(repository));
-    when(repositories.findNoGraphByIdForUpdate(7L)).thenReturn(Optional.of(repository));
     mvc.perform(get(PATH)).andExpect(status().isNotFound());
     mvc.perform(put(PATH).contentType(MediaType.APPLICATION_JSON).content("[]"))
         .andExpect(status().isNotFound());

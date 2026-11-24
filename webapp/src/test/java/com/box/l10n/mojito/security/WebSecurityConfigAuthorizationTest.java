@@ -58,6 +58,13 @@ public class WebSecurityConfigAuthorizationTest {
       GLOBAL_TRANSLATION_LOCALES_PATH + "/apply";
   private static final String GENERATION_SETTINGS_PATH = GENERATION_EXCLUSIONS_PATH + "/settings";
   private static final String GENERATION_OVERRIDE_PATH = GENERATION_EXCLUSIONS_PATH + "/override";
+  private static final String REPOSITORY_SETTINGS_PATH = "/api/repositories/7/settings";
+  private static final String REPOSITORY_SETTINGS_HISTORY_PATH =
+      REPOSITORY_SETTINGS_PATH + "/history";
+  private static final String GLOBAL_TRANSLATION_HISTORY_PATH =
+      GLOBAL_TRANSLATION_LOCALES_PATH + "/history";
+  private static final String GLOBAL_GENERATION_HISTORY_PATH =
+      GLOBAL_GENERATION_EXCLUSIONS_PATH + "/history";
   private static final String AGENT_PROPOSAL_PATH = "/api/agent-reviews/projects/7/proposals/901";
   private static final List<String> HUMAN_REVIEW_ACTIONS =
       List.of("review-again", "reopen", "reopen-and-save");
@@ -70,6 +77,38 @@ public class WebSecurityConfigAuthorizationTest {
   public void setup() {
     mockMvc =
         MockMvcBuilders.webAppContextSetup(applicationContext).apply(springSecurity()).build();
+  }
+
+  @Test
+  public void onlyAdministratorsCanReadOrSaveCombinedRepositorySettings() throws Exception {
+    for (var request : List.of(get(REPOSITORY_SETTINGS_PATH), put(REPOSITORY_SETTINGS_PATH))) {
+      mockMvc.perform(request.with(user("test").roles("ADMIN"))).andExpect(status().isOk());
+    }
+    for (String role : List.of("USER", "TRANSLATOR", "PM")) {
+      mockMvc
+          .perform(get(REPOSITORY_SETTINGS_PATH).with(user("test").roles(role)))
+          .andExpect(status().isForbidden());
+      mockMvc
+          .perform(put(REPOSITORY_SETTINGS_PATH).with(user("test").roles(role)))
+          .andExpect(status().isForbidden());
+    }
+    mockMvc.perform(get(REPOSITORY_SETTINGS_PATH)).andExpect(status().isForbidden());
+    mockMvc.perform(put(REPOSITORY_SETTINGS_PATH)).andExpect(status().isForbidden());
+  }
+
+  @Test
+  public void configurationHistoryIsAdministratorOnly() throws Exception {
+    for (String path :
+        List.of(
+            REPOSITORY_SETTINGS_HISTORY_PATH,
+            GLOBAL_TRANSLATION_HISTORY_PATH,
+            GLOBAL_GENERATION_HISTORY_PATH)) {
+      mockMvc.perform(get(path).with(user("test").roles("ADMIN"))).andExpect(status().isOk());
+      for (String role : List.of("USER", "TRANSLATOR", "PM")) {
+        mockMvc.perform(get(path).with(user("test").roles(role))).andExpect(status().isForbidden());
+      }
+      mockMvc.perform(get(path)).andExpect(status().isForbidden());
+    }
   }
 
   @Test
@@ -361,6 +400,10 @@ public class WebSecurityConfigAuthorizationTest {
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
       GLOBAL_TRANSLATION_LOCALES_PATH,
       GENERATION_SETTINGS_PATH,
+      REPOSITORY_SETTINGS_PATH,
+      REPOSITORY_SETTINGS_HISTORY_PATH,
+      GLOBAL_TRANSLATION_HISTORY_PATH,
+      GLOBAL_GENERATION_HISTORY_PATH,
       TRANSLATION_CONTEXT_PATH,
       TARGET_LOCALES_PATH
     })
@@ -374,6 +417,7 @@ public class WebSecurityConfigAuthorizationTest {
       GLOBAL_TRANSLATION_LOCALES_PATH,
       TARGET_LOCALES_OVERRIDE_PATH,
       GENERATION_OVERRIDE_PATH,
+      REPOSITORY_SETTINGS_PATH,
       TRANSLATION_CONTEXT_PATH,
       TARGET_LOCALES_PATH
     })

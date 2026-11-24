@@ -53,6 +53,7 @@ public class GlossaryStorageServiceTest {
     defaultLocale = new com.box.l10n.mojito.entity.Locale();
     defaultLocale.setBcp47Tag("en-US");
     when(localeService.getDefaultLocale()).thenReturn(defaultLocale);
+    when(repositoryService.useTargetLocaleOverride(any())).thenAnswer(call -> call.getArgument(0));
   }
 
   @Test

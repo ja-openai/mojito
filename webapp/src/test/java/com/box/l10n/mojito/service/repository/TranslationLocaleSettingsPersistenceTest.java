@@ -7,8 +7,10 @@ import java.util.UUID;
 import org.junit.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.support.TransactionTemplate;
 
 public class TranslationLocaleSettingsPersistenceTest {
   @Test
@@ -44,9 +46,37 @@ public class TranslationLocaleSettingsPersistenceTest {
           .isFalse();
       var settings = new TranslationLocaleSettingsStore(jdbc);
       assertThat(settings.getLocaleTags()).isEmpty();
-      settings.saveLocaleTags(List.of("fr", "ja"));
+      new TransactionTemplate(new DataSourceTransactionManager(source))
+          .executeWithoutResult(status -> settings.saveLocaleTags(List.of("fr", "ja")));
       assertThat(new TranslationLocaleSettingsStore(new JdbcTemplate(source)).getLocaleTags())
           .containsExactly("fr", "ja");
+    } finally {
+      jdbc.execute("shutdown");
+    }
+  }
+
+  @Test
+  public void embeddedSchemaUpgradesAnExistingSettingsRowWithoutResettingItsList() {
+    var source =
+        new DriverManagerDataSource(
+            "jdbc:hsqldb:mem:translation-locale-upgrade-" + UUID.randomUUID(), "sa", "");
+    var jdbc = new JdbcTemplate(source);
+    try {
+      jdbc.execute("create table repository (id bigint primary key)");
+      jdbc.execute("create table review_project_request (id bigint primary key)");
+      jdbc.execute(
+          "create table translation_locale_settings (id bigint primary key, target_locale_tags_json longvarchar not null)");
+      jdbc.update("insert into translation_locale_settings values (1, '[\"fr\"]')");
+      new ResourceDatabasePopulator(new ClassPathResource("db/hsql/schema.sql")).execute(source);
+      var settings = new TranslationLocaleSettingsStore(jdbc);
+      assertThat(settings.getLocaleTags()).containsExactly("fr");
+      assertThat(
+              jdbc.queryForObject(
+                  "select row_version from translation_locale_settings where id = 1", Long.class))
+          .isZero();
+      new TransactionTemplate(new DataSourceTransactionManager(source))
+          .executeWithoutResult(status -> settings.saveLocaleTags(List.of("ja")));
+      assertThat(settings.getLocaleTags()).containsExactly("ja");
     } finally {
       jdbc.execute("shutdown");
     }
@@ -63,9 +93,14 @@ public class TranslationLocaleSettingsPersistenceTest {
       schema.execute(source);
       var settings = new TranslationLocaleSettingsStore(jdbc);
       assertThat(settings.getLocaleTags()).isEmpty();
-      settings.saveLocaleTags(List.of("fr"));
+      new TransactionTemplate(new DataSourceTransactionManager(source))
+          .executeWithoutResult(status -> settings.saveLocaleTags(List.of("fr")));
       schema.execute(source);
       assertThat(settings.getLocaleTags()).containsExactly("fr");
+      assertThat(
+              jdbc.queryForObject(
+                  "select row_version from translation_locale_settings where id = 1", Long.class))
+          .isEqualTo(1L);
     } finally {
       jdbc.execute("shutdown");
     }

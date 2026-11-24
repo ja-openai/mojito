@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as ConfigurationHistoryApi from '../../api/configuration-history';
+import { fetchConfigurationHistory } from '../../api/configuration-history';
 import { fetchLocales } from '../../api/locales';
 import { fetchRepositories } from '../../api/repositories';
 import {
@@ -25,6 +27,10 @@ vi.mock('../../api/translation-locales', () => ({
 }));
 vi.mock('../../api/locales', () => ({ fetchLocales: vi.fn() }));
 vi.mock('../../api/repositories', () => ({ fetchRepositories: vi.fn() }));
+vi.mock('../../api/configuration-history', async (importOriginal) => ({
+  ...(await importOriginal<typeof ConfigurationHistoryApi>()),
+  fetchConfigurationHistory: vi.fn(),
+}));
 
 function renderPage() {
   const queryClient = new QueryClient({
@@ -65,10 +71,17 @@ async function waitForLoaded() {
   await waitFor(() => expect(localeButton()).toBeEnabled());
 }
 
+async function clearLocales() {
+  await userEvent.click(localeButton());
+  await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  await userEvent.click(localeButton());
+}
+
 describe('AdminTranslationLocalesPage', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     currentRole = 'ROLE_ADMIN';
+    vi.mocked(fetchConfigurationHistory).mockResolvedValue({ items: [], nextBeforeId: null });
     vi.mocked(fetchGlobalTranslationLocales).mockResolvedValue(['fr']);
     vi.mocked(fetchLocales).mockResolvedValue([
       { bcp47Tag: 'en' },
@@ -86,6 +99,36 @@ describe('AdminTranslationLocalesPage', () => {
     );
   });
 
+  it('previews and restores an older global list into the draft before saving', async () => {
+    vi.mocked(fetchConfigurationHistory).mockResolvedValue({
+      items: [
+        {
+          id: 12,
+          createdDate: '2026-01-10T12:00:00Z',
+          createdBy: 'admin@example.com',
+          action: 'GLOBAL_LOCALES_UPDATED',
+          before: { targetLocaleTags: ['ja'] },
+          after: { targetLocaleTags: ['fr'] },
+        },
+      ],
+      nextBeforeId: null,
+    });
+    renderPage();
+    await waitForLoaded();
+    expect(fetchConfigurationHistory).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'View history' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore previous values' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('ja');
+    await userEvent.click(screen.getByRole('button', { name: 'Use these values' }));
+    expect(updateGlobalTranslationLocales).not.toHaveBeenCalled();
+    expect(applyGlobalTranslationLocales).not.toHaveBeenCalled();
+    expect(saveButton()).toBeEnabled();
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
+    const calls = vi.mocked(updateGlobalTranslationLocales).mock.calls;
+    expect(calls[calls.length - 1]?.[0]).toEqual(['ja']);
+  });
+
   it('loads saved locale selections and saves additions and removals explicitly', async () => {
     const user = userEvent.setup();
     const { queryClient } = renderPage();
@@ -94,6 +137,10 @@ describe('AdminTranslationLocalesPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Global translation locales' })).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
+    expect(screen.getByRole('contentinfo', { name: 'Settings actions' })).toContainElement(
+      saveButton(),
+    );
+    expect(screen.getAllByRole('button', { name: 'Save changes' })).toHaveLength(1);
     await user.click(localeButton());
     expect(french()).toBeChecked();
     expect(japanese()).not.toBeChecked();
@@ -107,6 +154,7 @@ describe('AdminTranslationLocalesPage', () => {
     expect(vi.mocked(updateGlobalTranslationLocales).mock.calls[0][0]).toEqual(['ja']);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['repository-target-locales'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['repositories'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['configuration-history'] });
     await waitFor(() => expect(saveButton()).toBeDisabled());
     await user.click(localeButton());
     expect(japanese()).toBeChecked();
@@ -119,7 +167,7 @@ describe('AdminTranslationLocalesPage', () => {
     renderPage();
     await waitForLoaded();
 
-    await user.click(screen.getByRole('button', { name: 'Clear selection' }));
+    await clearLocales();
     expect(updateGlobalTranslationLocales).not.toHaveBeenCalled();
     expect(saveButton()).toBeEnabled();
     await user.click(saveButton());
@@ -136,8 +184,8 @@ describe('AdminTranslationLocalesPage', () => {
     const user = userEvent.setup();
     renderPage();
     await waitForLoaded();
-    await user.click(screen.getByRole('button', { name: 'Clear selection' }));
-    await user.click(screen.getByRole('button', { name: 'Reset draft' }));
+    await clearLocales();
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
 
     expect(saveButton()).toBeDisabled();
     expect(updateGlobalTranslationLocales).not.toHaveBeenCalled();
@@ -230,6 +278,7 @@ describe('AdminTranslationLocalesPage', () => {
     expect(queryClient.getQueryData(['global-translation-locales'])).toEqual(['ja']);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['repository-target-locales'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['repositories'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['configuration-history'] });
     expect(
       screen.getByRole('group', { name: 'Saved global translation locales' }),
     ).toHaveTextContent('ja');
@@ -284,17 +333,17 @@ describe('AdminTranslationLocalesPage', () => {
     renderPage();
     await waitForLoaded();
     await chooseRepository();
-    await userEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+    await clearLocales();
     expect(applyButton()).toBeDisabled();
     expect(
-      screen.getByText('Save or reset the global locale draft before applying.'),
+      screen.getByText('Save or discard the global locale draft before applying.'),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('group', { name: 'Saved global translation locales' }),
     ).toHaveTextContent('fr');
     await userEvent.click(applyButton());
     expect(applyGlobalTranslationLocales).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Reset draft' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(applyButton()).toBeEnabled();
     await userEvent.click(localeButton());
     await userEvent.click(japanese());
@@ -360,7 +409,7 @@ describe('AdminTranslationLocalesPage', () => {
     renderPage();
     await waitForLoaded();
     await chooseRepository();
-    await userEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+    await clearLocales();
     await userEvent.click(saveButton());
     expect(applyButton()).toBeDisabled();
     expect(repositoryButton()).toBeDisabled();

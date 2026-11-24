@@ -42,27 +42,26 @@ public class AiTranslateAutomationWSTest {
   @Before
   public void setUp() {
     when(configs.findAllByOrderByIdAsc()).thenReturn(List.of(entity));
-    when(configs.findAllForUpdate()).thenReturn(List.of(entity));
     Repository repository = new Repository();
     repository.setId(7L);
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.of(repository));
     Locale french = new Locale();
     french.setBcp47Tag("fr-FR");
     when(locales.findByBcp47Tag("fr-FR")).thenReturn(french);
+    var service =
+        new AiTranslateAutomationConfigService(
+            configs,
+            new ObjectMapper(),
+            repositories,
+            locales,
+            new AiTranslateConfigurationProperties());
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "translationLocaleSettings",
+        mock(com.box.l10n.mojito.service.repository.TranslationLocaleSettingsStore.class));
     mvc =
         MockMvcBuilders.standaloneSetup(
-                new AiTranslateAutomationWS(
-                    new AiTranslateAutomationConfigService(
-                        configs,
-                        new ObjectMapper(),
-                        repositories,
-                        locales,
-                        new AiTranslateConfigurationProperties()),
-                    cron,
-                    null,
-                    null,
-                    null,
-                    null))
+                new AiTranslateAutomationWS(service, cron, null, null, null, null))
             .build();
   }
 

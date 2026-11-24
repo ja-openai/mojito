@@ -62,7 +62,7 @@ public class RepositoryLocaleDefaultsTest {
     when(service.localeService.findByBcp47Tag(anyString()))
         .thenAnswer(invocation -> catalog.get(invocation.getArgument(0)));
     when(service.localeService.getDefaultLocale()).thenReturn(catalog.get("en"));
-    when(service.translationLocaleSettings.lockLocaleTags()).thenReturn(List.of());
+    when(service.translationLocaleSettings.watchLocaleTags()).thenReturn(List.of());
     when(service.repositoryRepository.save(any()))
         .thenAnswer(
             invocation -> {
@@ -71,7 +71,7 @@ public class RepositoryLocaleDefaultsTest {
               repositories.put(repository.getId(), repository);
               return repository;
             });
-    when(service.repositoryRepository.findNoGraphByIdForUpdate(anyLong()))
+    when(service.repositoryRepository.findNoGraphById(anyLong()))
         .thenAnswer(invocation -> Optional.ofNullable(repositories.get(invocation.getArgument(0))));
     when(service.tmRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     when(service.repositoryStatisticRepository.save(any()))
@@ -90,8 +90,30 @@ public class RepositoryLocaleDefaultsTest {
   }
 
   @Test
+  public void renameAndDeleteJoinTheSettingsEpochBeforeReadingOrChangingMembership()
+      throws Exception {
+    Repository repository = new Repository();
+    repository.setId(7L);
+    repository.setName("example");
+    service.renameRepository(repository, "example-renamed");
+    var order = inOrder(service.translationLocaleSettings, service.repositoryRepository);
+    order.verify(service.translationLocaleSettings).watch();
+    order.verify(service.translationLocaleSettings).refreshForWrite(repository);
+    order.verify(service.repositoryRepository).findByName("example-renamed");
+    order.verify(service.repositoryRepository).save(repository);
+    org.mockito.Mockito.clearInvocations(
+        service.translationLocaleSettings, service.repositoryRepository);
+    service.deleteRepository(repository);
+    order = inOrder(service.translationLocaleSettings, service.repositoryRepository);
+    order.verify(service.translationLocaleSettings).watch();
+    order.verify(service.translationLocaleSettings).refreshForWrite(repository);
+    order.verify(service.repositoryRepository).save(repository);
+    assertThat(repository.getDeleted()).isTrue();
+  }
+
+  @Test
   public void ordinaryCreationInheritsDefaultsAndOmitsItsOwnSource() throws Exception {
-    when(service.translationLocaleSettings.lockLocaleTags()).thenReturn(List.of("en", "fr", "ja"));
+    when(service.translationLocaleSettings.watchLocaleTags()).thenReturn(List.of("en", "fr", "ja"));
     Repository repository = service.createRepository("example", "", catalog.get("fr"), false);
 
     assertThat(repository.isTargetLocalesOverride()).isFalse();
@@ -104,13 +126,13 @@ public class RepositoryLocaleDefaultsTest {
     assertThat(findLocale(repository, "en").getParentLocale()).isSameAs(source);
     assertThat(findLocale(repository, "ja").getParentLocale()).isSameAs(source);
     var order = inOrder(service.translationLocaleSettings, service.repositoryRepository);
-    order.verify(service.translationLocaleSettings).lockLocaleTags();
+    order.verify(service.translationLocaleSettings).watchLocaleTags();
     order.verify(service.repositoryRepository).findByName("example");
   }
 
   @Test
   public void managedAndHiddenRepositoriesStartWithTheirOwnEmptyTargetList() throws Exception {
-    when(service.translationLocaleSettings.lockLocaleTags()).thenReturn(List.of("fr", "ja"));
+    when(service.translationLocaleSettings.watchLocaleTags()).thenReturn(List.of("fr", "ja"));
     Repository managed = service.createRepositoryWithLocaleOverride("terms", "", null, false);
     Repository hidden = service.createHiddenRepository("hidden", "", null, false);
 
@@ -213,7 +235,7 @@ public class RepositoryLocaleDefaultsTest {
     RepositoryLocale canadian = existing(repository, "fr-CA", french, false);
     Long frenchId = french.getId();
     Long canadianId = canadian.getId();
-    when(service.translationLocaleSettings.lockLocaleTags())
+    when(service.translationLocaleSettings.watchLocaleTags())
         .thenReturn(List.of("en", "fr", "fr-CA", "ja"));
     var targetLocales =
         new RepositoryTargetLocalesService(
@@ -222,6 +244,8 @@ public class RepositoryLocaleDefaultsTest {
             service,
             service.translationLocaleSettings,
             mock(GlossaryRepository.class));
+    targetLocales.history =
+        mock(com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.class);
 
     targetLocales.applyGlobalLocaleTags(List.of(repository.getId()));
 
@@ -253,7 +277,7 @@ public class RepositoryLocaleDefaultsTest {
 
   @Test
   public void legacyCreationWithAnExplicitListDoesNotAddTheGlobalDefaults() throws Exception {
-    when(service.translationLocaleSettings.lockLocaleTags()).thenReturn(List.of("fr", "ja"));
+    when(service.translationLocaleSettings.watchLocaleTags()).thenReturn(List.of("fr", "ja"));
     RepositoryLocale requested = new RepositoryLocale(null, catalog.get("de"), false, null);
 
     Repository repository =

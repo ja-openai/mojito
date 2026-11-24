@@ -1,5 +1,6 @@
 package com.box.l10n.mojito.rest.repository;
 
+import com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.HistoryPage;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleCreationException;
 import com.box.l10n.mojito.service.repository.RepositoryTargetLocalesService;
 import com.box.l10n.mojito.service.repository.RepositoryTargetLocalesService.ApplyGlobalLocalesResult;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -32,6 +34,11 @@ public class GlobalTranslationLocalesWS {
   @GetMapping
   public List<String> getLocales() {
     return service.getGlobalLocaleTags();
+  }
+
+  @GetMapping("/history")
+  public HistoryPage getHistory(@RequestParam(required = false) Long beforeId) {
+    return service.getGlobalHistory(beforeId);
   }
 
   @PutMapping

@@ -156,8 +156,8 @@ public class RepositoryService {
       boolean localeOverride)
       throws RepositoryNameAlreadyUsedException {
 
-    // Serialize creation with global-list updates before the new repository becomes visible.
-    List<String> defaultTargetTags = translationLocaleSettings.lockLocaleTags();
+    // Creation participates in the epoch that protects global settings membership snapshots.
+    List<String> defaultTargetTags = translationLocaleSettings.watchLocaleTags();
 
     logger.debug("Check no repository with name: {} exists", name);
 
@@ -196,6 +196,7 @@ public class RepositoryService {
     repository.setRepositoryStatistic(repositoryStatistic);
 
     repository = repositoryRepository.save(repository);
+    translationLocaleSettings.created(repository);
 
     logger.debug("Create repository id: {} (name: {})", repository.getId(), name);
 
@@ -289,6 +290,7 @@ public class RepositoryService {
   @Transactional
   public void updateAssetIntegrityCheckers(
       Repository repository, Set<AssetIntegrityChecker> assetIntegrityCheckers) {
+    repository = settingsRepository(repository);
 
     Set<AssetIntegrityChecker> existingAssetIntegrityCheckers =
         assetIntegrityCheckerRepository.findByRepository(repository);
@@ -411,12 +413,13 @@ public class RepositoryService {
 
   /**
    * Updates target membership while preserving retained locale rows and their settings. The caller
-   * must lock the repository and validate that canonical target tags exclude the source and include
-   * every parent required by a retained target.
+   * must capture the settings revision and validate that canonical target tags exclude the source
+   * and include every parent required by a retained target.
    */
   @Transactional(rollbackFor = RepositoryLocaleCreationException.class)
   public void updateRepositoryTargetLocales(Repository repository, Set<String> targetTags)
       throws RepositoryLocaleCreationException {
+    repository = settingsRepository(repository);
     List<RepositoryLocale> removed =
         repository.getRepositoryLocales().stream()
             .filter(locale -> locale.getParentLocale() != null)
@@ -463,6 +466,7 @@ public class RepositoryService {
   public void updateRepositoryLocales(
       Repository repository, Set<RepositoryLocale> repositoryLocales)
       throws RepositoryLocaleCreationException {
+    repository = settingsRepository(repository);
     if (repository != null) {
       logger.debug("Updating Repository id with the newly created repository");
       for (RepositoryLocale repositoryLocale : repositoryLocales) {
@@ -497,12 +501,12 @@ public class RepositoryService {
   /** Explicit programmatic membership edits must not be overwritten by the next global save. */
   @Transactional
   public Repository useTargetLocaleOverride(Repository repository) {
-    translationLocaleSettings.lockLocaleTags();
-    Repository locked =
-        repositoryRepository.findNoGraphByIdForUpdate(repository.getId()).orElseThrow();
-    locked.setTargetLocalesOverride(true);
+    translationLocaleSettings.watchLocaleTags();
+    Repository current = repositoryRepository.findNoGraphById(repository.getId()).orElseThrow();
+    translationLocaleSettings.refreshForWrite(current);
+    current.setTargetLocalesOverride(true);
     repository.setTargetLocalesOverride(true);
-    return repositoryRepository.save(locked);
+    return repositoryRepository.save(current);
   }
 
   /**
@@ -774,10 +778,10 @@ public class RepositoryService {
       boolean toBeFullyTranslated)
       throws RepositoryLocaleCreationException {
 
-    Repository locked = useTargetLocaleOverride(repository);
+    Repository current = useTargetLocaleOverride(repository);
     RepositoryLocale added =
-        addRepositoryLocaleInternal(locked, bcp47Tag, parentLocaleBcp47Tag, toBeFullyTranslated);
-    if (locked != repository) repository.getRepositoryLocales().add(added);
+        addRepositoryLocaleInternal(current, bcp47Tag, parentLocaleBcp47Tag, toBeFullyTranslated);
+    if (current != repository) repository.getRepositoryLocales().add(added);
     aiTranslateAutomationConfigService.markTranslationLocalesChanged();
     return added;
   }
@@ -861,6 +865,21 @@ public class RepositoryService {
     return (repositoryLocale.getParentLocale() == null);
   }
 
+  private Repository settingsRepository(Repository repository) {
+    translationLocaleSettings.watch();
+    if (translationLocaleSettings.isDetached(repository)) {
+      repository =
+          repositoryRepository
+              .findNoGraphById(repository.getId())
+              .orElseThrow(
+                  () ->
+                      new org.springframework.orm.ObjectOptimisticLockingFailureException(
+                          Repository.class, null));
+    }
+    translationLocaleSettings.refreshForWrite(repository);
+    return repository;
+  }
+
   /**
    * Deletes a {@link Repository} by the {@link Repository#id}. It performs logical delete.
    *
@@ -868,6 +887,7 @@ public class RepositoryService {
    */
   @Transactional
   public void deleteRepository(Repository repository) {
+    repository = settingsRepository(repository);
 
     logger.debug("Delete a repository with name: {}", repository.getName());
 
@@ -883,6 +903,7 @@ public class RepositoryService {
   @Transactional
   public void renameRepository(Repository repository, String newName)
       throws RepositoryNameAlreadyUsedException {
+    repository = settingsRepository(repository);
     logger.debug("Rename repository [{}] to [{}]", repository.getName(), newName);
 
     Repository existingRepository = repositoryRepository.findByName(newName);
@@ -918,6 +939,7 @@ public class RepositoryService {
       Set<RepositoryLocale> repositoryLocales,
       Set<AssetIntegrityChecker> assetIntegrityCheckers)
       throws RepositoryLocaleCreationException, RepositoryNameAlreadyUsedException {
+    repository = settingsRepository(repository);
 
     if (!repositoryLocales.isEmpty()) useTargetLocaleOverride(repository);
 

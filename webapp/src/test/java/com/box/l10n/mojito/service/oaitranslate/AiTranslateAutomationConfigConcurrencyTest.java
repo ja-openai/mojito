@@ -12,6 +12,8 @@ import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
+import com.box.l10n.mojito.service.repository.TranslationLocaleSettingsStore;
+import com.box.l10n.mojito.test.LocalMySqlTestDatabase;
 import com.box.l10n.mojito.test.ThreadBoundTransactionAdvice;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
@@ -25,7 +27,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import javax.sql.DataSource;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.After;
 import org.junit.Before;
@@ -36,30 +38,37 @@ import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Exercises the real settings-row lock and committed visibility without external services. */
+/** Overlapping settings reads conflict atomically; retry merges the newly committed settings. */
 public class AiTranslateAutomationConfigConcurrencyTest {
 
   private LocalContainerEntityManagerFactoryBean factory;
   private JpaTransactionManager transactions;
   private JdbcTemplate jdbc;
+  private LocalMySqlTestDatabase mysql;
 
   @Before
   public void setUp() {
-    var source =
-        new DriverManagerDataSource(
-            "jdbc:hsqldb:mem:ai-translation-context-race-"
-                + UUID.randomUUID()
-                + ";sql.syntax_mys=true",
-            "sa",
-            "");
+    mysql = LocalMySqlTestDatabase.openIfEnabled();
+    DataSource source =
+        mysql != null
+            ? mysql.dataSource()
+            : new DriverManagerDataSource(
+                "jdbc:hsqldb:mem:ai-translation-context-race-"
+                    + UUID.randomUUID()
+                    + ";sql.syntax_mys=true",
+                "sa",
+                "");
     jdbc = new JdbcTemplate(source);
     new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/V75__AI_Translate_Automation_Config.sql"),
@@ -69,6 +78,11 @@ public class AiTranslateAutomationConfigConcurrencyTest {
                 "db/migration/V125__AI_Translate_Automation_Locale_Exclusions.sql"),
             new ClassPathResource("db/migration/V130__AI_Translate_Repository_Context.sql"),
             new ClassPathResource("db/migration/V132__AI_Translate_Automation_Config_Seed.sql"))
+        .execute(source);
+    jdbc.execute("create table repository (id bigint primary key)");
+    jdbc.execute("create table repository_aud (id bigint primary key)");
+    new ResourceDatabasePopulator(
+            new ClassPathResource("db/migration/V133__Translation_Locale_Defaults.sql"))
         .execute(source);
     factory = new LocalContainerEntityManagerFactoryBean();
     factory.setDataSource(source);
@@ -88,9 +102,8 @@ public class AiTranslateAutomationConfigConcurrencyTest {
     if (factory != null) {
       factory.destroy();
     }
-    if (jdbc != null) {
-      jdbc.execute("shutdown");
-    }
+    if (mysql != null) mysql.close();
+    else if (jdbc != null) jdbc.execute("shutdown");
   }
 
   @Test
@@ -129,7 +142,7 @@ public class AiTranslateAutomationConfigConcurrencyTest {
   }
 
   @Test
-  public void staleAutomationContextMapIsRejectedAfterWaitingForConcurrentSave() throws Exception {
+  public void staleAutomationContextMapIsRejectedOnRetryAfterConcurrentSave() throws Exception {
     race(
         service -> service.updateRepositoryContext(7L, "ASSET"),
         service -> service.updateConfig(automationConfig(Map.of())),
@@ -166,11 +179,60 @@ public class AiTranslateAutomationConfigConcurrencyTest {
     }
   }
 
+  @Test
+  public void requestCachedConfigIsRefreshedBeforeTakingTheWriteSnapshot() {
+    var em = factory.getObject().createEntityManager();
+    TransactionSynchronizationManager.bindResource(
+        factory.getObject(), new EntityManagerHolder(em));
+    try (var advice = new ThreadBoundTransactionAdvice(transactions)) {
+      new TransactionTemplate(transactions)
+          .executeWithoutResult(
+              status ->
+                  em.createQuery(
+                          "select c from AiTranslateAutomationConfigEntity c",
+                          AiTranslateAutomationConfigEntity.class)
+                      .getSingleResult());
+      // Simulate a settings commit after the request populated its persistence context.
+      jdbc.update("update ai_translate_automation_config set cron_expression = '0 15 * * * ?'");
+      jdbc.update(
+          "update translation_locale_settings set row_version = row_version + 1 where id = 1");
+      update(service -> service.updateRepositoryContext(7L, "ASSET"), () -> {}, () -> {});
+      assertEquals(
+          "0 15 * * * ?",
+          jdbc.queryForObject(
+              "select cron_expression from ai_translate_automation_config", String.class));
+      assertEquals("{\"7\":\"ASSET\"}", storedContexts());
+    } finally {
+      TransactionSynchronizationManager.unbindResource(factory.getObject());
+      em.close();
+    }
+  }
+
+  @Test
+  public void nestedWritersDoNotRefreshAwayTheirOwnPendingContextChange() {
+    try (var advice = new ThreadBoundTransactionAdvice(transactions)) {
+      update(
+          service -> {
+            service.prepareForRepositorySettings();
+            service.updateRepositoryContext(7L, "ASSET");
+            service.updateConfig(automationConfig(null));
+          },
+          () -> {},
+          () -> {});
+    }
+    assertEquals("{\"7\":\"ASSET\"}", storedContexts());
+    assertAutomationSettings();
+    assertEquals(
+        Long.valueOf(1),
+        jdbc.queryForObject(
+            "select row_version from translation_locale_settings where id = 1", Long.class));
+  }
+
   private void race(Update firstUpdate, Update secondUpdate, Class<?> expectedSecondFailure)
       throws Exception {
     var firstUpdated = new CountDownLatch(1);
-    var releaseFirst = new CountDownLatch(1);
-    var secondRequestingLock = new CountDownLatch(1);
+    var secondUpdated = new CountDownLatch(1);
+    var firstCommitted = new CountDownLatch(1);
     var fixtureThreads = new HashSet<Thread>();
     var workers =
         (ThreadPoolExecutor)
@@ -192,27 +254,45 @@ public class AiTranslateAutomationConfigConcurrencyTest {
                       () -> {},
                       () -> {
                         firstUpdated.countDown();
-                        await(releaseFirst);
+                        await(secondUpdated);
                       }));
       try {
-        assertTrue(firstUpdated.await(10, TimeUnit.SECONDS));
+        if (!firstUpdated.await(10, TimeUnit.SECONDS)) {
+          first.get(1, TimeUnit.SECONDS);
+          throw new AssertionError("First update did not finish reading");
+        }
         var second =
-            workers.submit(() -> update(secondUpdate, secondRequestingLock::countDown, () -> {}));
-        assertTrue(secondRequestingLock.await(10, TimeUnit.SECONDS));
-        assertThrows(TimeoutException.class, () -> second.get(200, TimeUnit.MILLISECONDS));
-        releaseFirst.countDown();
+            workers.submit(
+                () ->
+                    update(
+                        secondUpdate,
+                        () -> {},
+                        () -> {
+                          secondUpdated.countDown();
+                          await(firstCommitted);
+                        }));
+        assertTrue(
+            "Both transactions must finish reading before either commits",
+            secondUpdated.await(10, TimeUnit.SECONDS));
         first.get(10, TimeUnit.SECONDS);
-        if (expectedSecondFailure == null) {
-          second.get(10, TimeUnit.SECONDS);
-        } else {
+        firstCommitted.countDown();
+        var conflict =
+            assertThrows(ExecutionException.class, () -> second.get(10, TimeUnit.SECONDS));
+        assertTrue(
+            "Unexpected concurrent save failure: " + conflict.getCause(),
+            conflict.getCause() instanceof ObjectOptimisticLockingFailureException);
+        var retry = workers.submit(() -> update(secondUpdate, () -> {}, () -> {}));
+        if (expectedSecondFailure == null) retry.get(10, TimeUnit.SECONDS);
+        else {
           var failure =
-              assertThrows(ExecutionException.class, () -> second.get(10, TimeUnit.SECONDS));
+              assertThrows(ExecutionException.class, () -> retry.get(10, TimeUnit.SECONDS));
           assertTrue(
-              "Unexpected concurrent save failure: " + failure.getCause(),
+              "Unexpected retry failure: " + failure.getCause(),
               expectedSecondFailure.isInstance(failure.getCause()));
         }
       } finally {
-        releaseFirst.countDown();
+        secondUpdated.countDown();
+        firstCommitted.countDown();
       }
     }
     assertEquals(
@@ -220,9 +300,12 @@ public class AiTranslateAutomationConfigConcurrencyTest {
         jdbc.queryForObject("select count(*) from ai_translate_automation_config", Integer.class));
   }
 
-  private void update(Update update, Runnable beforeLock, Runnable beforeCommit) {
+  private void update(Update update, Runnable beforeRead, Runnable beforeCommit) {
     var transaction = new TransactionTemplate(transactions);
-    transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    transaction.setIsolationLevel(
+        mysql == null
+            ? TransactionDefinition.ISOLATION_READ_COMMITTED
+            : TransactionDefinition.ISOLATION_REPEATABLE_READ);
     transaction.executeWithoutResult(
         status -> {
           EntityManager entityManager =
@@ -235,8 +318,8 @@ public class AiTranslateAutomationConfigConcurrencyTest {
           proxy.addAdvice(
               (MethodInterceptor)
                   invocation -> {
-                    if ("findAllForUpdate".equals(invocation.getMethod().getName())) {
-                      beforeLock.run();
+                    if ("findAllByOrderByIdAsc".equals(invocation.getMethod().getName())) {
+                      beforeRead.run();
                     }
                     return invocation.proceed();
                   });
@@ -254,6 +337,18 @@ public class AiTranslateAutomationConfigConcurrencyTest {
                   repositories,
                   mock(LocaleService.class),
                   new AiTranslateConfigurationProperties());
+          // Repository metadata is mocked; the configuration and revision use the real database.
+          var settings =
+              org.mockito.Mockito.spy(new TranslationLocaleSettingsStore(jdbc, entityManager));
+          org.mockito.Mockito.doNothing()
+              .when(settings)
+              .refreshForWrite(org.mockito.ArgumentMatchers.isA(Repository.class));
+          org.springframework.test.util.ReflectionTestUtils.setField(
+              service, "translationLocaleSettings", settings);
+          org.springframework.test.util.ReflectionTestUtils.setField(
+              service,
+              "history",
+              mock(com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.class));
           try {
             update.apply(service);
           } catch (RuntimeException failure) {

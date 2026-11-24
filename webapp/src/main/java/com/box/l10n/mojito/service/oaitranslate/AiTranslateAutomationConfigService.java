@@ -5,11 +5,14 @@ import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
+import com.box.l10n.mojito.service.configuration.ConfigurationHistoryService;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
+import com.box.l10n.mojito.service.repository.TranslationLocaleSettingsStore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.ZonedDateTime;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +20,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.quartz.CronExpression;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +32,8 @@ public class AiTranslateAutomationConfigService {
   private final RepositoryRepository repositoryRepository;
   private final LocaleService localeService;
   private final AiTranslateConfigurationProperties aiTranslateConfigurationProperties;
+  @Autowired private TranslationLocaleSettingsStore translationLocaleSettings;
+  @Autowired private ConfigurationHistoryService history;
 
   public AiTranslateAutomationConfigService(
       AiTranslateAutomationConfigRepository repository,
@@ -144,7 +150,31 @@ public class AiTranslateAutomationConfigService {
   @Transactional
   public RepositoryContext updateRepositoryContext(Long repositoryId, String overrideMode)
       throws RepositoryWithIdNotFoundException {
-    Repository selectedRepository = getRepository(repositoryId);
+    return updateRepositoryContext(repositoryId, overrideMode, true);
+  }
+
+  /** Used by the atomic settings facade, which owns the combined history entry. */
+  @Transactional
+  public RepositoryContext updateRepositoryContextWithoutHistory(
+      Long repositoryId, String overrideMode) throws RepositoryWithIdNotFoundException {
+    return updateRepositoryContext(repositoryId, overrideMode, false);
+  }
+
+  @Transactional
+  public void prepareForRepositorySettings() {
+    getSingleton(true);
+  }
+
+  private RepositoryContext updateRepositoryContext(
+      Long repositoryId, String overrideMode, boolean recordHistory)
+      throws RepositoryWithIdNotFoundException {
+    translationLocaleSettings.watchLocaleTags();
+    var selected = repositoryRepository.findNoGraphById(repositoryId);
+    selected.ifPresent(translationLocaleSettings::refreshForWrite);
+    Repository selectedRepository =
+        selected
+            .filter(value -> !Boolean.TRUE.equals(value.getDeleted()))
+            .orElseThrow(() -> new RepositoryWithIdNotFoundException(repositoryId));
     String normalizedMode =
         overrideMode == null
             ? null
@@ -152,6 +182,7 @@ public class AiTranslateAutomationConfigService {
     AiTranslateAutomationConfigEntity entity = getSingleton(true);
     Map<Long, String> contextModes =
         new TreeMap<>(decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson()));
+    String previousMode = contextModes.get(repositoryId);
     if (!Objects.equals(contextModes.get(repositoryId), normalizedMode)) {
       if (normalizedMode == null) {
         contextModes.remove(repositoryId);
@@ -164,6 +195,13 @@ public class AiTranslateAutomationConfigService {
       entity.setLastModifiedDate(ZonedDateTime.now());
       repository.save(entity);
     }
+    if (recordHistory)
+      history.record(
+          "REPOSITORY",
+          repositoryId,
+          "TRANSLATION_CONTEXT_UPDATED",
+          Collections.singletonMap("contextMode", previousMode),
+          Collections.singletonMap("contextMode", normalizedMode));
     return describeRepositoryContext(selectedRepository, normalizedMode);
   }
 
@@ -194,15 +232,17 @@ public class AiTranslateAutomationConfigService {
   }
 
   private AiTranslateAutomationConfigEntity getSingleton(boolean forUpdate) {
-    List<AiTranslateAutomationConfigEntity> configs =
-        forUpdate ? repository.findAllForUpdate() : repository.findAllByOrderByIdAsc();
+    if (forUpdate) translationLocaleSettings.watch();
+    List<AiTranslateAutomationConfigEntity> configs = repository.findAllByOrderByIdAsc();
     if (configs.size() != 1) {
       throw new IllegalStateException(
           "Expected exactly one AI translation automation configuration row, found "
               + configs.size()
               + ". Apply the configuration seed migration or repair duplicate rows.");
     }
-    return configs.get(0);
+    var entity = configs.get(0);
+    if (forUpdate) translationLocaleSettings.refreshForWrite(entity);
+    return entity;
   }
 
   @Transactional
@@ -251,13 +291,15 @@ public class AiTranslateAutomationConfigService {
   /** Reconsider untranslated backlog after target membership changes without editing policy. */
   @Transactional
   public void markTranslationLocalesChanged() {
-    List<AiTranslateAutomationConfigEntity> configs = repository.findAllForUpdate();
+    translationLocaleSettings.watch();
+    List<AiTranslateAutomationConfigEntity> configs = repository.findAllByOrderByIdAsc();
     // Embedded installations can use repository locales without configuring automation.
     if (configs.isEmpty()) return;
     if (configs.size() != 1) {
       throw new IllegalStateException("Expected one AI translation automation configuration row");
     }
     AiTranslateAutomationConfigEntity entity = configs.get(0);
+    translationLocaleSettings.refreshForWrite(entity);
     entity.setLastModifiedDate(ZonedDateTime.now());
     repository.save(entity);
   }

@@ -44,6 +44,14 @@ public class AiTranslateAutomationConfigServiceTest {
 
   @Before
   public void setUp() {
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "translationLocaleSettings",
+        Mockito.mock(com.box.l10n.mojito.service.repository.TranslationLocaleSettingsStore.class));
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "history",
+        Mockito.mock(com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.class));
     stubConfig(new AiTranslateAutomationConfigEntity());
   }
 
@@ -61,15 +69,35 @@ public class AiTranslateAutomationConfigServiceTest {
     assertTrue(entity.getLastModifiedDate().isAfter(previous));
     assertEquals("[7]", entity.getRepositoryIdsJson());
     assertEquals("{\"7\":[\"fr\"]}", entity.getExcludedLocaleTagsByRepositoryIdJson());
-    verify(repository).findAllForUpdate();
+    verify(repository).findAllByOrderByIdAsc();
     verify(repository).save(entity);
   }
 
   @Test
   public void localeMembershipDoesNotRequireAutomationToHaveBeenConfigured() {
-    when(repository.findAllForUpdate()).thenReturn(List.of());
+    when(repository.findAllByOrderByIdAsc()).thenReturn(List.of());
     service.markTranslationLocalesChanged();
     verify(repository, never()).save(any());
+  }
+
+  @Test
+  public void contextHistoryCapturesThePreviousOverrideAndCanBeOwnedByTheAtomicFacade()
+      throws Exception {
+    var history =
+        Mockito.mock(com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "history", history);
+    addRepository(7L);
+    service.updateRepositoryContext(7L, "NONE");
+    verify(history)
+        .record(
+            "REPOSITORY",
+            7L,
+            "TRANSLATION_CONTEXT_UPDATED",
+            java.util.Collections.singletonMap("contextMode", null),
+            Map.of("contextMode", "NONE"));
+    Mockito.clearInvocations(history);
+    service.updateRepositoryContextWithoutHistory(7L, "ASSET");
+    verifyNoInteractions(history);
   }
 
   @Test
@@ -132,7 +160,6 @@ public class AiTranslateAutomationConfigServiceTest {
                 new AiTranslateAutomationConfigEntity(),
                 new AiTranslateAutomationConfigEntity()))) {
       when(repository.findAllByOrderByIdAsc()).thenReturn(rows);
-      when(repository.findAllForUpdate()).thenReturn(rows);
       assertTrue(
           assertThrows(IllegalStateException.class, service::getConfig)
               .getMessage()
@@ -464,7 +491,6 @@ public class AiTranslateAutomationConfigServiceTest {
 
   private void stubConfig(AiTranslateAutomationConfigEntity entity) {
     when(repository.findAllByOrderByIdAsc()).thenReturn(List.of(entity));
-    when(repository.findAllForUpdate()).thenReturn(List.of(entity));
   }
 
   private Repository addRepository(Long id) {

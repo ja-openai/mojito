@@ -30,6 +30,7 @@ public class GlobalGenerationPersistenceTest {
     try {
       schema.execute(dataSource);
       var service = new GlobalGenerationService(jdbc, locales);
+      configureWriters(service);
       assertEquals(List.of(), service.getExcludedLocaleTags());
 
       service.updateExcludedLocaleTags(List.of("fr-FR"));
@@ -64,6 +65,7 @@ public class GlobalGenerationPersistenceTest {
               new ClassPathResource("db/migration/V129__Generation_Settings.sql"))
           .execute(dataSource);
       var service = new GlobalGenerationService(jdbc, locales);
+      configureWriters(service);
       assertEquals(List.of(), service.getExcludedLocaleTags());
       assertEquals(
           Integer.valueOf(1),
@@ -81,6 +83,7 @@ public class GlobalGenerationPersistenceTest {
               "select excluded_locale_tags_json from generation_settings where id = 1",
               String.class));
       var restarted = new GlobalGenerationService(new JdbcTemplate(dataSource), locales);
+      configureWriters(restarted);
       assertEquals(List.of("fr-FR"), restarted.getExcludedLocaleTags());
 
       new ResourceDatabasePopulator(
@@ -96,5 +99,12 @@ public class GlobalGenerationPersistenceTest {
     } finally {
       jdbc.execute("shutdown");
     }
+  }
+
+  private void configureWriters(GlobalGenerationService service) {
+    service.translationLocaleSettings = mock(TranslationLocaleSettingsStore.class);
+    service.repositories = mock(RepositoryRepository.class);
+    service.history =
+        mock(com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.class);
   }
 }

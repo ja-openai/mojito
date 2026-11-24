@@ -5,6 +5,8 @@ import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.rest.repository.RepositoryTargetLocalesResponse;
 import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
+import com.box.l10n.mojito.service.configuration.ConfigurationHistoryService;
+import com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.HistoryPage;
 import com.box.l10n.mojito.service.glossary.GlossaryRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import java.util.ArrayList;
@@ -13,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +26,7 @@ public class RepositoryTargetLocalesService {
   private final RepositoryService repositoryService;
   private final TranslationLocaleSettingsStore settings;
   private final GlossaryRepository glossaries;
+  @Autowired ConfigurationHistoryService history;
 
   public RepositoryTargetLocalesService(
       RepositoryRepository repositories,
@@ -43,8 +47,8 @@ public class RepositoryTargetLocalesService {
   @Transactional(rollbackFor = RepositoryLocaleCreationException.class)
   public ApplyGlobalLocalesResult applyGlobalLocaleTags(List<Long> repositoryIds)
       throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
-    // This must precede any read that could establish a repeatable-read transaction snapshot.
-    List<String> global = settings.lockLocaleTags();
+    // Capture the settings epoch before reading the selected membership.
+    List<String> global = settings.watchLocaleTags();
     if (repositoryIds == null || repositoryIds.isEmpty()) {
       throw new IllegalArgumentException("Select at least one repository");
     }
@@ -64,11 +68,23 @@ public class RepositoryTargetLocalesService {
       selected.add(repository);
     }
     // All selections and retained parent relationships are valid before any membership changes.
+    List<Long> changedIds = new ArrayList<>();
     for (Repository repository : selected) {
+      Map<String, Object> before = localeSnapshot(repository);
       applyMembership(repository, inheritedTargets(repository, global));
       repository.setTargetLocalesOverride(false);
       repositories.save(repository);
+      Map<String, Object> after = localeSnapshot(repository, inheritedTargets(repository, global));
+      history.record("REPOSITORY", repository.getId(), "GLOBAL_LOCALES_APPLIED", before, after);
+      if (!before.equals(after)) changedIds.add(repository.getId());
     }
+    if (!changedIds.isEmpty())
+      history.record(
+          "TRANSLATION_LOCALES",
+          null,
+          "GLOBAL_LOCALES_APPLIED",
+          Map.of("repositoryIds", List.of(), "targetLocaleTags", global),
+          Map.of("repositoryIds", changedIds, "targetLocaleTags", global));
     return new ApplyGlobalLocalesResult(selectedIds, global);
   }
 
@@ -97,8 +113,22 @@ public class RepositoryTargetLocalesService {
   @Transactional(rollbackFor = RepositoryLocaleCreationException.class)
   public RepositoryTargetLocalesResponse updateOverride(Long repositoryId, List<String> tags)
       throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
-    List<String> global = settings.lockLocaleTags();
+    return updateOverride(repositoryId, tags, true);
+  }
+
+  /** The atomic repository settings facade records the combined change once. */
+  @Transactional(rollbackFor = RepositoryLocaleCreationException.class)
+  RepositoryTargetLocalesResponse updateOverrideWithoutHistory(Long repositoryId, List<String> tags)
+      throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
+    return updateOverride(repositoryId, tags, false);
+  }
+
+  private RepositoryTargetLocalesResponse updateOverride(
+      Long repositoryId, List<String> tags, boolean recordHistory)
+      throws RepositoryWithIdNotFoundException, RepositoryLocaleCreationException {
+    List<String> global = settings.watchLocaleTags();
     Repository repository = getRepository(repositoryId, true);
+    Map<String, Object> before = localeSnapshot(repository);
     if (tags == null && Boolean.TRUE.equals(repository.getHidden())) {
       throw new IllegalArgumentException("Hidden repositories must use their own locale list");
     }
@@ -107,6 +137,13 @@ public class RepositoryTargetLocalesService {
     applyMembership(repository, selected);
     repository.setTargetLocalesOverride(tags != null);
     repositories.save(repository);
+    if (recordHistory)
+      history.record(
+          "REPOSITORY",
+          repositoryId,
+          "TARGET_LOCALES_UPDATED",
+          before,
+          localeSnapshot(repository, selected));
     return response(repository, selected, global);
   }
 
@@ -116,16 +153,17 @@ public class RepositoryTargetLocalesService {
   @Transactional(rollbackFor = RepositoryLocaleCreationException.class)
   public List<String> updateGlobalLocaleTags(List<String> tags)
       throws RepositoryLocaleCreationException {
-    // Acquire the shared lock before any reads establish a repeatable-read transaction snapshot.
-    List<String> previous = settings.lockLocaleTags();
+    // Capture the epoch before taking the dynamic inheritor snapshot.
+    List<String> previous = settings.watchLocaleTags();
     Set<String> normalized = normalize(tags);
     List<String> global = normalized.stream().sorted().toList();
     if (new LinkedHashSet<>(previous).equals(normalized)) return global;
 
     List<Repository> inheriting = new ArrayList<>();
     for (Long id : repositories.findIdsInheritingTargetLocales()) {
-      Repository repository = repositories.findNoGraphByIdForUpdate(id).orElseThrow();
-      // Recheck after the row lock, including deletion performed outside locale settings.
+      Repository repository = repositories.findNoGraphById(id).orElseThrow();
+      settings.refreshForWrite(repository);
+      // Creation, deletion and override changes participate in the same settings epoch.
       if (!repository.isTargetLocalesOverride()
           && !Boolean.TRUE.equals(repository.getDeleted())
           && !Boolean.TRUE.equals(repository.getHidden())) {
@@ -135,10 +173,40 @@ public class RepositoryTargetLocalesService {
     }
     // Validate the whole affected set before changing either the list or any locale rows.
     for (Repository repository : inheriting) {
+      Map<String, Object> before = localeSnapshot(repository);
       applyMembership(repository, inheritedTargets(repository, global));
+      history.record(
+          "REPOSITORY",
+          repository.getId(),
+          "GLOBAL_LOCALES_INHERITED",
+          before,
+          localeSnapshot(repository, inheritedTargets(repository, global)));
     }
     settings.saveLocaleTags(global);
+    history.record(
+        "TRANSLATION_LOCALES",
+        null,
+        "GLOBAL_LOCALES_UPDATED",
+        Map.of("targetLocaleTags", previous),
+        Map.of("targetLocaleTags", global));
     return global;
+  }
+
+  @Transactional(readOnly = true)
+  public HistoryPage getGlobalHistory(Long beforeId) {
+    return history.page("TRANSLATION_LOCALES", null, beforeId);
+  }
+
+  private Map<String, Object> localeSnapshot(Repository repository) {
+    return localeSnapshot(repository, targetLocales(repository).keySet());
+  }
+
+  private Map<String, Object> localeSnapshot(Repository repository, Set<String> tags) {
+    List<String> effective = tags.stream().sorted().toList();
+    Map<String, Object> snapshot = new LinkedHashMap<>();
+    snapshot.put("targetLocaleTags", repository.isTargetLocalesOverride() ? effective : null);
+    snapshot.put("effectiveTargetLocaleTags", effective);
+    return snapshot;
   }
 
   private Set<String> normalize(List<String> tags) {
@@ -220,9 +288,9 @@ public class RepositoryTargetLocalesService {
 
   private Repository getRepository(Long id, boolean forUpdate)
       throws RepositoryWithIdNotFoundException {
-    return (forUpdate
-            ? repositories.findNoGraphByIdForUpdate(id)
-            : repositories.findNoGraphById(id))
+    var found = repositories.findNoGraphById(id);
+    if (forUpdate) found.ifPresent(settings::refreshForWrite);
+    return found
         .filter(repository -> !Boolean.TRUE.equals(repository.getDeleted()))
         .orElseThrow(() -> new RepositoryWithIdNotFoundException(id));
   }

@@ -85,10 +85,16 @@ preserves context when that field is omitted. An unchanged map is accepted as a 
 map returns HTTP 409 with guidance to reload and use Repository settings. This prevents an old
 automation-page draft from overwriting a newer repository choice.
 
-Both writers lock the same configuration row before reading and updating it. V132 seeds disabled
-defaults only when the configuration table is empty, providing a stable lock target without changing
-V130 or existing settings. Apply the migration before the matching backend, and complete the backend
-rollout before editing settings: older instances do not participate in this writer protocol.
+Both writers register the shared settings revision before reading configuration or repository
+membership. V133 creates the seeded `translation_locale_settings` row with `row_version`. A conditional
+revision increment before commit rejects a concurrent settings change and rolls back configuration,
+membership, and history together. Repository create/delete, global and repository locale/generation
+settings, integrity configuration, and automation writers participate; ordinary translation writes do
+not use this settings revision. Conflicts require a reload and explicit retry. V132 still seeds disabled
+automation defaults only when the table is empty. Apply the migrations before the matching backend,
+and complete the backend rollout before editing settings: older instances do not participate in this
+writer protocol. No pessimistic settings reads are used; conditional writes take normal database
+write locks until the transaction ends.
 Missing or multiple configuration rows are errors rather than silently
 creating or selecting another configuration. Context changes advance the existing configuration
 modification date without rescheduling cron. The existing eligibility limitations above still apply.

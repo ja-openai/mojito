@@ -46,10 +46,17 @@ public class RepositoryTranslationContextWSTest {
     repository.setName("example-project");
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.of(repository));
     when(configs.findAllByOrderByIdAsc()).thenReturn(List.of(config));
-    when(configs.findAllForUpdate()).thenReturn(List.of(config));
     var service =
         new AiTranslateAutomationConfigService(
             configs, new ObjectMapper(), repositories, mock(LocaleService.class), properties);
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "translationLocaleSettings",
+        mock(com.box.l10n.mojito.service.repository.TranslationLocaleSettingsStore.class));
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "history",
+        mock(com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.class));
     mvc = MockMvcBuilders.standaloneSetup(new RepositoryTranslationContextWS(service)).build();
   }
 

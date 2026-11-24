@@ -63,8 +63,12 @@ CREATE TABLE IF NOT EXISTS repository_generation_settings (
 
 CREATE TABLE IF NOT EXISTS translation_locale_settings (
     id BIGINT NOT NULL PRIMARY KEY,
-    target_locale_tags_json LONGVARCHAR NOT NULL
+    target_locale_tags_json LONGVARCHAR NOT NULL,
+    row_version BIGINT DEFAULT 0 NOT NULL
 );
+-- Existing embedded databases also need the optimistic settings epoch.
+ALTER TABLE translation_locale_settings ADD COLUMN IF NOT EXISTS row_version BIGINT DEFAULT 0 NOT NULL;
+
 MERGE INTO translation_locale_settings AS settings
 USING (VALUES (1, '[]')) AS defaults (id, target_locale_tags_json)
 ON settings.id = defaults.id

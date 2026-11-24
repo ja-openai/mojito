@@ -59,6 +59,8 @@ public class RepositoryTargetLocalesTest {
 
   @Before
   public void setup() {
+    targetLocales.history =
+        mock(com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.class);
     for (String tag : List.of("en", "fr", "fr-CA", "ja")) {
       Locale locale = new Locale();
       locale.setBcp47Tag(tag);
@@ -76,13 +78,12 @@ public class RepositoryTargetLocalesTest {
     repository.setName("Example repository");
     repository.setTargetLocalesOverride(true);
     when(settings.getLocaleTags()).thenReturn(List.of());
-    when(settings.lockLocaleTags()).thenReturn(List.of());
+    when(settings.watchLocaleTags()).thenReturn(List.of());
     repository.setSourceLocale(catalog.get("en"));
     RepositoryLocale root = addExisting("en", null, false);
     RepositoryLocale french = addExisting("fr", root, true);
     addExisting("fr-CA", french, false);
     when(repositories.findNoGraphById(7L)).thenReturn(Optional.of(repository));
-    when(repositories.findNoGraphByIdForUpdate(7L)).thenReturn(Optional.of(repository));
     mvc =
         MockMvcBuilders.standaloneSetup(
                 new RepositoryTargetLocalesWS(targetLocales),
@@ -109,7 +110,7 @@ public class RepositoryTargetLocalesTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.sourceLocaleTag").value("en"))
         .andExpect(jsonPath("$.targetLocaleTags").value(contains("fr", "fr-CA", "ja")));
-    verify(repositories).findNoGraphByIdForUpdate(7L);
+    verify(repositories).findNoGraphById(7L);
     verify(repositoryService)
         .updateRepositoryTargetLocales(repository, Set.of("fr", "fr-CA", "ja"));
   }
@@ -216,7 +217,7 @@ public class RepositoryTargetLocalesTest {
 
   @Test
   public void nullOverrideInheritsGlobalWhileEmptyOverrideIsExplicitlyEmpty() throws Exception {
-    when(settings.lockLocaleTags()).thenReturn(List.of("en", "fr", "fr-CA", "ja"));
+    when(settings.watchLocaleTags()).thenReturn(List.of("en", "fr", "fr-CA", "ja"));
     mvc.perform(
             put(PATH + "/override")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -270,7 +271,7 @@ public class RepositoryTargetLocalesTest {
     first.setName("First repository");
     repository.setTargetLocalesOverride(false);
     when(repositories.findIdsInheritingTargetLocales()).thenReturn(List.of(1L, 7L));
-    when(repositories.findNoGraphByIdForUpdate(1L)).thenReturn(Optional.of(first));
+    when(repositories.findNoGraphById(1L)).thenReturn(Optional.of(first));
     mvc.perform(
             put("/api/translation-locales")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -293,18 +294,59 @@ public class RepositoryTargetLocalesTest {
                 .content("[\"en\",\"fr\",\"fr-CA\",\"ja\"]"))
         .andExpect(status().isOk());
     var order = org.mockito.Mockito.inOrder(settings, locales, repositories, repositoryService);
-    order.verify(settings).lockLocaleTags();
+    order.verify(settings).watchLocaleTags();
     order.verify(locales).findByBcp47Tag("en");
     order.verify(locales).findByBcp47Tag("fr");
     order.verify(locales).findByBcp47Tag("fr-CA");
     order.verify(locales).findByBcp47Tag("ja");
     order.verify(repositories).findIdsInheritingTargetLocales();
-    order.verify(repositories).findNoGraphByIdForUpdate(7L);
+    order.verify(repositories).findNoGraphById(7L);
     order
         .verify(repositoryService)
         .updateRepositoryTargetLocales(repository, Set.of("fr", "fr-CA", "ja"));
     order.verify(settings).saveLocaleTags(List.of("en", "fr", "fr-CA", "ja"));
     assertThat(repository.isTargetLocalesOverride()).isFalse();
+    verify(targetLocales.history)
+        .record(
+            org.mockito.ArgumentMatchers.eq("REPOSITORY"),
+            org.mockito.ArgumentMatchers.eq(7L),
+            org.mockito.ArgumentMatchers.eq("GLOBAL_LOCALES_INHERITED"),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.argThat(
+                value -> {
+                  Map<?, ?> snapshot = (Map<?, ?>) value;
+                  return snapshot.containsKey("targetLocaleTags")
+                      && snapshot.get("targetLocaleTags") == null
+                      && snapshot
+                          .get("effectiveTargetLocaleTags")
+                          .equals(List.of("fr", "fr-CA", "ja"));
+                }));
+    verify(targetLocales.history)
+        .record(
+            "TRANSLATION_LOCALES",
+            null,
+            "GLOBAL_LOCALES_UPDATED",
+            Map.of("targetLocaleTags", List.of()),
+            Map.of("targetLocaleTags", List.of("en", "fr", "fr-CA", "ja")));
+  }
+
+  @Test
+  public void legacyLocaleUpdatesRecordHistoryButAtomicFacadeVariantDoesNot() throws Exception {
+    targetLocales.updateOverrideWithoutHistory(7L, List.of("ja"));
+    verifyNoInteractions(targetLocales.history);
+    targetLocales.updateTargetLocales(7L, List.of("ja"));
+    verify(targetLocales.history)
+        .record(
+            org.mockito.ArgumentMatchers.eq("REPOSITORY"),
+            org.mockito.ArgumentMatchers.eq(7L),
+            org.mockito.ArgumentMatchers.eq("TARGET_LOCALES_UPDATED"),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.eq(
+                Map.of(
+                    "targetLocaleTags",
+                    List.of("ja"),
+                    "effectiveTargetLocaleTags",
+                    List.of("ja"))));
   }
 
   @Test
@@ -321,7 +363,7 @@ public class RepositoryTargetLocalesTest {
       first.setSourceLocale(catalog.get("en"));
       repository.setTargetLocalesOverride(false);
       when(repositories.findIdsInheritingTargetLocales()).thenReturn(List.of(1L, 7L));
-      when(repositories.findNoGraphByIdForUpdate(1L)).thenReturn(Optional.of(first));
+      when(repositories.findNoGraphById(1L)).thenReturn(Optional.of(first));
       doAnswer(
               invocation -> {
                 jdbc.update("delete from target_change_marker");

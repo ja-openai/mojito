@@ -75,9 +75,11 @@ Repository settings
 
 - `/settings/system/repositories` is the admin entry point for repository configuration. It uses
   one shared repository selector and three sections: Translation locales, Translation context,
-  and File generation / pull. Each section has its own save, reset, loading, and error state.
-  Saving one section preserves the others' drafts. Switching repositories confirms discarding
-  unsaved changes from any section and is disabled while any section is saving.
+  and File generation / pull. One persistent **Save changes** / **Discard changes** footer applies
+  to all three sections, reusing the My Settings action pattern. Saving commits all repository
+  settings in one transaction; a failure preserves every draft. Switching repositories confirms
+  discarding unsaved changes and is disabled while saving. The global translation locale page
+  uses the same footer; applying saved global locales to repositories remains a separate action.
 - `/settings/system/translation-locales` manages the global translation locale list. Repository
   Translation locales chooses **Use global locales** or **Override locale list**, with a complete
   replacement list; an empty override means no target locales. Global changes update inherited
@@ -87,7 +89,7 @@ Repository settings
 - The global page also applies the saved list to selected repositories. The **Repositories**
   dropdown provides **Select all** for the visible results and **Clear** for the entire selection.
   Clear the search filter to select every eligible repository. Applying replaces their overrides
-  and enables inheritance for future global changes. Save or reset an unsaved global draft first.
+  and enables inheritance for future global changes. Save or discard an unsaved global draft first.
   The request sends explicit selected IDs to `POST /api/translation-locales/apply`; hidden,
   deleted, and glossary backing repositories are ineligible. The operation validates the entire
   selection before changing any repository.
@@ -97,6 +99,10 @@ Repository settings
   and partial-translation flags, integrity checkers, and generation exclusions are preserved.
   New targets inherit from the source and require full translation. Removing a parent needed
   by a retained child is rejected; global saves validate every inherited repository atomically.
+- The combined repository endpoint, `/api/repositories/{id}/settings`, reads all three sections
+  and accepts a full replacement of their overrides: `targetLocaleTags`, `contextMode`, and
+  `generationExcludedLocaleTags` are required; null inherits the corresponding default. Existing
+  individual endpoints remain supported. Combined settings and configuration history are admin-only.
 - Translation context uses the narrow `/api/repositories/{id}/translation-context` endpoint. It
   displays the saved override, server fallback, and effective related-string mode. Use server
   default removes the override; `NONE` explicitly disables related strings. These defaults apply
@@ -111,3 +117,21 @@ Repository settings
   global exclusions; repositories without additions inherit. Rules outside current target
   membership remain saved. Unsaved effective exclusions are labeled as a preview. Translation
   membership and AI automation locale exclusions remain separate controls.
+- Repository settings and global translation locales open paginated **View history** in a modal with actor,
+  timestamp, and before/after values. V135 introduces immutable configuration events. Each combined
+  repository save records one event in the same transaction as its settings; unchanged saves and
+  failed saves leave no events. Global edits record effective changes for inheriting repositories,
+  and bulk adoption records the changed repositories on both the global and repository histories.
+  The current scope is these settings services and their individual API endpoints, including global
+  generation exclusions. Earlier changes, deployment property edits, and legacy CLI locale edits
+  are not backfilled or tracked by this history. Each event displays a before/after diff.
+  **Restore previous values** previews a patch against the current form; **Use these values**
+  loads it into the draft, preserving fields the event did not change. The existing **Save changes**
+  commits it atomically and appends a new event. Restoring inheritance follows current defaults.
+  Restoring a previous effective list after an inherited global change creates an explicit repository
+  override, explained in the preview. Global bulk summaries direct users to each repository's
+  history because the summary does not contain prior overrides. Previously removed locale parents
+  and partial-translation flags are not in these snapshots and cannot be recovered by restoring tags.
+  History reads use `/api/repositories/{id}/settings/history`, `/api/translation-locales/history`,
+  and `/api/generation-excluded-locales/history`; optional `beforeId` paginates backward in groups
+  of 20. Null overrides remain distinct from explicit empty lists in saved history.

@@ -114,7 +114,8 @@ public class GlossaryStorageService {
 
   @Transactional
   public void replaceLocales(Glossary glossary, List<String> localeTags) {
-    Repository backingRepository = glossary.getBackingRepository();
+    Repository backingRepository =
+        repositoryService.useTargetLocaleOverride(glossary.getBackingRepository());
     RepositoryLocale rootLocale =
         repositoryLocaleRepository.findByRepositoryAndParentLocaleIsNull(backingRepository);
     if (rootLocale == null) {
@@ -152,7 +153,6 @@ public class GlossaryStorageService {
     retainOnlyRootLocaleInMemory(backingRepository, rootLocale);
 
     if (repositoryLocales.isEmpty()) {
-      repositoryService.useTargetLocaleOverride(backingRepository);
       repositoryLocaleRepository.deleteByRepositoryAndParentLocaleIsNotNull(backingRepository);
       return;
     }

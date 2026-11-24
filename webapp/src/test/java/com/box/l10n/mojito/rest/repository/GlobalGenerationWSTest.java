@@ -46,6 +46,18 @@ public class GlobalGenerationWSTest {
             new ClassPathResource("db/migration/V129__Generation_Settings.sql"))
         .execute(dataSource);
     service = new GlobalGenerationService(jdbc, locales);
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "translationLocaleSettings",
+        mock(com.box.l10n.mojito.service.repository.TranslationLocaleSettingsStore.class));
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "repositories",
+        mock(com.box.l10n.mojito.service.repository.RepositoryRepository.class));
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "history",
+        mock(com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.class));
     when(locales.findByBcp47Tag("en")).thenReturn(locale("en"));
     when(locales.findByBcp47Tag("fr-FR")).thenReturn(locale("fr-FR"));
     when(locales.findByBcp47Tag("FR-fr")).thenReturn(locale("fr-FR"));

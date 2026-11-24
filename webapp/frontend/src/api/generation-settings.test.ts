@@ -4,11 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   fetchGenerationExcludedLocales,
-  fetchRepositoryGenerationExcludedLocales,
   fetchRepositoryGenerationExclusions,
   updateGenerationExcludedLocales,
-  updateRepositoryGenerationExcludedLocales,
-  updateRepositoryGenerationExclusionOverride,
 } from './generation-settings';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -57,53 +54,6 @@ describe('global generation settings API', () => {
   });
 });
 
-describe('repository generation settings API', () => {
-  it('reads only the selected repository exclusions', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(['fr']));
-    vi.stubGlobal('fetch', fetchMock);
-    await expect(fetchRepositoryGenerationExcludedLocales(7)).resolves.toEqual(['fr']);
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
-      '/api/repositories/7/generation-excluded-locales',
-      { credentials: 'same-origin' },
-    );
-  });
-
-  it.each([{ tags: ['fr', 'ja'] }, { tags: [] }])(
-    'replaces only repository rules with $tags',
-    async ({ tags }) => {
-      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(tags));
-      vi.stubGlobal('fetch', fetchMock);
-      await expect(updateRepositoryGenerationExcludedLocales(7, tags)).resolves.toEqual(tags);
-      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
-        '/api/repositories/7/generation-excluded-locales',
-        {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(tags),
-        },
-      );
-    },
-  );
-
-  it('does not interpret a failed read or write as cleared exclusions', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn<typeof fetch>()
-        .mockImplementation(() =>
-          Promise.resolve(new Response('Repository unavailable', { status: 404 })),
-        ),
-    );
-    await expect(fetchRepositoryGenerationExcludedLocales(7)).rejects.toThrow(
-      'Repository unavailable',
-    );
-    await expect(updateRepositoryGenerationExcludedLocales(7, [])).rejects.toThrow(
-      'Repository unavailable',
-    );
-  });
-});
-
 describe('repository generation exclusion override API', () => {
   it('reads the global list, saved override, and effective list together', async () => {
     const settings = {
@@ -122,35 +72,6 @@ describe('repository generation exclusion override API', () => {
     );
   });
 
-  it.each([
-    { overrideLocaleTags: null },
-    { overrideLocaleTags: [] },
-    { overrideLocaleTags: ['ja'] },
-  ])(
-    'writes full override $overrideLocaleTags without conflating empty and inherited',
-    async ({ overrideLocaleTags }) => {
-      const settings = {
-        globalLocaleTags: ['fr'],
-        overrideLocaleTags,
-        effectiveLocaleTags: overrideLocaleTags ?? ['fr'],
-      };
-      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(settings));
-      vi.stubGlobal('fetch', fetchMock);
-      await expect(
-        updateRepositoryGenerationExclusionOverride(7, overrideLocaleTags),
-      ).resolves.toEqual(settings);
-      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
-        '/api/repositories/7/generation-excluded-locales/override',
-        {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ overrideLocaleTags }),
-        },
-      );
-    },
-  );
-
   it('preserves failures instead of treating them as an empty override', async () => {
     vi.stubGlobal(
       'fetch',
@@ -161,8 +82,5 @@ describe('repository generation exclusion override API', () => {
         ),
     );
     await expect(fetchRepositoryGenerationExclusions(7)).rejects.toThrow('Repository unavailable');
-    await expect(updateRepositoryGenerationExclusionOverride(7, null)).rejects.toThrow(
-      'Repository unavailable',
-    );
   });
 });

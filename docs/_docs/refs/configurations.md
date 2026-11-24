@@ -146,7 +146,7 @@ On the global page, open **Repositories** and select repositories individually o
 **Select all** adds the visible results; clear the search filter to select every eligible repository.
 **Clear** inside the dropdown empties the entire selection. Apply the saved global list to replace
 the selected repositories' overrides and switch them to inheritance, including future global
-changes. Save or reset any edits to the global list before applying it.
+changes. Save or discard any edits to the global list before applying it.
 Glossary backing repositories are excluded because their locale lists are managed by glossaries.
 Applying an empty global list leaves the selected repositories with no target locales.
 
@@ -175,6 +175,32 @@ overrides; it does not enroll them in the new default. New ordinary repositories
 created with explicit locales. Managed glossary repositories retain explicit membership.
 Choose a global list before switching existing repositories to inheritance. File-generation
 exclusions are a separate setting and do not remove translation or review access.
+
+Repository settings and global translation locales use a persistent **Save changes** /
+**Discard changes** bar. The repository Save applies all three sections together: translation
+locales, translation context, and file-generation exclusions. If any section is invalid, none
+of the changes are saved. Applying the saved global list to selected repositories remains a
+separate action.
+
+**View history** opens a modal showing the editor, time, and before/after values for changes made through these settings
+APIs, including global changes inherited by repositories and bulk adoption. Recording starts with
+V135; earlier changes, deployment property edits, and legacy CLI locale edits are not included.
+Unchanged saves and failed operations do not add history. History is admin-only.
+
+Choose **Restore previous values** to preview restoring the fields changed by an event against
+your current draft. **Use these values** loads the proposed values into the form; **Save changes**
+applies them and records a new history entry. Other draft fields are preserved. Restoring inheritance
+uses the current default; restoring a list changed by a global default creates an explicit repository
+override instead, as explained in the preview. Restore bulk changes from the affected repositories'
+histories. Re-adding removed locales uses default parent and full-translation requirements; older
+locale-specific requirements are not captured in this history.
+
+Use `GET`/`PUT /api/repositories/{id}/settings` for all repository sections together. The PUT body
+requires `targetLocaleTags`, `contextMode`, and `generationExcludedLocaleTags`; each accepts null
+to inherit its default. History is available at `/api/repositories/{id}/settings/history` and
+`/api/translation-locales/history`. Responses contain `items` and `nextBeforeId`; pass the latter
+as `?beforeId=` for the next 20 older events. Global generation history is available at
+`/api/generation-excluded-locales/history`.
 
 ### AI translation context
 
