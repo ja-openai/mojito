@@ -23,6 +23,7 @@ import {
 import { loadDefaultReviewProjectTeamIds } from '../review-projects/review-projects-preferences';
 import { WORKSET_SIZE_DEFAULT } from '../workbench/workbench-constants';
 import { loadPreferredLocales, loadPreferredWorksetSize } from '../workbench/workbench-preferences';
+import { SettingsActionsFooter } from './SettingsActionsFooter';
 
 function sameLocales(first: string[], second: string[]) {
   return (
@@ -304,7 +305,7 @@ function SettingsForm({ preferences }: { preferences: ApiUserPreferences }) {
 
   return (
     <div className="personal-settings-page">
-      <div className="personal-settings-page__scroll">
+      <div className="settings-editor__scroll">
         <div className="settings-page settings-page--personal">
           <div className="settings-page__header">
             <h1>My Settings</h1>
@@ -543,42 +544,19 @@ function SettingsForm({ preferences }: { preferences: ApiUserPreferences }) {
           </div>
         </div>
       </div>
-      <footer className="personal-settings-page__footer" aria-label="Settings actions">
-        <div className="personal-settings-page__actions">
-          <p
-            className={`personal-settings-page__status${saveStatus === 'error' && isDirty ? ' is-error' : ''}`}
-            role="status"
-          >
-            {isSaving
-              ? 'Saving changes…'
-              : saveStatus === 'error' && isDirty
-                ? 'Could not save changes. Please try again.'
-                : isDirty
-                  ? 'Unsaved changes'
-                  : saveStatus === 'saved'
-                    ? 'Changes saved'
-                    : 'No unsaved changes'}
-          </p>
-          <div className="settings-actions">
-            <button
-              type="button"
-              className="settings-button settings-button--ghost"
-              onClick={handleDiscard}
-              disabled={isSaving || !isDirty}
-            >
-              Discard changes
-            </button>
-            <button
-              type="button"
-              className="settings-button settings-button--primary"
-              onClick={() => void handleSave()}
-              disabled={isSaving || !isDirty || !parsedWorkset.valid}
-            >
-              Save changes
-            </button>
-          </div>
-        </div>
-      </footer>
+      <SettingsActionsFooter
+        dirty={isDirty}
+        pending={isSaving}
+        saved={saveStatus === 'saved'}
+        error={
+          saveStatus === 'error' && isDirty
+            ? 'Could not save changes. Please try again.'
+            : undefined
+        }
+        saveDisabled={!parsedWorkset.valid}
+        onDiscard={handleDiscard}
+        onSave={() => void handleSave()}
+      />
     </div>
   );
 }
