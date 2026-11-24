@@ -92,8 +92,15 @@ public class AiTranslateAutomationContextPersistenceTest {
       factory.setManagedTypes(
           PersistenceManagedTypes.of(AiTranslateAutomationConfigEntity.class.getName()));
       factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+      // The migration under test predates settings auditing.
       factory.setJpaPropertyMap(
-          Map.of("hibernate.hbm2ddl.auto", "none", "hibernate.jdbc.time_zone", "UTC"));
+          Map.of(
+              "hibernate.hbm2ddl.auto",
+              "none",
+              "hibernate.integration.envers.enabled",
+              false,
+              "hibernate.jdbc.time_zone",
+              "UTC"));
       factory.afterPropertiesSet();
       var entityManagerFactory = factory.getObject();
       assertNotNull(entityManagerFactory);

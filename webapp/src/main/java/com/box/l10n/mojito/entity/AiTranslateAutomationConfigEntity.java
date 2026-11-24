@@ -3,6 +3,7 @@ package com.box.l10n.mojito.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import org.hibernate.envers.Audited;
 
 @Entity
 @Table(name = "ai_translate_automation_config")
@@ -20,6 +21,7 @@ public class AiTranslateAutomationConfigEntity extends AuditableEntity {
   @Column(name = "excluded_locale_tags_by_repository_id_json", length = Integer.MAX_VALUE)
   private String excludedLocaleTagsByRepositoryIdJson;
 
+  @Audited
   @Column(name = "related_strings_type_by_repository_id_json", length = Integer.MAX_VALUE)
   private String relatedStringsTypeByRepositoryIdJson;
 

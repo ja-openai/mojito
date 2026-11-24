@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 
+import { configurationHistoryQueryKey } from '../../api/configuration-history';
 import {
   fetchGenerationExcludedLocales,
   updateGenerationExcludedLocales,
@@ -18,6 +19,7 @@ import { REPOSITORIES_QUERY_KEY } from '../../hooks/useRepositories';
 import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
+import { ConfigurationHistory } from './ConfigurationHistory';
 import { SettingsActionsFooter } from './SettingsActionsFooter';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
@@ -81,6 +83,7 @@ function LocaleSettingsForm({ setting }: { setting: LocaleSetting }) {
       await queryClient.cancelQueries({ queryKey: config.queryKey });
       queryClient.setQueryData(config.queryKey, saved);
       setDraft(null);
+      void queryClient.invalidateQueries({ queryKey: configurationHistoryQueryKey(setting) });
       for (const queryKey of config.invalidate) void queryClient.invalidateQueries({ queryKey });
     },
   });
@@ -160,6 +163,7 @@ function LocaleSettingsForm({ setting }: { setting: LocaleSetting }) {
               </button>
             </div>
           </section>
+          <ConfigurationHistory scope={setting} />
         </div>
       </div>
       <SettingsActionsFooter

@@ -4,6 +4,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/reac
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
+import { configurationHistoryQueryKey } from '../../api/configuration-history';
 import {
   fetchRepositoryGenerationExclusions,
   updateRepositoryGenerationExclusionOverride,
@@ -27,6 +28,7 @@ import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
+import { ConfigurationHistory } from './ConfigurationHistory';
 import { SettingsActionsFooter } from './SettingsActionsFooter';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
@@ -73,9 +75,10 @@ function useRepositorySetting<Saved, Value>(
   const dirty = draft !== undefined && saved !== undefined && !sameValue(draft, saved);
   const mutation = useMutation({
     mutationFn: ({ id, value }: { id: number; value: Value }) => update(id, value),
-    onSuccess: async (result) => {
+    onSuccess: async (result, { id }) => {
       await client.cancelQueries({ queryKey: keyForRepository });
       client.setQueryData(keyForRepository, result);
+      void client.invalidateQueries({ queryKey: configurationHistoryQueryKey(id) });
       setDraft(undefined);
       onSaved?.();
     },
@@ -431,6 +434,7 @@ function RepositorySettingsForm({
                 </div>
                 <LoadStatus label="generation exclusions" queries={[exclusions.query]} />
               </section>
+              <ConfigurationHistory scope={repositoryId} />
             </>
           )}
         </div>

@@ -80,6 +80,9 @@ Repository settings
 - `/settings/system/translation-locales` holds the global target locale list. Repository settings
   lets administrators inherit global targets or specify a replacement list. The same choices
   apply independently to file-generation exclusions.
+- **View history** on the repository, global translation locales, and global generation exclusions
+  pages shows when each setting changed and its previous and new values. Global edits appear on
+  the global settings page. Older revisions load on demand.
 - Target locale reads use `/api/repositories/{id}/target-locales`. Repository settings writes
   the inheritance choice and tags to its `/override` endpoint. The source locale, retained targets' inheritance and partial-translation
   flags, integrity checkers, and generation exclusions are preserved. New targets inherit from

@@ -51,6 +51,7 @@ public class WebSecurityConfigAuthorizationTest {
   private static final String GLOBAL_GENERATION_EXCLUSIONS_PATH =
       "/api/generation-excluded-locales";
   private static final String TRANSLATION_CONTEXT_PATH = "/api/repositories/7/translation-context";
+  private static final String REPOSITORY_HISTORY_PATH = "/api/repositories/7/settings/history";
   private static final String TARGET_LOCALES_PATH = "/api/repositories/7/target-locales";
   private static final String TARGET_LOCALES_OVERRIDE_PATH = TARGET_LOCALES_PATH + "/override";
   private static final String GLOBAL_TRANSLATION_LOCALES_PATH = "/api/translation-locales";
@@ -87,6 +88,20 @@ public class WebSecurityConfigAuthorizationTest {
         mockMvc.perform(request.with(user("test").roles(role))).andExpect(status().isForbidden());
       }
       mockMvc.perform(request.with(user("test").roles("ADMIN"))).andExpect(status().isOk());
+    }
+  }
+
+  @Test
+  public void onlyAdministratorsCanReadConfigurationHistory() throws Exception {
+    for (String path :
+        List.of(
+            REPOSITORY_HISTORY_PATH,
+            GLOBAL_GENERATION_EXCLUSIONS_PATH + "/history",
+            GLOBAL_TRANSLATION_LOCALES_PATH + "/history")) {
+      mockMvc.perform(get(path)).andExpect(status().isForbidden());
+      for (String role : List.of("USER", "TRANSLATOR", "PM"))
+        mockMvc.perform(get(path).with(user("test").roles(role))).andExpect(status().isForbidden());
+      mockMvc.perform(get(path).with(user("test").roles("ADMIN"))).andExpect(status().isOk());
     }
   }
 
@@ -349,6 +364,9 @@ public class WebSecurityConfigAuthorizationTest {
     }
 
     @GetMapping({
+      REPOSITORY_HISTORY_PATH,
+      GLOBAL_GENERATION_EXCLUSIONS_PATH + "/history",
+      GLOBAL_TRANSLATION_LOCALES_PATH + "/history",
       GENERATION_EXCLUSIONS_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
       GLOBAL_TRANSLATION_LOCALES_PATH,

@@ -6,9 +6,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.util.List;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
 
 @Entity
+@Audited
 @Table(name = "repository_generation_settings")
 public class RepositoryGenerationSettings {
 
@@ -17,8 +19,8 @@ public class RepositoryGenerationSettings {
   private Long repositoryId;
 
   @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "excluded_locale_tags_json", nullable = false)
-  private List<String> excludedLocaleTags = List.of();
+  @Column(name = "excluded_locale_tags_json")
+  private List<String> excludedLocaleTags;
 
   public Long getRepositoryId() {
     return repositoryId;
@@ -33,7 +35,6 @@ public class RepositoryGenerationSettings {
   }
 
   public void setExcludedLocaleTags(List<String> excludedLocaleTags) {
-    this.excludedLocaleTags =
-        excludedLocaleTags == null ? List.of() : List.copyOf(excludedLocaleTags);
+    this.excludedLocaleTags = excludedLocaleTags == null ? null : List.copyOf(excludedLocaleTags);
   }
 }

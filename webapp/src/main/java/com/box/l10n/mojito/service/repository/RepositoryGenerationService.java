@@ -63,7 +63,9 @@ public class RepositoryGenerationService {
   @Transactional
   public void clearOverride(Long repositoryId) throws RepositoryWithIdNotFoundException {
     requireRepository(repositoryId);
-    repositoryGenerationSettingsRepository.deleteById(repositoryId);
+    repositoryGenerationSettingsRepository
+        .findById(repositoryId)
+        .ifPresent(settings -> settings.setExcludedLocaleTags(null));
   }
 
   private Optional<List<String>> findOverride(Long repositoryId) {

@@ -4,7 +4,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -73,13 +72,6 @@ public class RepositoryGenerationWSTest {
               settingsRows.put(saved.getRepositoryId(), saved);
               return saved;
             });
-    doAnswer(
-            invocation -> {
-              settingsRows.remove(invocation.<Long>getArgument(0));
-              return null;
-            })
-        .when(settingsRepository)
-        .deleteById(any(Long.class));
     mvc = MockMvcBuilders.standaloneSetup(new RepositoryGenerationWS(service, global)).build();
   }
 
@@ -233,7 +225,6 @@ public class RepositoryGenerationWSTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.overrideLocaleTags").isEmpty())
         .andExpect(jsonPath("$.effectiveLocaleTags.length()").value(2));
-    assertFalse(settingsRows.containsKey(7L));
     assertEquals(
         java.util.Set.of("en", "ja-JP"), service.getEffectiveExcludedLocaleTags(repository));
   }
@@ -277,7 +268,6 @@ public class RepositoryGenerationWSTest {
       assertEquals(List.of("fr-FR"), settingsRows.get(7L).getExcludedLocaleTags());
     }
     verify(settingsRepository, never()).save(any());
-    verify(settingsRepository, never()).deleteById(any());
   }
 
   private void storeSettings(Long repositoryId, List<String> tags) {

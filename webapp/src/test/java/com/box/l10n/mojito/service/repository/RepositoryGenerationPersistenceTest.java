@@ -47,7 +47,9 @@ public class RepositoryGenerationPersistenceTest {
       factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
       factory.setManagedTypes(
           PersistenceManagedTypes.of(RepositoryGenerationSettings.class.getName()));
-      factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "none"));
+      // The migration under test predates settings auditing.
+      factory.setJpaPropertyMap(
+          Map.of("hibernate.hbm2ddl.auto", "none", "hibernate.integration.envers.enabled", false));
       factory.afterPropertiesSet();
       EntityManagerFactory entityManagerFactory = factory.getObject();
       assertNotNull(entityManagerFactory);

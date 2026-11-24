@@ -2764,3 +2764,8 @@ insert into global_settings_aud (id, rev, revtype, translation_target_locale_tag
                                 translation_target_locale_tags_mod, generation_excluded_locale_tags_mod)
 select id, identity(), 0, translation_target_locale_tags_json, generation_excluded_locale_tags_json, true, true from global_settings;
 insert into revchanges (rev, entityname) values (identity(), 'com.box.l10n.mojito.entity.GlobalSettings');
+
+insert into revinfo (revtstmp) values (unix_millis(current_timestamp));
+insert into ai_translate_automation_config_aud (id, rev, revtype, related_strings_type_by_repository_id_json)
+select id, identity(), 0, related_strings_type_by_repository_id_json from ai_translate_automation_config;
+insert into revchanges (rev, entityname) values (identity(), 'com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity');
