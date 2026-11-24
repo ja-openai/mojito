@@ -3,9 +3,12 @@ package com.box.l10n.mojito.service.configuration;
 import static java.util.Collections.singletonMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.box.l10n.mojito.entity.IntegrityCheckerConfiguration;
 import com.box.l10n.mojito.service.assetExtraction.ServiceTestBase;
+import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckerType;
 import com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.HistoryItem;
 import com.box.l10n.mojito.service.configuration.ConfigurationHistoryService.Scope;
+import com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.repository.GlobalGenerationService;
 import com.box.l10n.mojito.service.repository.RepositoryGenerationService;
@@ -28,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @TestPropertySource(properties = "spring.datasource.url=jdbc:hsqldb:mem:configuration-history")
 public class ConfigurationHistoryTest extends ServiceTestBase {
   @Autowired ConfigurationHistoryService configurationHistoryService;
+  @Autowired IntegrityCheckerConfigurationService integrityCheckerConfigurationService;
   @Autowired RepositoryService repositoryService;
   @Autowired RepositoryTargetLocalesService repositoryTargetLocalesService;
   @Autowired RepositoryGenerationService repositoryGenerationService;
@@ -116,6 +120,42 @@ public class ConfigurationHistoryTest extends ServiceTestBase {
     assertThat(changes)
         .extracting(item -> item.after())
         .containsExactly(japanese, german, inherited, empty);
+  }
+
+  @Test
+  public void sharedCheckerEditsHaveTheirOwnHistoryAndRepositoriesTrackTheirSelection()
+      throws Exception {
+    long first = repositoryService.createRepository(testIdWatcher.getEntityName("first")).getId();
+    long second = repositoryService.createRepository(testIdWatcher.getEntityName("second")).getId();
+    String name = "Shared rules " + first;
+    long configId = integrityCheckerConfigurationService.save(null, name, List.of()).id();
+    integrityCheckerConfigurationService.updateSelection(first, configId);
+    integrityCheckerConfigurationService.updateSelection(second, configId);
+
+    var rules =
+        List.of(new IntegrityCheckerConfiguration.Rule("json", IntegrityCheckerType.FORMATJS));
+    String updatedName = "FormatJS rules " + first;
+    integrityCheckerConfigurationService.save(configId, updatedName, rules);
+    integrityCheckerConfigurationService.updateSelection(first, null);
+
+    var edits = configurationHistoryService.checkerConfigurationHistory(configId, null).items();
+    Map<String, Object> original = Map.of("name", name, "rules", List.of());
+    Map<String, Object> updated = Map.of("name", updatedName, "rules", rules);
+    assertThat(edits).extracting(item -> item.before()).containsExactly(original, Map.of());
+    assertThat(edits).extracting(item -> item.after()).containsExactly(updated, original);
+
+    Map<String, Object> linked = Map.of("integrityConfigurationId", configId);
+    Map<String, Object> local = singletonMap("integrityConfigurationId", null);
+    var firstHistory = configurationHistoryService.page(Scope.REPOSITORY, first, null).items();
+    assertThat(firstHistory).extracting(item -> item.before()).containsExactly(linked, local);
+    assertThat(firstHistory).extracting(item -> item.after()).containsExactly(local, linked);
+    assertThat(configurationHistoryService.page(Scope.REPOSITORY, second, null).items())
+        .singleElement()
+        .satisfies(
+            link -> {
+              assertThat(link.before()).isEqualTo(local);
+              assertThat(link.after()).isEqualTo(linked);
+            });
   }
 
   @Test

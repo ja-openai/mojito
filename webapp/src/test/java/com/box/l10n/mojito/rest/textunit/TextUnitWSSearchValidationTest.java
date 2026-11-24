@@ -28,6 +28,7 @@ import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.Integr
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckerFactory;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckerType;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.TranslationIntegrityCheckerException;
+import com.box.l10n.mojito.service.integrityconfig.RepositoryIntegrityConfigurationRepository;
 import com.box.l10n.mojito.service.locale.LocaleRepository;
 import com.box.l10n.mojito.service.security.user.UserRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
@@ -335,6 +336,10 @@ public class TextUnitWSSearchValidationTest {
 
     IntegrityCheckerFactory checkerFactory = new IntegrityCheckerFactory();
     ReflectionTestUtils.setField(
+        checkerFactory,
+        "repositoryIntegrityConfigurationRepository",
+        mock(RepositoryIntegrityConfigurationRepository.class));
+    ReflectionTestUtils.setField(
         checkerFactory, "assetIntegrityCheckerRepository", checkerRepository);
     TMTextUnitRepository textUnitRepository = mock(TMTextUnitRepository.class);
     when(textUnitRepository.findById(321L)).thenReturn(Optional.of(tmTextUnit));
@@ -385,6 +390,10 @@ public class TextUnitWSSearchValidationTest {
     when(checkerRepository.findByRepositoryAndAssetExtension(repository, "mf2"))
         .thenReturn(Set.of(configuredChecker));
     IntegrityCheckerFactory checkerFactory = new IntegrityCheckerFactory();
+    ReflectionTestUtils.setField(
+        checkerFactory,
+        "repositoryIntegrityConfigurationRepository",
+        mock(RepositoryIntegrityConfigurationRepository.class));
     ReflectionTestUtils.setField(
         checkerFactory, "assetIntegrityCheckerRepository", checkerRepository);
     TMTextUnitRepository textUnitRepository = mock(TMTextUnitRepository.class);

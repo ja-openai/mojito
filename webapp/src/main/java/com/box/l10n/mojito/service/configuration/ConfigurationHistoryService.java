@@ -2,8 +2,10 @@ package com.box.l10n.mojito.service.configuration;
 
 import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.GlobalSettings;
+import com.box.l10n.mojito.entity.IntegrityCheckerConfiguration;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryGenerationSettings;
+import com.box.l10n.mojito.entity.RepositoryIntegrityConfiguration;
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigRepository;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -58,6 +60,20 @@ public class ConfigurationHistoryService {
   public record HistoryPage(List<HistoryItem> items, Long nextBeforeId) {}
 
   @Transactional(readOnly = true)
+  public HistoryPage checkerConfigurationHistory(long id, Long beforeId) {
+    var changes = new RevisionPage(AuditReaderFactory.get(entityManager), 0, beforeId);
+    changes.read(
+        IntegrityCheckerConfiguration.class,
+        AuditEntity.id().eq(id),
+        Map.of(
+            "name",
+            IntegrityCheckerConfiguration::getName,
+            "rules",
+            IntegrityCheckerConfiguration::getRules));
+    return changes.page();
+  }
+
+  @Transactional(readOnly = true)
   public HistoryPage page(Scope scope, Long repositoryId, Long beforeId) {
     AuditReader reader = AuditReaderFactory.get(entityManager);
     // V135 seeds global history. V138 seeds repository settings and the AI configuration together.
@@ -97,6 +113,14 @@ public class ConfigurationHistoryService {
             AuditEntity.id().eq(repositoryId),
             "generationExcludedLocaleTags",
             RepositoryGenerationSettings::getExcludedLocaleTags);
+        changes.read(
+            RepositoryIntegrityConfiguration.class,
+            AuditEntity.id().eq(repositoryId),
+            "integrityConfigurationId",
+            assignment ->
+                assignment.getConfiguration() == null
+                    ? null
+                    : assignment.getConfiguration().getId());
         var config = aiTranslateAutomationConfigRepository.findFirstByOrderByIdAsc();
         if (config != null) {
           changes.read(
@@ -146,6 +170,11 @@ public class ConfigurationHistoryService {
 
     private <T> void read(
         Class<T> entity, AuditCriterion revisions, String field, Function<T, ?> value) {
+      read(entity, revisions, Map.of(field, value));
+    }
+
+    private <T> void read(
+        Class<T> entity, AuditCriterion revisions, Map<String, Function<T, ?>> fields) {
       Long cursor = beforeId;
       while (true) {
         var query =
@@ -168,20 +197,24 @@ public class ConfigurationHistoryService {
             return;
           Object[] older = i + 1 < rows.size() ? rows.get(i + 1) : null;
           if (older == null && entity == Repository.class) return; // Repository creation.
-          Object before = getValue(older, entity, value);
-          Object after = getValue(row, entity, value);
-          if (Objects.equals(before, after)) continue;
-          var change =
-              changes.computeIfAbsent(
-                  cursor,
-                  rev ->
-                      new HistoryItem(
-                          rev,
-                          revision.getRevisionDate().toInstant().toString(),
-                          new LinkedHashMap<>(),
-                          new LinkedHashMap<>()));
-          change.before().put(field, before);
-          change.after().put(field, after);
+          for (var field : fields.entrySet()) {
+            Object before = getValue(older, entity, field.getValue());
+            Object after = getValue(row, entity, field.getValue());
+            if (Objects.equals(before, after)) continue;
+            var change =
+                changes.computeIfAbsent(
+                    cursor,
+                    rev ->
+                        new HistoryItem(
+                            rev,
+                            revision.getRevisionDate().toInstant().toString(),
+                            new LinkedHashMap<>(),
+                            new LinkedHashMap<>()));
+            if (older != null || entity != IntegrityCheckerConfiguration.class) {
+              change.before().put(field.getKey(), before);
+            }
+            change.after().put(field.getKey(), after);
+          }
           if (changes.size() > PAGE_SIZE + 1) changes.pollLastEntry();
         }
         if (rows.size() <= PAGE_SIZE + 1) return;

@@ -9,6 +9,7 @@ import com.box.l10n.mojito.rest.repository.RepositorySummaryResponse.RepositoryL
 import com.box.l10n.mojito.rest.repository.RepositorySummaryResponse.RepositoryStatisticSummary;
 import com.box.l10n.mojito.service.assetintegritychecker.AssetIntegrityCheckerRepository;
 import com.box.l10n.mojito.service.glossary.GlossaryRepository;
+import com.box.l10n.mojito.service.integrityconfig.RepositoryIntegrityConfigurationRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.statistics.RepositoryLocaleStatisticRepository;
 import java.util.ArrayList;
@@ -33,6 +34,8 @@ public class RepositorySummaryService {
   @Autowired RepositoryLocaleRepository repositoryLocaleRepository;
 
   @Autowired RepositoryLocaleStatisticRepository repositoryLocaleStatisticRepository;
+
+  @Autowired RepositoryIntegrityConfigurationRepository repositoryIntegrityConfigurationRepository;
 
   @Autowired AssetIntegrityCheckerRepository assetIntegrityCheckerRepository;
 
@@ -82,9 +85,24 @@ public class RepositorySummaryService {
 
     List<AssetIntegrityCheckerRow> assetIntegrityCheckerRows =
         assetIntegrityCheckerRepository.findRowsByRepositoryIdIn(repositoryIds);
-    Map<Long, List<AssetIntegrityCheckerRow>> assetIntegrityCheckerByRepositoryId =
+    Map<Long, List<AssetIntegrityCheckerSummary>> checkersByRepository =
         assetIntegrityCheckerRows.stream()
-            .collect(Collectors.groupingBy(AssetIntegrityCheckerRow::repositoryId));
+            .collect(
+                Collectors.groupingBy(
+                    AssetIntegrityCheckerRow::repositoryId,
+                    Collectors.mapping(
+                        row ->
+                            new AssetIntegrityCheckerSummary(
+                                row.id(), row.assetExtension(), row.integrityCheckerType()),
+                        Collectors.toList())));
+    for (var assignment :
+        repositoryIntegrityConfigurationRepository.findAssignedByRepositoryIdIn(repositoryIds)) {
+      checkersByRepository.put(
+          assignment.getRepositoryId(),
+          assignment.getConfiguration().getRules().stream()
+              .map(AssetIntegrityCheckerSummary::fromRule)
+              .toList());
+    }
 
     List<RepositorySummaryResponse> response = new ArrayList<>(repositoryRows.size());
 
@@ -115,14 +133,6 @@ public class RepositorySummaryService {
               repositoryRow.ooslaCreatedBefore(),
               repositoryLocaleStatistics);
 
-      List<AssetIntegrityCheckerSummary> assetIntegrityCheckers =
-          assetIntegrityCheckerByRepositoryId.getOrDefault(repositoryId, List.of()).stream()
-              .map(
-                  row ->
-                      new AssetIntegrityCheckerSummary(
-                          row.id(), row.assetExtension(), row.integrityCheckerType()))
-              .toList();
-
       RepositorySummaryResponse repositoryResponse =
           new RepositorySummaryResponse(
               repositoryRow.repositoryId(),
@@ -132,7 +142,7 @@ public class RepositorySummaryService {
               toLocaleSummary(repositoryRow.sourceLocaleId()),
               repositoryLocales,
               repositoryStatistic,
-              assetIntegrityCheckers,
+              checkersByRepository.getOrDefault(repositoryId, List.of()),
               repositoryRow.checkSLA(),
               glossaryBackingRepositoryIds.contains(repositoryId));
 

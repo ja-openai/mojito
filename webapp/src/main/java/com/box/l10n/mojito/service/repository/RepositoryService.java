@@ -16,6 +16,8 @@ import com.box.l10n.mojito.entity.ScreenshotRun;
 import com.box.l10n.mojito.entity.TM;
 import com.box.l10n.mojito.service.assetintegritychecker.AssetIntegrityCheckerRepository;
 import com.box.l10n.mojito.service.drop.exporter.DropExporterConfig;
+import com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService;
+import com.box.l10n.mojito.service.integrityconfig.RepositoryIntegrityConfigurationRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.statistics.RepositoryLocaleStatisticRepository;
 import com.box.l10n.mojito.service.repository.statistics.RepositoryStatisticRepository;
@@ -50,6 +52,8 @@ public class RepositoryService {
   @Autowired RepositoryRepository repositoryRepository;
 
   @Autowired RepositoryLocaleRepository repositoryLocaleRepository;
+
+  @Autowired RepositoryIntegrityConfigurationRepository repositoryIntegrityConfigurationRepository;
 
   @Autowired AssetIntegrityCheckerRepository assetIntegrityCheckerRepository;
 
@@ -276,6 +280,15 @@ public class RepositoryService {
 
     Set<AssetIntegrityChecker> existingAssetIntegrityCheckers =
         assetIntegrityCheckerRepository.findByRepository(repository);
+    if (IntegrityCheckerConfigurationService.localRules(existingAssetIntegrityCheckers)
+        .equals(IntegrityCheckerConfigurationService.localRules(assetIntegrityCheckers))) {
+      return;
+    }
+    if (repositoryIntegrityConfigurationRepository.existsByRepositoryIdAndConfigurationIsNotNull(
+        repository.getId())) {
+      throw new IllegalArgumentException(
+          "Switch to repository rules before editing the local integrity checkers.");
+    }
     Map<String, Map<String, AssetIntegrityChecker>> existingAssetIntegrityCheckersToDelete =
         getAssetIntegrityCheckerMap(existingAssetIntegrityCheckers);
 
@@ -942,7 +955,9 @@ public class RepositoryService {
       replaceRepositoryLocales(repository, repositoryLocales);
     }
 
-    updateAssetIntegrityCheckers(repository, assetIntegrityCheckers);
+    if (assetIntegrityCheckers != null) {
+      updateAssetIntegrityCheckers(repository, assetIntegrityCheckers);
+    }
 
     logger.debug("Updated repository with name: {}", repository.getName());
   }

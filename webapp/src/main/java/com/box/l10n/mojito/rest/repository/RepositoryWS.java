@@ -9,13 +9,19 @@ import static com.box.l10n.mojito.specification.Specifications.ifParamNotNull;
 import static com.box.l10n.mojito.specification.Specifications.where;
 import static org.slf4j.LoggerFactory.getLogger;
 
+import com.box.l10n.mojito.entity.AssetIntegrityChecker;
 import com.box.l10n.mojito.entity.Branch;
+import com.box.l10n.mojito.entity.IntegrityCheckerConfiguration;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
+import com.box.l10n.mojito.entity.RepositoryIntegrityConfiguration;
+import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.rest.View;
+import com.box.l10n.mojito.rest.repository.RepositorySummaryResponse.AssetIntegrityCheckerSummary;
 import com.box.l10n.mojito.service.NormalizationUtils;
 import com.box.l10n.mojito.service.branch.BranchRepository;
 import com.box.l10n.mojito.service.branch.BranchService;
+import com.box.l10n.mojito.service.integrityconfig.RepositoryIntegrityConfigurationRepository;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleCreationException;
 import com.box.l10n.mojito.service.repository.RepositoryNameAlreadyUsedException;
@@ -23,9 +29,13 @@ import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.repository.RepositoryService;
 import com.box.l10n.mojito.service.repository.RepositorySummaryService;
 import com.box.l10n.mojito.service.tm.TMImportService;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.annotation.JsonView;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -53,6 +63,8 @@ public class RepositoryWS {
 
   @Autowired RepositoryService repositoryService;
 
+  @Autowired RepositoryIntegrityConfigurationRepository repositoryIntegrityConfigurationRepository;
+
   @Autowired RepositorySummaryService repositorySummaryService;
 
   @Autowired BranchRepository branchRepository;
@@ -61,7 +73,7 @@ public class RepositoryWS {
 
   @JsonView(View.Repository.class)
   @RequestMapping(value = "/api/repositories/{repositoryId}", method = RequestMethod.GET)
-  public Repository getRepositoryById(@PathVariable Long repositoryId)
+  public RepositoryDetails getRepositoryById(@PathVariable Long repositoryId)
       throws RepositoryWithIdNotFoundException {
     Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
 
@@ -69,7 +81,27 @@ public class RepositoryWS {
       throw new RepositoryWithIdNotFoundException(repositoryId);
     }
 
-    return repository;
+    return RepositoryDetails.of(
+        repository,
+        repositoryIntegrityConfigurationRepository
+            .findSelectedConfiguration(repositoryId)
+            .orElse(null));
+  }
+
+  @JsonView(View.Repository.class)
+  public record RepositoryDetails(
+      @JsonUnwrapped Repository repository,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String integrityCheckerConfigurationName,
+      @JsonInclude(JsonInclude.Include.NON_NULL)
+          List<AssetIntegrityCheckerSummary> effectiveIntegrityCheckers) {
+    static RepositoryDetails of(
+        Repository repository, IntegrityCheckerConfiguration configuration) {
+      if (configuration == null) return new RepositoryDetails(repository, null, null);
+      return new RepositoryDetails(
+          repository,
+          configuration.getName(),
+          configuration.getRules().stream().map(AssetIntegrityCheckerSummary::fromRule).toList());
+    }
   }
 
   /**
@@ -99,9 +131,21 @@ public class RepositoryWS {
   @JsonView(View.Repository.class)
   @RequestMapping(value = "/api/repositories", params = "name", method = RequestMethod.GET)
   @ResponseStatus(HttpStatus.OK)
-  public List<Repository> getRepositories(
+  public List<RepositoryDetails> getRepositories(
       @RequestParam(value = "name", required = true) String repositoryName) {
-    return repositoryService.findRepositoriesIsNotDeletedOrderByName(repositoryName);
+    var repositories = repositoryService.findRepositoriesIsNotDeletedOrderByName(repositoryName);
+    if (repositories.isEmpty()) return List.of();
+    var selected =
+        repositoryIntegrityConfigurationRepository
+            .findAssignedByRepositoryIdIn(repositories.stream().map(Repository::getId).toList())
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    RepositoryIntegrityConfiguration::getRepositoryId,
+                    RepositoryIntegrityConfiguration::getConfiguration));
+    return repositories.stream()
+        .map(repository -> RepositoryDetails.of(repository, selected.get(repository.getId())))
+        .toList();
   }
 
   /**
@@ -192,16 +236,16 @@ public class RepositoryWS {
     repositoryService.deleteRepository(repository);
   }
 
-  /**
-   * Updates repository by the {@link Repository#id}
-   *
-   * @param repositoryId
-   * @param repository
-   * @return
-   */
+  public record RepositoryPatch(
+      String name,
+      String description,
+      Boolean checkSLA,
+      Set<RepositoryLocale> repositoryLocales,
+      Set<AssetIntegrityChecker> assetIntegrityCheckers) {}
+
   @RequestMapping(value = "/api/repositories/{repositoryId}", method = RequestMethod.PATCH)
   public ResponseEntity updateRepository(
-      @PathVariable Long repositoryId, @RequestBody Repository repository)
+      @PathVariable Long repositoryId, @RequestBody RepositoryPatch patch)
       throws RepositoryWithIdNotFoundException {
     logger.info("Updating repository [{}]", repositoryId);
     ResponseEntity result;
@@ -214,20 +258,21 @@ public class RepositoryWS {
     try {
       repositoryService.updateRepository(
           repoToUpdate,
-          repository.getName(),
-          repository.getDescription(),
-          repository.getCheckSLA(),
-          repository.getRepositoryLocales(),
-          repository.getAssetIntegrityCheckers());
+          patch.name(),
+          patch.description(),
+          patch.checkSLA(),
+          patch.repositoryLocales() == null ? Set.of() : patch.repositoryLocales(),
+          patch.assetIntegrityCheckers());
 
       result = new ResponseEntity(HttpStatus.OK);
 
+    } catch (IllegalArgumentException e) {
+      return ResponseEntity.badRequest().body(e.getMessage());
     } catch (RepositoryNameAlreadyUsedException e) {
       logger.debug("Cannot create the repository", e);
       result =
           new ResponseEntity(
-              "Repository with name [" + repository.getName() + "] already exists",
-              HttpStatus.CONFLICT);
+              "Repository with name [" + patch.name() + "] already exists", HttpStatus.CONFLICT);
     } catch (RepositoryLocaleCreationException e) {
       logger.debug("Cannot create the repository", e);
       result = new ResponseEntity(e.getMessage(), HttpStatus.CONFLICT);

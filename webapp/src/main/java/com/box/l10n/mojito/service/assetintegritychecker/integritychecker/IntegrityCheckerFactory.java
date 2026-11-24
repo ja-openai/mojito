@@ -2,14 +2,16 @@ package com.box.l10n.mojito.service.assetintegritychecker.integritychecker;
 
 import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.AssetIntegrityChecker;
+import com.box.l10n.mojito.entity.IntegrityCheckerConfiguration.Rule;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.service.assetintegritychecker.AssetIntegrityCheckerRepository;
+import com.box.l10n.mojito.service.integrityconfig.RepositoryIntegrityConfigurationRepository;
 import com.google.common.collect.Lists;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.commons.io.FilenameUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -20,6 +22,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class IntegrityCheckerFactory {
+
+  @Autowired RepositoryIntegrityConfigurationRepository repositoryIntegrityConfigurationRepository;
 
   @Autowired AssetIntegrityCheckerRepository assetIntegrityCheckerRepository;
 
@@ -62,17 +66,20 @@ public class IntegrityCheckerFactory {
     Repository repository = asset.getRepository();
     String assetExtension = FilenameUtils.getExtension(asset.getPath());
 
-    Set<AssetIntegrityChecker> assetIntegrityCheckers =
-        assetIntegrityCheckerRepository.findByRepositoryAndAssetExtension(
-            repository, assetExtension);
-    Set<TextUnitIntegrityChecker> textUnitIntegrityCheckers = new HashSet<>();
-
-    for (AssetIntegrityChecker assetIntegrityChecker : assetIntegrityCheckers) {
-      String className = assetIntegrityChecker.getIntegrityCheckerType().getClassName();
-      textUnitIntegrityCheckers.add(createInstanceForClassName(className));
-    }
-
-    return textUnitIntegrityCheckers;
+    var selected =
+        repositoryIntegrityConfigurationRepository.findSelectedConfiguration(repository.getId());
+    var checkerTypes =
+        selected.isPresent()
+            ? selected.get().getRules().stream()
+                .filter(rule -> assetExtension.equals(rule.assetExtension()))
+                .map(Rule::integrityCheckerType)
+            : assetIntegrityCheckerRepository
+                .findByRepositoryAndAssetExtension(repository, assetExtension)
+                .stream()
+                .map(AssetIntegrityChecker::getIntegrityCheckerType);
+    return checkerTypes
+        .map(type -> createInstanceForClassName(type.getClassName()))
+        .collect(Collectors.toSet());
   }
 
   /**

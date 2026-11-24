@@ -50,6 +50,8 @@ public class WebSecurityConfigAuthorizationTest {
       "/api/repositories/7/generation-excluded-locales";
   private static final String GLOBAL_GENERATION_EXCLUSIONS_PATH =
       "/api/generation-excluded-locales";
+  private static final String CHECKERS_PATH = "/api/integrity-checker-configurations";
+  private static final String SELECT_CHECKERS_PATH = "/api/repositories/7/integrity-checkers";
   private static final String TRANSLATION_CONTEXT_PATH = "/api/repositories/7/translation-context";
   private static final String REPOSITORY_HISTORY_PATH = "/api/repositories/7/settings/history";
   private static final String TARGET_LOCALES_PATH = "/api/repositories/7/target-locales";
@@ -83,8 +85,17 @@ public class WebSecurityConfigAuthorizationTest {
   }
 
   @Test
-  public void onlyAdministratorsCanReadOrChangeRepositoryTranslationContext() throws Exception {
-    for (var request : List.of(get(TRANSLATION_CONTEXT_PATH), put(TRANSLATION_CONTEXT_PATH))) {
+  public void onlyAdministratorsCanReadOrChangeContextAndCheckerSettings() throws Exception {
+    for (var request :
+        List.of(
+            get(TRANSLATION_CONTEXT_PATH),
+            put(TRANSLATION_CONTEXT_PATH),
+            get(CHECKERS_PATH),
+            post(CHECKERS_PATH),
+            put(CHECKERS_PATH + "/3"),
+            get(CHECKERS_PATH + "/3/history"),
+            get(SELECT_CHECKERS_PATH),
+            put(SELECT_CHECKERS_PATH))) {
       mockMvc.perform(request).andExpect(status().isForbidden());
       for (String role : List.of("USER", "TRANSLATOR", "PM")) {
         mockMvc.perform(request.with(user("test").roles(role))).andExpect(status().isForbidden());
@@ -379,6 +390,9 @@ public class WebSecurityConfigAuthorizationTest {
     }
 
     @GetMapping({
+      CHECKERS_PATH,
+      CHECKERS_PATH + "/3/history",
+      SELECT_CHECKERS_PATH,
       REPOSITORY_HISTORY_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH + "/history",
       GLOBAL_TRANSLATION_LOCALES_PATH + "/history",
@@ -394,6 +408,8 @@ public class WebSecurityConfigAuthorizationTest {
     }
 
     @PutMapping({
+      CHECKERS_PATH + "/3",
+      SELECT_CHECKERS_PATH,
       GENERATION_EXCLUSIONS_PATH,
       GLOBAL_GENERATION_EXCLUSIONS_PATH,
       GLOBAL_TRANSLATION_LOCALES_PATH,
@@ -406,7 +422,7 @@ public class WebSecurityConfigAuthorizationTest {
       return "ok";
     }
 
-    @PostMapping(PROJECT_DUE_DATE_PATH)
+    @PostMapping({PROJECT_DUE_DATE_PATH, CHECKERS_PATH})
     String updateProjectDueDate() {
       return "ok";
     }

@@ -1,7 +1,10 @@
 package com.box.l10n.mojito.rest.repository;
 
+import com.box.l10n.mojito.entity.IntegrityCheckerConfiguration.Rule;
+import com.box.l10n.mojito.rest.View;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckerType;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonView;
 import java.time.ZonedDateTime;
 import java.util.List;
 
@@ -52,6 +55,12 @@ public record RepositorySummaryResponse(
       Long forTranslationCount,
       Long forTranslationWordCount) {}
 
+  @JsonView(View.Repository.class)
   public record AssetIntegrityCheckerSummary(
-      Long id, String assetExtension, IntegrityCheckerType integrityCheckerType) {}
+      Long id, String assetExtension, IntegrityCheckerType integrityCheckerType) {
+    public static AssetIntegrityCheckerSummary fromRule(Rule rule) {
+      return new AssetIntegrityCheckerSummary(
+          null, rule.assetExtension(), rule.integrityCheckerType());
+    }
+  }
 }
