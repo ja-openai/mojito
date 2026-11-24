@@ -6,6 +6,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -66,6 +67,7 @@ export function PillDropdown<T extends string | number>({
         align,
         viewportPadding,
         maxWidth,
+        panelHeight: panelRef.current?.scrollHeight,
       }),
     );
   }, [align]);
@@ -80,7 +82,7 @@ export function PillDropdown<T extends string | number>({
     [controlled, onOpenChange],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!resolvedOpen) {
       return;
     }
