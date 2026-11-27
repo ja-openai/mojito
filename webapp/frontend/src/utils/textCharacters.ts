@@ -1,5 +1,3 @@
-export type TextAssistPreviewMode = 'off' | 'issues' | 'all';
-
 export type TextAssistWarningCode =
   | 'leading-space'
   | 'trailing-space'
@@ -15,13 +13,6 @@ export type TextAssistWarningCode =
 export type TextAssistWarning = {
   code: TextAssistWarningCode;
   message: string;
-};
-
-export type TextAssistSegment = {
-  text: string;
-  issue: boolean;
-  visible: boolean;
-  label?: string;
 };
 
 export type VisibleTextMarker = {
@@ -306,40 +297,6 @@ export function buildTextAssistWarnings(source: string, target: string): TextAss
   return warnings;
 }
 
-export function buildVisibleTextSegments({
-  source,
-  target,
-  mode,
-}: {
-  source: string;
-  target: string;
-  mode: TextAssistPreviewMode;
-}): TextAssistSegment[] {
-  if (mode === 'off' || target.length === 0) {
-    return target ? [{ text: target, issue: false, visible: false }] : [];
-  }
-
-  const issues = issueIndexesFor(source, target);
-  const pieces = splitIndexed(target).map((item): TextAssistSegment => {
-    const issue = issues.has(item.index);
-    const visibleLabel = visibleLabelFor(item.char);
-    const shouldShowVisible = visibleLabel != null && (mode === 'all' || issue);
-
-    if (!shouldShowVisible) {
-      return { text: item.char, issue: false, visible: false };
-    }
-
-    return {
-      text: visibleLabel.text,
-      issue,
-      visible: true,
-      label: visibleLabel.label,
-    };
-  });
-
-  return mergeSegments(pieces);
-}
-
 export function describeTextCharacters(source: string, target: string): TextAssistCharacter[] {
   const issues = issueIndexesFor(source, target);
   return splitIndexed(target).map((item) => {
@@ -388,14 +345,6 @@ export function describeTextCharacters(source: string, target: string): TextAssi
   });
 }
 
-export function escapeVisibleText(value: string): string {
-  return (
-    Array.from(value)
-      .map((char) => visibleLabelFor(char)?.text ?? char)
-      .join('') || '(empty)'
-  );
-}
-
 export function buildIsolateWarnings(
   value: string,
 ): Array<{ title: string; message: string; index: number }> {
@@ -427,22 +376,4 @@ export function buildIsolateWarnings(
   }
 
   return warnings;
-}
-
-function mergeSegments(pieces: TextAssistSegment[]): TextAssistSegment[] {
-  const merged: TextAssistSegment[] = [];
-  for (const piece of pieces) {
-    const previous = merged[merged.length - 1];
-    if (
-      previous &&
-      previous.issue === piece.issue &&
-      previous.visible === piece.visible &&
-      previous.label === piece.label
-    ) {
-      previous.text += piece.text;
-    } else {
-      merged.push({ ...piece });
-    }
-  }
-  return merged;
 }
