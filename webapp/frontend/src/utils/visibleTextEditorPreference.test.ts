@@ -1,10 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   getVisibleTextEditorEnabledKey,
   loadVisibleTextEditorEnabled,
-  saveVisibleTextEditorEnabled,
-  subscribeVisibleTextEditorPreference,
   VISIBLE_TEXT_EDITOR_ENABLED_KEY,
 } from './visibleTextEditorPreference';
 
@@ -17,17 +15,15 @@ describe('visibleTextEditorPreference', () => {
     expect(loadVisibleTextEditorEnabled('translator@example.com')).toBe(false);
   });
 
-  it('saves enabled state per user and removes default disabled state', () => {
+  it('loads enabled state per user and defaults off when absent', () => {
     const username = 'translator@example.com';
     const storageKey = getVisibleTextEditorEnabledKey(username);
 
-    saveVisibleTextEditorEnabled(true, username);
-    expect(window.localStorage.getItem(storageKey)).toBe('true');
+    window.localStorage.setItem(storageKey, 'true');
     expect(loadVisibleTextEditorEnabled(username)).toBe(true);
     expect(loadVisibleTextEditorEnabled('admin@example.com')).toBe(false);
 
-    saveVisibleTextEditorEnabled(false, username);
-    expect(window.localStorage.getItem(storageKey)).toBeNull();
+    window.localStorage.removeItem(storageKey);
     expect(loadVisibleTextEditorEnabled(username)).toBe(false);
   });
 
@@ -35,16 +31,5 @@ describe('visibleTextEditorPreference', () => {
     window.localStorage.setItem(VISIBLE_TEXT_EDITOR_ENABLED_KEY, 'true');
 
     expect(loadVisibleTextEditorEnabled('translator@example.com')).toBe(false);
-  });
-
-  it('notifies same-tab subscribers when the preference changes', () => {
-    const listener = vi.fn();
-    const username = 'translator@example.com';
-    const unsubscribe = subscribeVisibleTextEditorPreference(username, listener);
-
-    saveVisibleTextEditorEnabled(true, username);
-
-    expect(listener).toHaveBeenCalledOnce();
-    unsubscribe();
   });
 });

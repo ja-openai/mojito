@@ -49,17 +49,3 @@ export function loadDefaultReviewProjectTeamIds(username?: string | null): numbe
     return [];
   }
 }
-
-export function saveDefaultReviewProjectTeamIds(teamIds: number[], username?: string | null): void {
-  const storage = getStorage();
-  if (!storage) {
-    return;
-  }
-  const normalized = normalizeDefaultReviewProjectTeamIds(teamIds);
-  const key = getDefaultTeamIdsKey(username);
-  if (normalized.length === 0) {
-    storage.removeItem(key);
-    return;
-  }
-  storage.setItem(key, JSON.stringify(normalized));
-}

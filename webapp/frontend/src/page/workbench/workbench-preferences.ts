@@ -30,18 +30,6 @@ export function loadPreferredWorksetSize(): number | null {
   return clampWorksetSize(parsed);
 }
 
-export function savePreferredWorksetSize(value: number | null): void {
-  const storage = getStorage();
-  if (!storage) {
-    return;
-  }
-  if (value === null) {
-    storage.removeItem(WORKSET_SIZE_KEY);
-    return;
-  }
-  storage.setItem(WORKSET_SIZE_KEY, String(clampWorksetSize(value)));
-}
-
 function normalizeLocaleList(locales: unknown): string[] {
   if (!Array.isArray(locales)) {
     return [];
@@ -81,17 +69,4 @@ export function loadPreferredLocales(): string[] {
   } catch {
     return [];
   }
-}
-
-export function savePreferredLocales(locales: string[]): void {
-  const storage = getStorage();
-  if (!storage) {
-    return;
-  }
-  const normalized = normalizeLocaleList(locales);
-  if (normalized.length === 0) {
-    storage.removeItem(PREFERRED_LOCALES_KEY);
-    return;
-  }
-  storage.setItem(PREFERRED_LOCALES_KEY, JSON.stringify(normalized));
 }
