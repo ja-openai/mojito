@@ -204,25 +204,6 @@ export function getPluralCategories(locale: string): IcuPluralCategory[] {
   return normalized;
 }
 
-export function getPluralCategorySampleMap(
-  locale: string,
-): Record<IcuPluralCategory, string | null> {
-  const map: Record<IcuPluralCategory, string | null> = {
-    zero: null,
-    one: null,
-    two: null,
-    few: null,
-    many: null,
-    other: null,
-  };
-
-  for (const category of getPluralCategories(locale)) {
-    map[category] = findSampleNumberForPluralCategory(category, locale);
-  }
-
-  return map;
-}
-
 export function getPluralSampleValue(option: string, locale: string): string {
   if (option.startsWith('=')) {
     const parsed = Number(option.slice(1));

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildIcuExampleValueSets,
   getPluralCategories,
-  getPluralCategorySampleMap,
   getPluralSampleValue,
   mergeValues,
   parseIcuMessage,
@@ -99,11 +98,11 @@ describe('plural rules helpers', () => {
   });
 
   it('returns a locale sample number for every supported category', () => {
-    const ruSamples = getPluralCategorySampleMap('ru');
-    expect(ruSamples.one).not.toBeNull();
-    expect(ruSamples.few).not.toBeNull();
-    expect(ruSamples.many).not.toBeNull();
-    expect(ruSamples.other).not.toBeNull();
+    const rules = new Intl.PluralRules('ru');
+    for (const category of ['one', 'few', 'many', 'other']) {
+      const sample = getPluralSampleValue(category, 'ru');
+      expect(rules.select(Number(sample))).toBe(category);
+    }
   });
 
   it('maps a plural option to a sample number for the locale', () => {
