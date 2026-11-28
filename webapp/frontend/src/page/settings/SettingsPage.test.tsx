@@ -9,8 +9,7 @@ import {
   saveUserPreferences,
 } from '../../api/userPreferences';
 import { userPreferencesQueryKey } from '../../hooks/useUserPreferences';
-import { saveVisibleTextEditorEnabled } from '../../utils/visibleTextEditorPreference';
-import { savePreferredLocales, savePreferredWorksetSize } from '../workbench/workbench-preferences';
+import { getVisibleTextEditorEnabledKey } from '../../utils/visibleTextEditorPreference';
 import { SettingsPage } from './SettingsPage';
 
 let currentUsername = 'translator';
@@ -213,8 +212,8 @@ describe('SettingsPage account preferences', () => {
   });
 
   it('uses account settings even when browser storage contains different values', () => {
-    savePreferredWorksetSize(99);
-    saveVisibleTextEditorEnabled(true, 'translator');
+    window.localStorage.setItem('workbench.worksetSize.v1', '99');
+    window.localStorage.setItem(getVisibleTextEditorEnabledKey('translator'), 'true');
     accounts.translator = { ...defaults(), worksetSize: 50 };
     renderSettingsPage();
     expect(worksetInput()).toHaveValue(50);
@@ -225,9 +224,9 @@ describe('SettingsPage account preferences', () => {
   it('stages legacy browser preferences for explicit import and leaves other users opt-ins behind', async () => {
     const user = userEvent.setup();
     accounts.translator = { ...defaults(), initialized: false };
-    savePreferredWorksetSize(25);
-    savePreferredLocales(['fr']);
-    saveVisibleTextEditorEnabled(true, 'other-user');
+    window.localStorage.setItem('workbench.worksetSize.v1', '25');
+    window.localStorage.setItem('workbench.preferredLocales.v1', JSON.stringify(['fr']));
+    window.localStorage.setItem(getVisibleTextEditorEnabledKey('other-user'), 'true');
     renderSettingsPage();
     expect(worksetInput()).toHaveValue(25);
     expect(editorToggle()).not.toBeChecked();
@@ -295,7 +294,7 @@ describe('SettingsPage account preferences', () => {
   it('can save defaults instead of importing old browser values', async () => {
     const user = userEvent.setup();
     accounts.translator = { ...defaults(), initialized: false };
-    savePreferredWorksetSize(25);
+    window.localStorage.setItem('workbench.worksetSize.v1', '25');
     const view = renderSettingsPage();
     await user.click(screen.getByRole('button', { name: 'Restore defaults' }));
     expect(saveButton()).toBeEnabled();
@@ -478,7 +477,7 @@ describe('SettingsPage account preferences', () => {
 
   it('does not fall back to browser settings when loading the account fails', async () => {
     vi.mocked(fetchUserPreferences).mockRejectedValueOnce(new Error('Offline'));
-    savePreferredWorksetSize(25);
+    window.localStorage.setItem('workbench.worksetSize.v1', '25');
     renderSettingsPage(false);
     await screen.findByText('Could not load your settings.');
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
