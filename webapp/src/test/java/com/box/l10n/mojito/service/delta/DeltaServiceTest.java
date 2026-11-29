@@ -41,7 +41,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.Assert;
@@ -615,13 +614,6 @@ public class DeltaServiceTest extends ServiceTestBase {
             .getTranslationsByTextUnitName()
             .get(usedTextUnit.getName())
             .getDeltaType());
-  }
-
-  private DeltaLocaleDataDTO getFirstLocaleFromDeltaFile(DeltaResponseDTO deltaResponseDTO) {
-    Map.Entry<String, DeltaLocaleDataDTO> stringDeltaLocaleDataDTOEntry =
-        deltaResponseDTO.getTranslationsPerLocale().entrySet().stream().findFirst().orElse(null);
-
-    return stringDeltaLocaleDataDTOEntry != null ? stringDeltaLocaleDataDTOEntry.getValue() : null;
   }
 
   private List<DeltaTranslationDTO> getDeltaTranslationsFromDeltaFile(

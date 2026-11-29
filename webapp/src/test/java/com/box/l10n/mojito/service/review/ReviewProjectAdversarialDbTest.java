@@ -501,20 +501,6 @@ public class ReviewProjectAdversarialDbTest extends ServiceTestBase {
         });
   }
 
-  private ResponseEntity<GetReviewProjectResponse.ReviewProjectTextUnit> stage(
-      Fixture fixture, String target, Long expectedVariantId, boolean override) {
-    return reviewProjectWS.saveSuggestion(
-        fixture.secondRowId(),
-        new ReviewProjectTextUnitSuggestionRequest(
-            target,
-            "AI_REVIEW",
-            "Suggestion note",
-            "original target",
-            expectedVariantId,
-            override,
-            null));
-  }
-
   private ReviewProjectTextUnitDecisionRequest decision(
       String target, Long expectedVariantId, boolean override) {
     ReviewProjectTextUnitDecisionRequest request = new ReviewProjectTextUnitDecisionRequest();

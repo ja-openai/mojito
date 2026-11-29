@@ -35,7 +35,6 @@ import org.junit.Test;
 import org.slf4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @author aloison
@@ -427,13 +426,6 @@ public class AssetServiceTest extends ServiceTestBase {
                 tmTextUnit ->
                     Objects.equals(tmTextUnit.getName(), "name2")
                         && Objects.equals(tmTextUnit.getContent(), "source2")));
-  }
-
-  @Transactional
-  private PushRunAsset getPushRunAsset(Long pushRunId) {
-    PushRun pushRun = pushRunService.getPushRunById(pushRunId);
-    boolean x = TransactionSynchronizationManager.isActualTransactionActive();
-    return pushRun.getPushRunAssets().stream().findFirst().orElse(null);
   }
 
   @Transactional
