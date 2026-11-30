@@ -84,6 +84,16 @@ public interface TMTextUnitRepository extends JpaRepository<TMTextUnit, Long> {
 
   @Query(
       """
+      select count(mapping) > 0 from AssetTextUnitToTMTextUnit mapping
+      join mapping.tmTextUnit unit
+      join unit.asset asset
+      where unit.id = :unitId and asset.deleted = false
+        and mapping.assetExtraction = asset.lastSuccessfulAssetExtraction
+      """)
+  boolean existsActiveMapping(@Param("unitId") Long unitId);
+
+  @Query(
+      """
       select distinct tu
       from TMTextUnit tu
       join fetch tu.asset asset

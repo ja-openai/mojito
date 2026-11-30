@@ -1,6 +1,13 @@
-import type { ApiTextUnitStatus, TranslationUpdatePolicy } from './text-units';
+import {
+  type ApiTextUnitStatus,
+  buildSearchBody,
+  type TextUnitSearchRequest,
+  type TranslationUpdatePolicy,
+} from './text-units';
 
 export type SourceChangeDecision = 'REUSE' | 'REPLACE' | 'SKIP';
+export type SourceChangeStatusPolicy = 'KEEP' | 'NEEDS_REVIEW' | 'ACCEPTED';
+export type SourceChangeExistingTranslationPolicy = 'KEEP_EXISTING' | 'OVERWRITE';
 
 export type SourceChangeTranslation = {
   localeId: number;
@@ -14,6 +21,7 @@ export type SourceChangeTranslation = {
   updatePolicy: TranslationUpdatePolicy;
   newTarget: string | null;
   decision: SourceChangeDecision;
+  statusPolicy?: SourceChangeStatusPolicy | null;
 };
 
 export type SourceChangeBundle = {
@@ -28,6 +36,8 @@ export type SourceChangeBundle = {
   pluralForm: string | null;
   pluralFormOther: string | null;
   newSource: string;
+  existingTranslationPolicy?: SourceChangeExistingTranslationPolicy;
+  destinationFingerprint?: string | null;
   translations: SourceChangeTranslation[];
 };
 
@@ -55,6 +65,13 @@ export type SourceChangeTranslationResult = {
   target: string | null;
   status: ApiTextUnitStatus | null;
   includedInLocalizedFile: boolean;
+  integrityError?: string | null;
+  outcome?: 'KEPT' | 'ADDED' | 'REPLACED' | 'SKIPPED';
+  existingTarget?: string | null;
+  existingStatus?: ApiTextUnitStatus | null;
+  existingIncludedInLocalizedFile?: boolean | null;
+  existingUpdatePolicy?: TranslationUpdatePolicy | null;
+  updatePolicy?: TranslationUpdatePolicy;
 };
 
 export type SourceChangeResult = {
@@ -64,6 +81,8 @@ export type SourceChangeResult = {
     itemId: string;
     tmTextUnitId: number;
     newTmTextUnitId: number | null;
+    destinationFingerprint?: string | null;
+    destinationActive?: boolean;
     status: 'PREVIEWED' | 'APPLIED' | 'REPLAYED' | 'CONFLICT' | 'INVALID';
     translations: SourceChangeTranslationResult[];
     error: string | null;
@@ -75,12 +94,13 @@ export type SourceChangeResult = {
   };
 };
 
-async function post<T>(path: string, payload: unknown): Promise<T> {
+async function post<T>(path: string, payload: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`/api/source-change-bundles/${path}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(payload),
+    signal,
   });
   if (!response.ok) {
     const text = await response.text().catch(() => '');
@@ -103,6 +123,48 @@ export function exportSourceChangeBundle(request: {
   return post('export', request);
 }
 
-export function saveSourceChangeBundle(request: SourceChangeImport): Promise<SourceChangeResult> {
-  return post('save', request);
+export function saveSourceChangeBundle(
+  request: SourceChangeImport,
+  options?: { signal?: AbortSignal },
+): Promise<SourceChangeResult> {
+  // Apply must finish so callers can retain its receipt and retry an uncertain response safely.
+  return post('save', request, request.dryRun ? options?.signal : undefined);
+}
+
+export type SourceChangeSearchExportRequest = {
+  search: TextUnitSearchRequest;
+  find: string;
+  replacement: string;
+  locales?: string[];
+  importId?: string;
+  cursor?: string;
+};
+
+export type SourceChangeSearchExportResult = {
+  bundle: SourceChangeImport;
+  nextCursor: string | null;
+  scannedSources: number;
+  unchangedSources: number;
+};
+
+export type SourceChangeReviewResult = SourceChangeResult['reviewProject'];
+
+export function exportSourceChangeSearch(
+  request: SourceChangeSearchExportRequest,
+  options?: { signal?: AbortSignal },
+): Promise<SourceChangeSearchExportResult> {
+  return post(
+    'search-export',
+    { ...request, search: buildSearchBody(request.search) },
+    options?.signal,
+  );
+}
+
+export function finalizeSourceChangeReview(request: {
+  importId: string;
+  itemIds: string[];
+  reviewProject: SourceChangeReviewOptions;
+  dryRun: boolean;
+}): Promise<SourceChangeReviewResult> {
+  return post('finalize-review', request);
 }

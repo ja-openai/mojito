@@ -66,17 +66,17 @@ public class SourceChangeServiceTest {
   public void omittedDryRunPreviewsAndExplicitFalseApplies() {
     authorize();
     SourceBundle source = source(1L);
-    when(transactions.save(importId, source, operator, true))
+    when(transactions.preview(importId, source, operator))
         .thenReturn(
             new SourceResult(source.itemId(), 1L, null, ItemStatus.PREVIEWED, List.of(), null));
     assertThat(service.save(new ImportRequest(importId, null, List.of(source), null)).dryRun())
         .isTrue();
-    verify(transactions).save(importId, source, operator, true);
-    when(transactions.save(importId, source, operator, false))
+    verify(transactions).preview(importId, source, operator);
+    when(transactions.save(importId, source, operator))
         .thenReturn(
             new SourceResult(source.itemId(), 1L, 11L, ItemStatus.APPLIED, List.of(), null));
     service.save(new ImportRequest(importId, false, List.of(source), null));
-    verify(transactions).save(importId, source, operator, false);
+    verify(transactions).save(importId, source, operator);
   }
 
   @Test
@@ -85,11 +85,11 @@ public class SourceChangeServiceTest {
     var first = source(1L);
     var second = source(2L);
     var third = source(3L);
-    when(transactions.save(importId, first, operator, false))
+    when(transactions.save(importId, first, operator))
         .thenReturn(new SourceResult(first.itemId(), 1L, 11L, ItemStatus.APPLIED, List.of(), null));
-    when(transactions.save(importId, second, operator, false))
+    when(transactions.save(importId, second, operator))
         .thenThrow(new DataIntegrityViolationException("synthetic collision"));
-    when(transactions.save(importId, third, operator, false))
+    when(transactions.save(importId, third, operator))
         .thenReturn(new SourceResult(third.itemId(), 3L, 13L, ItemStatus.APPLIED, List.of(), null));
     var result =
         service.save(new ImportRequest(importId, false, List.of(first, second, third), null));
@@ -105,12 +105,12 @@ public class SourceChangeServiceTest {
     var first = source(1L);
     var second = source(2L);
     var third = source(3L);
-    when(transactions.save(importId, first, operator, false))
+    when(transactions.save(importId, first, operator))
         .thenReturn(new SourceResult(first.itemId(), 1L, 11L, ItemStatus.APPLIED, List.of(), null));
-    when(transactions.save(importId, second, operator, false))
+    when(transactions.save(importId, second, operator))
         .thenThrow(
             new jakarta.persistence.EntityNotFoundException("synthetic concurrent deletion"));
-    when(transactions.save(importId, third, operator, false))
+    when(transactions.save(importId, third, operator))
         .thenReturn(new SourceResult(third.itemId(), 3L, 13L, ItemStatus.APPLIED, List.of(), null));
     var result =
         service.save(new ImportRequest(importId, false, List.of(first, second, third), null));
@@ -124,13 +124,13 @@ public class SourceChangeServiceTest {
     authorize();
     var source = source(1L);
     var replay = new SourceResult(source.itemId(), 1L, 11L, ItemStatus.REPLAYED, List.of(), null);
-    when(transactions.save(importId, source, operator, false))
+    when(transactions.save(importId, source, operator))
         .thenThrow(new DataIntegrityViolationException("synthetic receipt collision"));
     when(transactions.replayCommitted(importId, source, operator)).thenReturn(replay);
     var result = service.save(new ImportRequest(importId, false, List.of(source), null));
     assertThat(result.strings()).containsExactly(replay);
     var order = inOrder(transactions);
-    order.verify(transactions).save(importId, source, operator, false);
+    order.verify(transactions).save(importId, source, operator);
     order.verify(transactions).replayCommitted(importId, source, operator);
   }
 
@@ -138,7 +138,7 @@ public class SourceChangeServiceTest {
   public void competingChangedPayloadCannotReplayOrOverwriteWinner() {
     authorize();
     var source = source(1L);
-    when(transactions.save(importId, source, operator, false))
+    when(transactions.save(importId, source, operator))
         .thenThrow(new DataIntegrityViolationException("synthetic receipt collision"));
     when(transactions.replayCommitted(importId, source, operator))
         .thenThrow(
@@ -146,14 +146,14 @@ public class SourceChangeServiceTest {
                 org.springframework.http.HttpStatus.CONFLICT, "Import item payload changed"));
     var result = service.save(new ImportRequest(importId, false, List.of(source), null));
     assertThat(result.strings().getFirst().status()).isEqualTo(ItemStatus.CONFLICT);
-    verify(transactions, times(1)).save(importId, source, operator, false);
+    verify(transactions, times(1)).save(importId, source, operator);
   }
 
   @Test
   public void reviewFailureIsSeparateFromCommittedSourceResults() {
     authorize();
     var source = source(1L);
-    when(transactions.save(importId, source, operator, false))
+    when(transactions.save(importId, source, operator))
         .thenReturn(
             new SourceResult(source.itemId(), 1L, 11L, ItemStatus.APPLIED, List.of(), null));
     when(reviews.create(anyString(), any(), anyList(), eq(operator), eq(false)))
@@ -161,6 +161,20 @@ public class SourceChangeServiceTest {
     var result = service.save(new ImportRequest(importId, false, List.of(source), null));
     assertThat(result.strings().getFirst().status()).isEqualTo(ItemStatus.APPLIED);
     assertThat(result.reviewProject().status()).isEqualTo("FAILED");
+  }
+
+  @Test
+  public void malformedDestinationFingerprintFailsBeforePreviewOrWrites() {
+    authorize();
+    var f = new SourceChangeTransactionServiceTest.Fixture();
+    for (String fingerprint : List.of("", "a".repeat(63), "a".repeat(65), "z".repeat(64))) {
+      var source =
+          f.destinationPolicy(f.bundle(), ExistingTranslationPolicy.OVERWRITE, fingerprint);
+      assertThatThrownBy(
+              () -> service.save(new ImportRequest(importId, true, List.of(source), null)))
+          .isInstanceOf(ResponseStatusException.class);
+    }
+    verifyNoInteractions(transactions, reviews);
   }
 
   @Test

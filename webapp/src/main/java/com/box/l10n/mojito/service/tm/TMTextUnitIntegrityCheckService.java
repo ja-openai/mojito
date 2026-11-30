@@ -66,7 +66,8 @@ public class TMTextUnitIntegrityCheckService {
         tmTextUnitRepository.findById(tmTextUnitId).orElseThrow(), contentToCheck, targetLocale);
   }
 
-  /** Validates a proposed source/target pair before the new source identity is persisted. */
+  /** Checks a target against a proposed source using the asset's translation integrity checks. */
+  @Transactional(readOnly = true, noRollbackFor = IntegrityCheckException.class)
   public void checkProspectiveTranslation(
       TMTextUnit tmTextUnit, String contentToCheck, String targetLocale)
       throws IntegrityCheckException {

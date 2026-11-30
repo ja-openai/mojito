@@ -11,14 +11,17 @@ import static org.mockito.Mockito.when;
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.service.mcp.McpServerService;
 import com.box.l10n.mojito.service.mcp.McpToolRegistry;
+import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeModels.ExistingTranslationPolicy;
 import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeModels.ExportRequest;
 import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeModels.ImportRequest;
 import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeModels.ItemStatus;
 import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeModels.Result;
 import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeModels.ReviewResult;
 import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeModels.SourceResult;
+import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeModels.TranslationStatusPolicy;
 import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeService;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
@@ -46,6 +49,86 @@ public class SourceChangeBundleMcpToolTest {
         .containsExactly("importId", "dryRun", "strings", "reviewProject");
     assertThat(save.descriptor().description())
         .contains("REUSE", "REPLACE", "SKIP", "CONFLICT", "INVALID", "FAILED", "later source push");
+  }
+
+  @Test
+  public void statusPolicySchemaIsOptionalAndNullableWhileOriginalStatusRemainsRequired()
+      throws Exception {
+    JsonNode schema = mapper.valueToTree(SourceChangeMcpSupport.stringsSchema());
+    JsonNode translation = schema.at("/items/properties/translations/items");
+    assertThat(translation.at("/properties/statusPolicy/type"))
+        .isEqualTo(mapper.readTree("[\"string\",\"null\"]"));
+    assertThat(translation.at("/properties/statusPolicy/enum"))
+        .isEqualTo(mapper.readTree("[\"KEEP\",\"NEEDS_REVIEW\",\"ACCEPTED\",null]"));
+    assertThat(translation.path("required").toString())
+        .contains("\"status\"", "\"includedInLocalizedFile\"", "\"decision\"")
+        .doesNotContain("\"statusPolicy\"");
+  }
+
+  @Test
+  public void destinationPolicyAndFingerprintAreOptionalAndReachTheSharedService()
+      throws Exception {
+    JsonNode schema = mapper.valueToTree(SourceChangeMcpSupport.stringsSchema()).path("items");
+    assertThat(schema.at("/properties/existingTranslationPolicy/enum"))
+        .isEqualTo(mapper.readTree("[\"KEEP_EXISTING\",\"OVERWRITE\",null]"));
+    assertThat(schema.path("required").toString())
+        .doesNotContain("existingTranslationPolicy", "destinationFingerprint");
+    when(service.save(any())).thenReturn(result(true, ItemStatus.PREVIEWED, "NONE"));
+    var input = arguments("");
+    var source = (ObjectNode) input.at("/strings/0");
+    source.put("existingTranslationPolicy", "OVERWRITE");
+    source.put("destinationFingerprint", "a".repeat(64));
+    assertThat(save.call(input).error()).isFalse();
+    var request = ArgumentCaptor.forClass(ImportRequest.class);
+    verify(service).save(request.capture());
+    assertThat(request.getValue().strings().getFirst().existingTranslationPolicy())
+        .isEqualTo(ExistingTranslationPolicy.OVERWRITE);
+    assertThat(request.getValue().strings().getFirst().destinationFingerprint())
+        .isEqualTo("a".repeat(64));
+  }
+
+  @Test
+  public void unknownDestinationPolicyDoesNotReachTheService() throws Exception {
+    var input = arguments("");
+    ((ObjectNode) input.at("/strings/0")).put("existingTranslationPolicy", "IGNORE");
+    assertThat(server.callTool("source_change.save", input).error()).isTrue();
+    verify(service, never()).save(any());
+  }
+
+  @Test
+  public void optionalStatusPoliciesReachTheServiceWithoutChangingBaselineStatus()
+      throws Exception {
+    when(service.save(any())).thenReturn(result(true, ItemStatus.PREVIEWED, "NONE"));
+    for (String policy : List.of("omitted", "null", "KEEP", "NEEDS_REVIEW", "ACCEPTED")) {
+      var input = arguments("");
+      var translation = (ObjectNode) input.at("/strings/0/translations/0");
+      if (policy.equals("null")) translation.putNull("statusPolicy");
+      else if (!policy.equals("omitted")) translation.put("statusPolicy", policy);
+      assertThat(save.call(input).error()).isFalse();
+    }
+    var request = ArgumentCaptor.forClass(ImportRequest.class);
+    verify(service, org.mockito.Mockito.times(5)).save(request.capture());
+    assertThat(request.getAllValues())
+        .extracting(input -> input.strings().getFirst().translations().getFirst().statusPolicy())
+        .containsExactly(
+            null,
+            null,
+            TranslationStatusPolicy.KEEP,
+            TranslationStatusPolicy.NEEDS_REVIEW,
+            TranslationStatusPolicy.ACCEPTED);
+    for (ImportRequest input : request.getAllValues()) {
+      var translation = input.strings().getFirst().translations().getFirst();
+      assertThat(translation.status().name()).isEqualTo("APPROVED");
+      assertThat(translation.includedInLocalizedFile()).isTrue();
+    }
+  }
+
+  @Test
+  public void unknownStatusPolicyDoesNotReachTheService() throws Exception {
+    var input = arguments("");
+    ((ObjectNode) input.at("/strings/0/translations/0")).put("statusPolicy", "IGNORE");
+    assertThat(server.callTool("source_change.save", input).error()).isTrue();
+    verify(service, never()).save(any());
   }
 
   @Test

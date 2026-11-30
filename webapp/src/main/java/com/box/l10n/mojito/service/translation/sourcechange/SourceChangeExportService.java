@@ -77,9 +77,7 @@ public class SourceChangeExportService {
                         variant != null && variant.isIncludedInLocalizedFile(),
                         policy,
                         variant == null ? null : variant.getContent(),
-                        variant == null || policy != TranslationUpdatePolicy.NORMAL
-                            ? Decision.SKIP
-                            : Decision.REUSE);
+                        variant == null ? Decision.SKIP : Decision.REUSE);
                   })
               .toList();
       if (translations.size() > MAX_LOCALES)

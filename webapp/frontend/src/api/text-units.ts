@@ -537,7 +537,7 @@ function getExactTmTextUnitIdFilter(
   return Array.from(new Set([...explicitTmTextUnitIds, ...exactTextSearchTmTextUnitIds]));
 }
 
-function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchBody {
+export function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchBody {
   const limit = request.limit ?? DEFAULT_SEARCH_LIMIT;
   const offset = request.offset ?? 0;
   const textSearch = getCanonicalTextSearch(request);

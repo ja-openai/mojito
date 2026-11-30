@@ -1,6 +1,7 @@
 package com.box.l10n.mojito.service.translation.sourcechange;
 
 import com.box.l10n.mojito.entity.Asset;
+import com.box.l10n.mojito.entity.AssetExtraction;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.TMTextUnit;
@@ -33,6 +34,10 @@ public class SourceChangeMetadataGuard {
 
   public void watch(Asset asset) {
     watch("asset", asset.getId(), asset.getRowVersion());
+  }
+
+  public void watch(AssetExtraction extraction) {
+    watch("asset_extraction", extraction.getId(), extraction.getVersion());
   }
 
   public void watch(Repository repository) {
@@ -93,12 +98,19 @@ public class SourceChangeMetadataGuard {
       entities.flush();
       for (var entry : revisions.entrySet()) {
         Key key = entry.getKey();
+        String version = key.table().equals("asset_extraction") ? "version" : "row_version";
         // Table names come only from the fixed overloads above, never from request data.
         int changed =
             jdbc.update(
                 "update "
                     + key.table()
-                    + " set row_version = row_version + 1 where id = ? and row_version = ?",
+                    + " set "
+                    + version
+                    + " = "
+                    + version
+                    + " + 1 where id = ? and "
+                    + version
+                    + " = ?",
                 key.id(),
                 entry.getValue());
         if (changed != 1) throw new ObjectOptimisticLockingFailureException(key.table(), key.id());

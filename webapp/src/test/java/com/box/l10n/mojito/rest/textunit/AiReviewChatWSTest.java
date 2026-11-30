@@ -153,6 +153,115 @@ public class AiReviewChatWSTest {
   }
 
   @Test
+  public void sourceChangeAdaptationUsesProposedSourceAndLocalePromptWithoutOldSourceIntegrity() {
+    when(interactiveService.prepare(any()))
+        .thenAnswer(
+            invocation ->
+                new Prepared(
+                    invocation.getArgument(0),
+                    7L,
+                    new Settings("version_a", "example-model", "max", "low", "default")));
+    when(aiTranslateLocalePromptSuffixService.getLocalePromptSuffix("fr"))
+        .thenReturn("Use French typography.");
+    when(openAIClient.getResponses(any(), any()))
+        .thenReturn(CompletableFuture.completedFuture(adaptationResponse("ACCEPTED")));
+    String instruction = "Adapt the existing target from the old source: Open Compass";
+    AiReviewChatWS.AiReviewChatRequest draft =
+        new AiReviewChatWS.AiReviewChatRequest(
+            "Open Atlas",
+            "Ouvrir Compass",
+            "fr",
+            "Product launch button",
+            null,
+            List.of(new AiReviewChatWS.AiReviewChatMessage("user", instruction)),
+            null,
+            "manual",
+            "source_change_batch",
+            null,
+            null,
+            "corrections_only",
+            null);
+
+    var response = aiReviewChatWS.chat(draft);
+    assertEquals("Ouvrir Atlas", response.suggestions().getFirst().content());
+    assertEquals(
+        AiReviewChatWS.AiAdaptationStatus.ACCEPTED,
+        response.suggestions().getFirst().statusRecommendation());
+    assertEquals(
+        "The prepared product name is accurate and natural.",
+        response.suggestions().getFirst().statusExplanation());
+    assertNull(response.review());
+
+    ArgumentCaptor<OpenAIClient.ResponsesRequest> request =
+        ArgumentCaptor.forClass(OpenAIClient.ResponsesRequest.class);
+    verify(openAIClient).getResponses(request.capture(), any());
+    assertEquals("example-model", request.getValue().model());
+    assertTrue(request.getValue().instructions().endsWith("Use French typography."));
+    assertTrue(
+        request
+            .getValue()
+            .instructions()
+            .contains("prepared translation against the proposed source"));
+    assertTrue(request.getValue().instructions().contains("not the original target"));
+    String schema =
+        new ObjectMapper().writeValueAsStringUnchecked(request.getValue().text().format().schema());
+    assertTrue(schema.contains("statusRecommendation"));
+    assertTrue(schema.contains("NEEDS_REVIEW"));
+    assertTrue(schema.contains("ACCEPTED"));
+    assertFalse(schema.contains("existingTargetRating"));
+    List<OpenAIClient.ResponsesRequest.InputMessage> messages = request.getValue().input();
+    assertEquals(2, messages.size());
+    var input =
+        new ObjectMapper()
+            .readValueUnchecked(
+                ((OpenAIClient.ResponsesRequest.InputMessage.Text)
+                        messages.getFirst().content().getFirst())
+                    .text(),
+                AiReviewService.AiReviewTextUnitVariantInput.class);
+    assertEquals("Open Atlas", input.source());
+    assertEquals("Ouvrir Compass", input.existingTarget().content());
+    assertEquals("Product launch button", input.sourceDescription());
+    assertEquals(
+        instruction,
+        ((OpenAIClient.ResponsesRequest.InputMessage.Text) messages.get(1).content().getFirst())
+            .text());
+    verifyNoInteractions(tmTextUnitIntegrityCheckService, screenshotService);
+  }
+
+  @Test
+  public void adaptationRecommendationsDefaultToNeedsReviewWithoutChangingGeneralReview() {
+    var request =
+        new AiReviewChatWS.AiReviewChatRequest(
+            "Open Atlas",
+            "Ouvrir Compass",
+            "fr",
+            null,
+            null,
+            List.of(new AiReviewChatWS.AiReviewChatMessage("user", "Adapt the product name.")),
+            null,
+            "manual",
+            "source_change_batch",
+            null,
+            null,
+            "corrections_only",
+            null);
+    for (String recommendation : new String[] {"NEEDS_REVIEW", "unknown", null}) {
+      when(openAIClient.getResponses(any(), any()))
+          .thenReturn(CompletableFuture.completedFuture(adaptationResponse(recommendation)));
+      var response = aiReviewChatWS.chat(request);
+      assertEquals("Ouvrir Atlas", response.suggestions().getFirst().content());
+      assertEquals(
+          AiReviewChatWS.AiAdaptationStatus.NEEDS_REVIEW,
+          response.suggestions().getFirst().statusRecommendation());
+    }
+    when(openAIClient.getResponses(any(), any()))
+        .thenReturn(CompletableFuture.completedFuture(successResponse("Reviewed text.")));
+    var general = aiReviewChatWS.chat(screenshotRequest(null, "manual"));
+    assertNull(general.suggestions().getFirst().statusRecommendation());
+    assertNull(general.suggestions().getFirst().statusExplanation());
+  }
+
+  @Test
   public void chatWithoutScreenshotRemainsTextOnly() {
     when(openAIClient.getResponses(any(), any()))
         .thenReturn(CompletableFuture.completedFuture(successResponse("Reviewed text.")));
@@ -1307,6 +1416,27 @@ public class AiReviewChatWSTest {
                 }
                 """
                     .formatted(reply))),
+        null,
+        null);
+  }
+
+  private OpenAIClient.ResponsesResponse adaptationResponse(String recommendation) {
+    return new OpenAIClient.ResponsesResponse(
+        "resp-adaptation",
+        "response",
+        1712975853L,
+        "completed",
+        null,
+        null,
+        "example-model",
+        List.of(
+            responseOutput(
+                """
+          {"content":"Ouvrir Atlas","explanation":"Adapted the product name.",
+           "statusRecommendation":%s,
+           "statusExplanation":"The prepared product name is accurate and natural."}
+          """
+                    .formatted(recommendation == null ? "null" : "\"" + recommendation + "\""))),
         null,
         null);
   }

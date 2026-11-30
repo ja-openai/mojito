@@ -23,6 +23,23 @@ public class TMTextUnitRevisionService {
     this.entities = entities;
   }
 
+  /** Read the registered fence revision, or a preview snapshot without registering or writing. */
+  @Transactional(readOnly = true)
+  public long currentRevision(Long sourceId, Long localeId) {
+    State state = (State) TransactionSynchronizationManager.getResource(this);
+    if (state != null) {
+      Long captured = state.revisions.get(new Key(sourceId, localeId));
+      if (captured != null) return captured;
+    }
+    var found =
+        jdbc.queryForList(
+            "select revision from tm_text_unit_revision where source_id = ? and locale_id = ?",
+            Long.class,
+            sourceId,
+            localeId);
+    return found.isEmpty() ? 0L : found.getFirst();
+  }
+
   /**
    * Register before reading the current target or policy. Returns true only for the first read in
    * this transaction, allowing callers to refresh preloaded entities without discarding their own

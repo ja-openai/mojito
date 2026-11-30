@@ -223,7 +223,9 @@ public class AiReviewInteractiveService {
 
   private String surface(AiReviewChatRequest request) {
     return oneOf(
-        request.surface(), "unknown", Set.of("review_project", "text_unit_detail", "unknown"));
+        request.surface(),
+        "unknown",
+        Set.of("review_project", "text_unit_detail", "source_change_batch", "unknown"));
   }
 
   private String oneOf(String value, String fallback, Set<String> allowed) {

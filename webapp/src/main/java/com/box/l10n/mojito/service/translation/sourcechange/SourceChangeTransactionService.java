@@ -8,6 +8,7 @@ import com.box.l10n.mojito.entity.SourceChangeReceipt;
 import com.box.l10n.mojito.entity.TMTextUnit;
 import com.box.l10n.mojito.entity.TMTextUnitCurrentVariant;
 import com.box.l10n.mojito.entity.TMTextUnitVariant;
+import com.box.l10n.mojito.entity.TMTextUnitVariantComment;
 import com.box.l10n.mojito.entity.TranslationUpdatePolicy;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.okapi.TextUnitUtils;
@@ -18,9 +19,11 @@ import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitIntegrityCheckService;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
+import com.box.l10n.mojito.service.tm.TMTextUnitVariantCommentService;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -42,6 +45,7 @@ public class SourceChangeTransactionService {
   private final SourceChangeJson json;
   private final TMTextUnitRevisionService revisions;
   private final SourceChangeMetadataGuard metadata;
+  private final TMTextUnitVariantCommentService comments;
 
   public SourceChangeTransactionService(
       TMTextUnitRepository units,
@@ -54,7 +58,8 @@ public class SourceChangeTransactionService {
       SourceChangeReceiptRepository receipts,
       SourceChangeJson json,
       TMTextUnitRevisionService revisions,
-      SourceChangeMetadataGuard metadata) {
+      SourceChangeMetadataGuard metadata,
+      TMTextUnitVariantCommentService comments) {
     this.units = units;
     this.currents = currents;
     this.locales = locales;
@@ -66,13 +71,34 @@ public class SourceChangeTransactionService {
     this.json = json;
     this.revisions = revisions;
     this.metadata = metadata;
+    this.comments = comments;
+  }
+
+  @Transactional(
+      propagation = Propagation.REQUIRES_NEW,
+      isolation = Isolation.READ_COMMITTED,
+      readOnly = true,
+      rollbackFor = Exception.class)
+  public SourceResult preview(String importId, SourceBundle source, User operator) {
+    try {
+      return prepare(importId, source, operator, true);
+    } finally {
+      // OSIV may reuse this persistence context for the next source in the HTTP batch.
+      // Preview has no pending writes; release its loaded graph after each source.
+      entities.clear();
+    }
   }
 
   @Transactional(
       propagation = Propagation.REQUIRES_NEW,
       isolation = Isolation.READ_COMMITTED,
       rollbackFor = Exception.class)
-  public SourceResult save(String importId, SourceBundle source, User operator, boolean dryRun) {
+  public SourceResult save(String importId, SourceBundle source, User operator) {
+    return prepare(importId, source, operator, false);
+  }
+
+  private SourceResult prepare(
+      String importId, SourceBundle source, User operator, boolean dryRun) {
     String hash = json.hash(source);
     SourceResult replay = replay(importId, source.itemId(), hash, operator);
     if (replay != null) return replay;
@@ -83,39 +109,76 @@ public class SourceChangeTransactionService {
         units
             .findById(source.tmTextUnitId())
             .orElseThrow(() -> conflict("Original source no longer exists"));
+    if (!dryRun) {
+      // OSIV can retain metadata counters that the preceding source's final JDBC fence advanced.
+      entities.refresh(original);
+      entities.refresh(original.getAsset());
+      entities.refresh(original.getAsset().getRepository());
+    }
     validateOriginal(original, source);
     TMTextUnit proposed = proposed(original, source.newSource());
     TMTextUnit destination =
         units.findByMd5AndTmIdAndAssetId(
             proposed.getMd5(), proposed.getTm().getId(), proposed.getAsset().getId());
-    // Parsing is local and bounded by the envelope, before the final optimistic write phase.
-    for (Translation translation : source.translations()) {
-      if (translation.decision() == Decision.SKIP) continue;
-      if (translation.newTarget() == null) throw invalid("Selected translations require newTarget");
-      try {
-        integrity.checkProspectiveTranslation(
-            proposed, translation.newTarget(), translation.locale());
-      } catch (IntegrityCheckException failure) {
-        throw invalid(
-            "Proposed target failed translation integrity checks: " + translation.locale());
-      }
-    }
+    if (!dryRun && destination != null) entities.refresh(destination);
+    var extraction = original.getAsset().getLastSuccessfulAssetExtraction();
     if (!dryRun) {
       metadata.watch(original);
       if (destination != null) metadata.watch(destination);
       metadata.watch(original.getAsset());
       metadata.watch(original.getAsset().getRepository());
+      if (extraction != null) {
+        entities.refresh(extraction);
+        metadata.watch(extraction);
+      }
     }
     validateOriginal(original, source);
     if (destination != null) validateDestination(destination, proposed);
+    var ordered =
+        source.translations().stream().sorted(Comparator.comparing(Translation::localeId)).toList();
+    var destinationCurrents = new HashMap<Long, TMTextUnitCurrentVariant>();
+    var snapshots = new ArrayList<DestinationTranslation>();
+    for (Translation translation : ordered) {
+      boolean skipped = translation.decision() == Decision.SKIP;
+      long revision =
+          destination == null || skipped || !dryRun
+              ? 0L
+              : revisions.currentRevision(destination.getId(), translation.localeId());
+      var existing =
+          destination == null
+              ? null
+              : current(destination.getId(), translation.localeId(), dryRun || skipped);
+      // Apply fingerprints the same revision that the final optimistic fence will validate.
+      if (!dryRun && destination != null && !skipped)
+        revision = revisions.currentRevision(destination.getId(), translation.localeId());
+      destinationCurrents.put(translation.localeId(), existing);
+      if (!skipped) snapshots.add(snapshot(translation.localeId(), existing, revision));
+    }
+    boolean destinationActive =
+        destination != null && units.existsActiveMapping(destination.getId());
+    String destinationFingerprint =
+        json.hash(
+            new DestinationSnapshot(
+                proposed.getTm().getId(),
+                proposed.getAsset().getId(),
+                proposed.getMd5(),
+                destination == null ? null : destination.getId(),
+                extraction == null ? null : extraction.getId(),
+                destinationActive,
+                snapshots));
+    boolean overwrite = source.existingTranslationPolicy() == ExistingTranslationPolicy.OVERWRITE;
+    if (!dryRun && overwrite && source.destinationFingerprint() == null)
+      throw invalid("Preview is required before overwriting existing translations");
+    if (!dryRun
+        && source.destinationFingerprint() != null
+        && !source.destinationFingerprint().equals(destinationFingerprint))
+      throw conflict("Destination changed since preview; build a new preview");
     var plans = new ArrayList<Plan>();
-    for (Translation translation :
-        source.translations().stream()
-            .sorted(Comparator.comparing(Translation::localeId))
-            .toList()) {
+    for (Translation translation : ordered) {
       var configured =
           locales.findByRepositoryIdAndLocaleId(
               original.getAsset().getRepository().getId(), translation.localeId());
+      if (!dryRun && configured != null) entities.refresh(configured);
       if (configured == null
           || !configured.getLocale().getBcp47Tag().equals(translation.locale())
           || translation
@@ -123,44 +186,111 @@ public class SourceChangeTransactionService {
               .equals(original.getAsset().getRepository().getSourceLocale().getId()))
         throw invalid("Locale must match a configured target locale: " + translation.locale());
       if (!dryRun) metadata.watch(configured);
+      var existing = destinationCurrents.get(translation.localeId());
+      var before = snapshot(translation.localeId(), existing, 0L);
       if (translation.decision() == Decision.SKIP) {
         if (!Objects.equals(translation.newTarget(), translation.target()))
           throw invalid("SKIP cannot contain an edited newTarget: " + translation.locale());
-        plans.add(new Plan(translation, null, null, false, false));
+        plans.add(
+            new Plan(
+                translation,
+                existing,
+                before,
+                null,
+                null,
+                null,
+                false,
+                before.updatePolicy(),
+                TranslationOutcome.SKIPPED,
+                null));
         continue;
       }
       var donor = current(original.getId(), translation.localeId(), dryRun);
       validateBaseline(donor, translation);
-      if (donor != null
-          && (donor.getTmTextUnitVariant() == null
-              || donor.getUpdatePolicy() != TranslationUpdatePolicy.NORMAL))
+      if (!overwrite && existing != null && existing.getTmTextUnitVariant() != null) {
+        plans.add(
+            new Plan(
+                translation,
+                existing,
+                before,
+                before.target(),
+                before.comment(),
+                before.status(),
+                before.included(),
+                before.updatePolicy(),
+                TranslationOutcome.KEPT,
+                null));
+        continue;
+      }
+      if (existing != null
+          && (existing.getUpdatePolicy() == TranslationUpdatePolicy.READ_ONLY
+              || (overwrite
+                  && existing.getTmTextUnitVariant() != null
+                  && existing.getUpdatePolicy() != TranslationUpdatePolicy.NORMAL)))
         throw conflict(
-            "Original translation is deleted or protected; explicitly SKIP "
+            "Destination translation is protected and cannot be overwritten: "
                 + translation.locale());
+      if (donor != null && donor.getTmTextUnitVariant() == null)
+        throw conflict("Original translation is deleted; explicitly SKIP " + translation.locale());
+      boolean protectedDonor =
+          donor != null && donor.getUpdatePolicy() != TranslationUpdatePolicy.NORMAL;
+      if (protectedDonor
+          && (translation.decision() != Decision.REUSE
+              || !Objects.equals(translation.newTarget(), translation.target())))
+        throw invalid(
+            "Protected translations can only be copied unchanged: " + translation.locale());
       if (translation.newTarget() == null) throw invalid("Selected translations require newTarget");
-      TMTextUnitVariant.Status status;
-      boolean included;
       if (translation.decision() == Decision.REUSE) {
         if (donor == null || donor.getTmTextUnitVariant() == null)
           throw invalid("REUSE requires an existing translation: " + translation.locale());
         if (!Objects.equals(translation.newTarget(), translation.target()))
           throw invalid("REUSE must preserve the exact target: " + translation.locale());
+      }
+      TranslationStatusPolicy statusPolicy = translation.statusPolicy();
+      if (protectedDonor) statusPolicy = TranslationStatusPolicy.KEEP;
+      else if (statusPolicy == null)
+        statusPolicy =
+            translation.decision() == Decision.REUSE
+                ? TranslationStatusPolicy.KEEP
+                : TranslationStatusPolicy.NEEDS_REVIEW;
+      TMTextUnitVariant.Status status = TMTextUnitVariant.Status.REVIEW_NEEDED;
+      boolean included = true;
+      if (statusPolicy == TranslationStatusPolicy.KEEP && donor != null) {
         status = donor.getTmTextUnitVariant().getStatus();
         included = donor.getTmTextUnitVariant().isIncludedInLocalizedFile();
-      } else {
-        status = TMTextUnitVariant.Status.REVIEW_NEEDED;
+      } else if (statusPolicy == TranslationStatusPolicy.ACCEPTED) {
+        status = TMTextUnitVariant.Status.APPROVED;
+      }
+      String integrityError = null;
+      try {
+        integrity.checkProspectiveTranslation(
+            proposed, translation.newTarget(), translation.locale());
+      } catch (IntegrityCheckException failure) {
+        integrityError =
+            failure.getMessage() == null
+                ? "Translation failed integrity checks."
+                : failure.getMessage();
+        status = TMTextUnitVariant.Status.TRANSLATION_NEEDED;
         included = false;
       }
-      var existing =
-          destination == null ? null : current(destination.getId(), translation.localeId(), dryRun);
-      if (existing != null) {
-        if (existing.getUpdatePolicy() != TranslationUpdatePolicy.NORMAL
-            || !matches(existing.getTmTextUnitVariant(), translation, status, included))
-          throw conflict(
-              "Destination translation already exists with different content, metadata or policy: "
-                  + translation.locale());
-      }
-      plans.add(new Plan(translation, existing, status, included, existing == null));
+      var resultPolicy =
+          existing != null && existing.getUpdatePolicy() != TranslationUpdatePolicy.NORMAL
+              ? existing.getUpdatePolicy()
+              : translation.updatePolicy();
+      plans.add(
+          new Plan(
+              translation,
+              existing,
+              before,
+              translation.newTarget(),
+              translation.targetComment(),
+              status,
+              included,
+              resultPolicy,
+              existing != null && existing.getTmTextUnitVariant() != null
+                  ? TranslationOutcome.REPLACED
+                  : TranslationOutcome.ADDED,
+              integrityError));
     }
     // All chosen locales have been validated before creating the destination or any translation.
     if (!dryRun) {
@@ -178,22 +308,29 @@ public class SourceChangeTransactionService {
                 proposed.getPluralFormOther());
       }
       for (Plan plan : plans) {
-        if (!plan.write) continue;
+        if (!plan.write()) continue;
         var result =
             tm.importTMTextUnitCurrentVariantWithResult(
                 destination.getId(),
                 plan.input.localeId(),
-                plan.input.newTarget(),
-                plan.input.targetComment(),
+                plan.target,
+                plan.comment,
                 plan.status,
                 plan.included,
                 null,
                 operator);
         if (result == null
-            || !result.isTmTextUnitCurrentVariantUpdated()
-            || result.getTmTextUnitCurrentVariant() == null)
+            || result.isSkippedByUpdatePolicy()
+            || result.getTmTextUnitCurrentVariant() == null
+            || result.getTmTextUnitCurrentVariant().getTmTextUnitVariant() == null)
           throw conflict("Destination changed or an update policy blocked the write");
         plan.current = result.getTmTextUnitCurrentVariant();
+        // This newly prepared destination is guarded by the import's per-locale revision.
+        // Copy protection with the target without changing or unlocking the donor.
+        if (plan.current.getUpdatePolicy() != plan.before.updatePolicy()
+            || !matches(result.getTmTextUnitCurrentVariant().getTmTextUnitVariant(), plan))
+          throw conflict("Destination changed or an update policy blocked the write");
+        plan.current.setUpdatePolicy(plan.updatePolicy);
       }
       entities.flush();
       // Keep registered managed state through commit; refresh only the readback rows.
@@ -207,10 +344,24 @@ public class SourceChangeTransactionService {
             entities.refresh(plan.current.getTmTextUnitVariant());
         }
         if (plan.current == null
-            || plan.current.getUpdatePolicy() != TranslationUpdatePolicy.NORMAL
-            || !matches(
-                plan.current.getTmTextUnitVariant(), plan.input, plan.status, plan.included))
+            || plan.current.getUpdatePolicy() != plan.updatePolicy
+            || !matches(plan.current.getTmTextUnitVariant(), plan))
           throw conflict("Stored destination differs from the validated source-change plan");
+        var variant = plan.current.getTmTextUnitVariant();
+        if (plan.integrityError != null
+            && variant.getTmTextUnitVariantComments().stream()
+                .noneMatch(
+                    comment ->
+                        comment.getType() == TMTextUnitVariantComment.Type.INTEGRITY_CHECK
+                            && comment.getSeverity() == TMTextUnitVariantComment.Severity.ERROR
+                            && Objects.equals(comment.getContent(), plan.integrityError))) {
+          // The destination locale's optimistic revision also guards this comment repair.
+          comments.addComment(
+              variant,
+              TMTextUnitVariantComment.Type.INTEGRITY_CHECK,
+              TMTextUnitVariantComment.Severity.ERROR,
+              plan.integrityError);
+        }
       }
     }
     Long destinationId = destination == null ? null : destination.getId();
@@ -222,13 +373,22 @@ public class SourceChangeTransactionService {
                         plan.input.localeId(),
                         plan.input.locale(),
                         destinationId,
-                        plan.current == null || plan.current.getTmTextUnitVariant() == null
+                        (dryRun && plan.write())
+                                || plan.current == null
+                                || plan.current.getTmTextUnitVariant() == null
                             ? null
                             : plan.current.getTmTextUnitVariant().getId(),
                         plan.input.decision(),
-                        plan.input.decision() == Decision.SKIP ? null : plan.input.newTarget(),
+                        plan.target,
                         plan.status,
-                        plan.included))
+                        plan.included,
+                        plan.integrityError,
+                        plan.outcome,
+                        plan.before.target(),
+                        plan.before.status(),
+                        plan.before.variantId() == null ? null : plan.before.included(),
+                        plan.before.updatePolicy(),
+                        plan.updatePolicy))
             .toList();
     var result =
         new SourceResult(
@@ -237,7 +397,9 @@ public class SourceChangeTransactionService {
             destinationId,
             dryRun ? ItemStatus.PREVIEWED : ItemStatus.APPLIED,
             translations,
-            null);
+            null,
+            destinationFingerprint,
+            destinationActive);
     if (!dryRun)
       receipts.saveAndFlush(
           new SourceChangeReceipt(
@@ -258,7 +420,9 @@ public class SourceChangeTransactionService {
         result.newTmTextUnitId(),
         ItemStatus.REPLAYED,
         result.translations(),
-        null);
+        null,
+        result.destinationFingerprint(),
+        result.destinationActive());
   }
 
   /** Read a committed winner only after the losing write transaction has rolled back. */
@@ -292,17 +456,48 @@ public class SourceChangeTransactionService {
       throw conflict("Original translation changed; export again: " + input.locale());
   }
 
-  private static boolean matches(
-      TMTextUnitVariant variant,
-      Translation input,
-      TMTextUnitVariant.Status status,
-      boolean included) {
+  private static boolean matches(TMTextUnitVariant variant, Plan plan) {
     return variant != null
-        && Objects.equals(variant.getContent(), input.newTarget())
-        && Objects.equals(variant.getComment(), input.targetComment())
-        && variant.getStatus() == status
-        && variant.isIncludedInLocalizedFile() == included;
+        && Objects.equals(variant.getContent(), plan.target)
+        && Objects.equals(variant.getComment(), plan.comment)
+        && variant.getStatus() == plan.status
+        && variant.isIncludedInLocalizedFile() == plan.included;
   }
+
+  private static DestinationTranslation snapshot(
+      Long localeId, TMTextUnitCurrentVariant current, long revision) {
+    var variant = current == null ? null : current.getTmTextUnitVariant();
+    return new DestinationTranslation(
+        localeId,
+        current == null ? null : current.getId(),
+        variant == null ? null : variant.getId(),
+        variant == null ? null : variant.getContent(),
+        variant == null ? null : variant.getComment(),
+        variant == null ? null : variant.getStatus(),
+        variant != null && variant.isIncludedInLocalizedFile(),
+        current == null ? TranslationUpdatePolicy.NORMAL : current.getUpdatePolicy(),
+        revision);
+  }
+
+  private record DestinationSnapshot(
+      Long tmId,
+      Long assetId,
+      String proposedMd5,
+      Long destinationId,
+      Long extractionId,
+      boolean active,
+      List<DestinationTranslation> translations) {}
+
+  private record DestinationTranslation(
+      Long localeId,
+      Long currentId,
+      Long variantId,
+      String target,
+      String comment,
+      TMTextUnitVariant.Status status,
+      boolean included,
+      TranslationUpdatePolicy updatePolicy,
+      long revision) {}
 
   private TMTextUnit proposed(TMTextUnit original, String newSource) {
     var proposed = new TMTextUnit();
@@ -361,21 +556,40 @@ public class SourceChangeTransactionService {
   private static final class Plan {
     final Translation input;
     TMTextUnitCurrentVariant current;
+    final DestinationTranslation before;
+    final String target;
+    final String comment;
     final TMTextUnitVariant.Status status;
     final boolean included;
-    final boolean write;
+    final TranslationUpdatePolicy updatePolicy;
+    final TranslationOutcome outcome;
+    final String integrityError;
 
     Plan(
         Translation input,
         TMTextUnitCurrentVariant current,
+        DestinationTranslation before,
+        String target,
+        String comment,
         TMTextUnitVariant.Status status,
         boolean included,
-        boolean write) {
+        TranslationUpdatePolicy updatePolicy,
+        TranslationOutcome outcome,
+        String integrityError) {
       this.input = input;
       this.current = current;
+      this.before = before;
+      this.target = target;
+      this.comment = comment;
       this.status = status;
       this.included = included;
-      this.write = write;
+      this.updatePolicy = updatePolicy;
+      this.outcome = outcome;
+      this.integrityError = integrityError;
+    }
+
+    boolean write() {
+      return outcome == TranslationOutcome.ADDED || outcome == TranslationOutcome.REPLACED;
     }
   }
 }

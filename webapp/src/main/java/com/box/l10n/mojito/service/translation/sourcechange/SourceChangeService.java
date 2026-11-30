@@ -67,7 +67,10 @@ public class SourceChangeService {
     var results = new ArrayList<SourceResult>();
     for (SourceBundle source : request.strings()) {
       try {
-        results.add(transactions.save(request.importId(), source, operator, dryRun));
+        results.add(
+            dryRun
+                ? transactions.preview(request.importId(), source, operator)
+                : transactions.save(request.importId(), source, operator));
       } catch (ResponseStatusException failure) {
         ItemStatus status =
             failure.getStatusCode().value() == 409 ? ItemStatus.CONFLICT : ItemStatus.INVALID;
@@ -154,6 +157,9 @@ public class SourceChangeService {
       if (!sourceIds.add(source.tmTextUnitId())) throw invalid("Duplicate source in import");
       if (source.name() == null || source.source() == null || source.newSource() == null)
         throw invalid("name, source and newSource are required");
+      if (source.destinationFingerprint() != null
+          && !source.destinationFingerprint().matches("[a-f0-9]{64}"))
+        throw invalid("destinationFingerprint must be a SHA-256 fingerprint from preview");
       if (source.translations() == null || source.translations().size() > MAX_LOCALES)
         throw invalid("translations must be an array of at most " + MAX_LOCALES + " locales");
       size +=
@@ -165,7 +171,8 @@ public class SourceChangeService {
               source.assetPath(),
               source.repositoryName(),
               source.pluralForm(),
-              source.pluralFormOther());
+              source.pluralFormOther(),
+              source.destinationFingerprint());
       var locales = new HashSet<Long>();
       for (Translation translation : source.translations()) {
         if (translation == null) throw invalid("translations must not contain null entries");

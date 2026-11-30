@@ -211,7 +211,7 @@ export function useWorkbenchCollections() {
   );
 
   const createCollection = useCallback(
-    (name?: string) => {
+    (name?: string, entries: WorkbenchCollectionEntry[] = []) => {
       let createdId: string | null = null;
       setState((current) => {
         const trimmed = (name ?? '').trim() || 'Collection';
@@ -220,7 +220,7 @@ export function useWorkbenchCollections() {
         const collection: WorkbenchCollection = {
           id,
           name: makeUniqueName(trimmed, current.collections),
-          entries: [],
+          entries,
           updatedAt: Date.now(),
         };
         return {

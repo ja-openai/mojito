@@ -116,6 +116,30 @@ public class AiReviewRequestUsageServiceTest extends ServiceTestBase {
   }
 
   @Test
+  public void recordsSourceChangeDraftRequestsWithoutATextUnitReference() {
+    Long id =
+        usageService.start(
+            new StartInput(
+                null,
+                123L,
+                null,
+                "fr",
+                "source_change_batch",
+                "manual",
+                "balanced",
+                "example-model",
+                "low",
+                "priority",
+                "{\"source\":\"Open Atlas\",\"target\":\"Ouvrir Compass\"}"));
+
+    AiReviewRequestUsage recorded = usageRepository.findById(id).orElseThrow();
+    assertEquals("source_change_batch", recorded.getSurface());
+    assertEquals("manual", recorded.getRequestType());
+    assertNull(recorded.getTmTextUnitId());
+    assertEquals("started", recorded.getStatus());
+  }
+
+  @Test
   public void commitsStartAndFinishEvenWhenTheCallerTransactionRollsBack() {
     String requestJson = "{\"messages\":[{\"role\":\"user\",\"content\":\"Перевірте 😀\"}]}";
     String responseJson =

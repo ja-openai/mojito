@@ -18,7 +18,7 @@ export type AiReviewRequest = {
   presetId?: AiReviewPreset;
   reviewStyle?: AiReviewStyle;
   requestType?: 'automatic' | 'manual' | 'follow_up' | 'retry';
-  surface?: 'review_project' | 'text_unit_detail';
+  surface?: 'review_project' | 'text_unit_detail' | 'source_change_batch';
   messages: AiReviewMessage[];
 };
 
@@ -27,6 +27,8 @@ export type AiReviewSuggestion = {
   kind?: 'correction' | 'alternative';
   confidenceLevel?: number;
   explanation?: string;
+  statusRecommendation?: 'ACCEPTED' | 'NEEDS_REVIEW';
+  statusExplanation?: string;
 };
 
 export type AiReviewReview = {

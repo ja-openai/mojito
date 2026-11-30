@@ -15,10 +15,14 @@ import com.box.l10n.mojito.entity.TM;
 import com.box.l10n.mojito.entity.TMTextUnit;
 import com.box.l10n.mojito.entity.TMTextUnitCurrentVariant;
 import com.box.l10n.mojito.entity.TMTextUnitVariant;
+import com.box.l10n.mojito.entity.TMTextUnitVariantComment;
 import com.box.l10n.mojito.entity.TranslationUpdatePolicy;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.okapi.TextUnitUtils;
+import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckException;
+import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckerFactory;
+import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.PrintfLikeIntegrityChecker;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
 import com.box.l10n.mojito.service.tm.*;
 import com.box.l10n.mojito.test.ThreadBoundTransactionAdvice;
@@ -28,10 +32,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -62,7 +68,9 @@ public class SourceChangeTransactionServiceTest {
     verify(f.integrity)
         .checkProspectiveTranslation(
             argThat(unit -> unit.getContent().equals("It’s ready")), eq("C'est prêt"), eq("fr"));
-    verifyNoInteractions(f.tm, f.entities, f.revisions, f.metadata);
+    verifyNoInteractions(f.tm, f.revisions, f.metadata);
+    verify(f.entities).clear();
+    verifyNoMoreInteractions(f.entities);
     verify(f.receipts, never()).saveAndFlush(any());
   }
 
@@ -120,7 +128,9 @@ public class SourceChangeTransactionServiceTest {
     var bundle = f.bundle();
 
     assertThat(f.run(bundle, true).status()).isEqualTo(ItemStatus.PREVIEWED);
-    verifyNoInteractions(f.tm, f.entities);
+    verifyNoInteractions(f.tm);
+    verify(f.entities).clear();
+    clearInvocations(f.entities);
     assertThat(f.savedReceipts).isEmpty();
 
     var result = f.run(bundle, false);
@@ -179,11 +189,85 @@ public class SourceChangeTransactionServiceTest {
   }
 
   @Test
-  public void protectedDonorRequiresSkipAndSkippedEditsAreRejected() {
+  public void protectedDonorsAreCopiedUnchangedWithTheirPolicyAndOriginalStatus() {
+    for (var protection :
+        List.of(TranslationUpdatePolicy.PRESERVE, TranslationUpdatePolicy.READ_ONLY)) {
+      for (var requestedStatus : TranslationStatusPolicy.values()) {
+        var f = new Fixture();
+        var donor = f.current(100L, 20L);
+        donor.setUpdatePolicy(protection);
+        donor.getTmTextUnitVariant().setStatus(TMTextUnitVariant.Status.REVIEW_NEEDED);
+        donor.getTmTextUnitVariant().setIncludedInLocalizedFile(false);
+        var bundle = f.bundle();
+        bundle =
+            f.withTranslations(bundle, f.policy(bundle.translations().getFirst(), requestedStatus));
+        var preview = f.run(bundle, true);
+        var result = f.run(bundle, false);
+        var prepared = f.current(result.newTmTextUnitId(), 20L);
+        assertThat(prepared.getUpdatePolicy()).isEqualTo(protection);
+        assertThat(prepared.getTmTextUnitVariant().getContent()).isEqualTo("C'est prêt");
+        assertThat(prepared.getTmTextUnitVariant().getStatus())
+            .isEqualTo(TMTextUnitVariant.Status.REVIEW_NEEDED);
+        assertThat(prepared.getTmTextUnitVariant().isIncludedInLocalizedFile()).isFalse();
+        assertThat(result.translations().getFirst().status())
+            .isEqualTo(preview.translations().getFirst().status());
+        assertThat(donor.getUpdatePolicy()).isEqualTo(protection);
+        assertThat(donor.getTmTextUnitVariant().getContent()).isEqualTo("C'est prêt");
+        clearInvocations(f.tm, f.entities);
+        assertThat(f.run(bundle, false).status()).isEqualTo(ItemStatus.REPLAYED);
+        verifyNoInteractions(f.tm, f.entities);
+      }
+    }
+  }
+
+  @Test
+  public void protectedTargetCopiesStillRejectFailingIntegrityAgainstTheNewSource() {
+    for (var protection :
+        List.of(TranslationUpdatePolicy.PRESERVE, TranslationUpdatePolicy.READ_ONLY)) {
+      var f = new Fixture();
+      f.current(100L, 20L).setUpdatePolicy(protection);
+      doThrow(new IntegrityCheckException("Missing placeholder"))
+          .when(f.integrity)
+          .checkProspectiveTranslation(any(), anyString(), eq("fr"));
+      var bundle = f.bundle();
+      var preview = f.run(bundle, true);
+      var applied = f.run(bundle, false);
+      assertThat(preview.translations().getFirst().status())
+          .isEqualTo(TMTextUnitVariant.Status.TRANSLATION_NEEDED);
+      assertThat(applied.translations().getFirst().status())
+          .isEqualTo(TMTextUnitVariant.Status.TRANSLATION_NEEDED);
+      assertThat(applied.translations().getFirst().includedInLocalizedFile()).isFalse();
+      assertThat(f.current(applied.newTmTextUnitId(), 20L).getUpdatePolicy()).isEqualTo(protection);
+      assertThat(f.current(100L, 20L).getTmTextUnitVariant().getStatus())
+          .isEqualTo(TMTextUnitVariant.Status.APPROVED);
+    }
+  }
+
+  @Test
+  public void protectedTargetEditsAndExistingProtectedDestinationWritesRemainBlocked() {
+    for (var protection :
+        List.of(TranslationUpdatePolicy.PRESERVE, TranslationUpdatePolicy.READ_ONLY)) {
+      var f = new Fixture();
+      f.current(100L, 20L).setUpdatePolicy(protection);
+      var bundle = f.bundle();
+      var changed = f.decision(bundle.translations().getFirst(), Decision.REPLACE, "C'est terminé");
+      fails(400, () -> f.run(f.withTranslations(bundle, changed), false));
+      verifyNoInteractions(f.tm);
+
+      var destination = f.source(1000L, bundle.newSource());
+      f.target(destination, 20L, "C'est prêt").setUpdatePolicy(protection);
+      var overwrite = f.destinationPolicy(bundle, ExistingTranslationPolicy.OVERWRITE, null);
+      fails(409, () -> f.run(overwrite, true));
+      verifyNoInteractions(f.tm);
+      assertThat(f.current(1000L, 20L).getUpdatePolicy()).isEqualTo(protection);
+    }
+  }
+
+  @Test
+  public void explicitSkipDoesNotCopyProtectedTargetsAndCannotContainEdits() {
     var f = new Fixture();
     f.current(100L, 20L).setUpdatePolicy(TranslationUpdatePolicy.READ_ONLY);
     SourceBundle bundle = f.bundle();
-    fails(409, () -> f.run(bundle, false));
     var skipped = f.decision(bundle.translations().getFirst(), Decision.SKIP, "C'est prêt");
     SourceResult result = f.run(f.withTranslations(bundle, skipped), false);
     assertThat(result.translations().getFirst().action()).isEqualTo(Decision.SKIP);
@@ -195,7 +279,7 @@ public class SourceChangeTransactionServiceTest {
   }
 
   @Test
-  public void replacementIsAlwaysReviewNeededAndMissingTargetsRemainMissing() {
+  public void replacementDefaultsToIncludedNeedsReviewAndMissingTargetsRemainMissing() {
     var f = new Fixture();
     SourceBundle bundle = f.bundle();
     var replace = f.decision(bundle.translations().getFirst(), Decision.REPLACE, "C'est terminé");
@@ -218,8 +302,308 @@ public class SourceChangeTransactionServiceTest {
             false);
     var saved = f.current(result.newTmTextUnitId(), 20L).getTmTextUnitVariant();
     assertThat(saved.getStatus()).isEqualTo(TMTextUnitVariant.Status.REVIEW_NEEDED);
-    assertThat(saved.isIncludedInLocalizedFile()).isFalse();
+    assertThat(saved.isIncludedInLocalizedFile()).isTrue();
     assertThat(f.current(result.newTmTextUnitId(), 21L)).isNull();
+  }
+
+  @Test
+  public void statusPoliciesApplyToEditedAndUneditedTargetsWithoutChangingTheBaseline() {
+    for (var donorStatus : TMTextUnitVariant.Status.values()) {
+      for (boolean donorIncluded : new boolean[] {true, false}) {
+        for (var decision : List.of(Decision.REUSE, Decision.REPLACE)) {
+          for (var policy :
+              new TranslationStatusPolicy[] {
+                null,
+                TranslationStatusPolicy.KEEP,
+                TranslationStatusPolicy.NEEDS_REVIEW,
+                TranslationStatusPolicy.ACCEPTED
+              }) {
+            var f = new Fixture();
+            var donor = f.current(100L, 20L).getTmTextUnitVariant();
+            donor.setStatus(donorStatus);
+            donor.setIncludedInLocalizedFile(donorIncluded);
+            var original = f.bundle().translations().getFirst();
+            var input =
+                f.policy(
+                    f.decision(
+                        original,
+                        decision,
+                        decision == Decision.REUSE ? original.target() : "C'est terminé"),
+                    policy);
+            var bundle = f.withTranslations(f.bundle(), input);
+            boolean keep =
+                policy == TranslationStatusPolicy.KEEP
+                    || (policy == null && decision == Decision.REUSE);
+            var expectedStatus =
+                keep
+                    ? donorStatus
+                    : policy == TranslationStatusPolicy.ACCEPTED
+                        ? TMTextUnitVariant.Status.APPROVED
+                        : TMTextUnitVariant.Status.REVIEW_NEEDED;
+            boolean expectedIncluded = !keep || donorIncluded;
+
+            var preview = f.run(bundle, true).translations().getFirst();
+            assertThat(preview.status()).isEqualTo(expectedStatus);
+            assertThat(preview.includedInLocalizedFile()).isEqualTo(expectedIncluded);
+            var applied = f.run(bundle, false).translations().getFirst();
+            assertThat(applied.status()).isEqualTo(expectedStatus);
+            assertThat(applied.includedInLocalizedFile()).isEqualTo(expectedIncluded);
+            assertThat(applied.integrityError()).isNull();
+            assertThat(input.status()).isEqualTo(donorStatus);
+            assertThat(input.includedInLocalizedFile()).isEqualTo(donorIncluded);
+            assertThat(donor.getStatus()).isEqualTo(donorStatus);
+            assertThat(donor.isIncludedInLocalizedFile()).isEqualTo(donorIncluded);
+            verifyNoInteractions(f.comments);
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  public void keepStatusWithoutDonorUsesIncludedNeedsReview() {
+    var f = new Fixture();
+    var input =
+        new Translation(
+            21L,
+            "de",
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            TranslationUpdatePolicy.NORMAL,
+            "Bereit",
+            Decision.REPLACE,
+            TranslationStatusPolicy.KEEP);
+
+    var bundle = f.withTranslations(f.bundle(), input);
+    var preview = f.run(bundle, true).translations().getFirst();
+    var applied = f.run(bundle, false).translations().getFirst();
+    assertThat(preview.status()).isEqualTo(TMTextUnitVariant.Status.REVIEW_NEEDED);
+    assertThat(preview.includedInLocalizedFile()).isTrue();
+    assertThat(applied.status()).isEqualTo(preview.status());
+    assertThat(applied.includedInLocalizedFile()).isTrue();
+  }
+
+  @Test
+  public void integrityFailureOverridesEveryDecisionAndStatusPolicyButDoesNotBlockTheSource() {
+    for (var decision : List.of(Decision.REUSE, Decision.REPLACE)) {
+      for (var policy :
+          new TranslationStatusPolicy[] {
+            null,
+            TranslationStatusPolicy.KEEP,
+            TranslationStatusPolicy.NEEDS_REVIEW,
+            TranslationStatusPolicy.ACCEPTED
+          }) {
+        var f = new Fixture();
+        String reason = "The target is missing placeholder {count}";
+        doThrow(new IntegrityCheckException(reason))
+            .when(f.integrity)
+            .checkProspectiveTranslation(any(), anyString(), eq("fr"));
+        var input =
+            f.policy(
+                f.decision(
+                    f.bundle().translations().getFirst(),
+                    decision,
+                    decision == Decision.REUSE ? "C'est prêt" : "C'est terminé"),
+                policy);
+        var bundle =
+            f.withSource(f.withTranslations(f.bundle(), input), "{count} orders are ready");
+
+        var preview = f.run(bundle, true);
+        assertThat(preview.status()).isEqualTo(ItemStatus.PREVIEWED);
+        var previewTranslation = preview.translations().getFirst();
+        assertThat(previewTranslation.status())
+            .isEqualTo(TMTextUnitVariant.Status.TRANSLATION_NEEDED);
+        assertThat(previewTranslation.includedInLocalizedFile()).isFalse();
+        assertThat(previewTranslation.integrityError()).isEqualTo(reason);
+        verifyNoInteractions(f.comments, f.tm);
+
+        var applied = f.run(bundle, false);
+        assertThat(applied.status()).isEqualTo(ItemStatus.APPLIED);
+        var saved = f.current(applied.newTmTextUnitId(), 20L).getTmTextUnitVariant();
+        assertThat(saved.getStatus()).isEqualTo(TMTextUnitVariant.Status.TRANSLATION_NEEDED);
+        assertThat(saved.isIncludedInLocalizedFile()).isFalse();
+        var appliedTranslation = applied.translations().getFirst();
+        assertThat(appliedTranslation.status()).isEqualTo(previewTranslation.status());
+        assertThat(appliedTranslation.includedInLocalizedFile()).isFalse();
+        assertThat(appliedTranslation.integrityError()).isEqualTo(reason);
+        verify(f.comments)
+            .addComment(
+                saved,
+                TMTextUnitVariantComment.Type.INTEGRITY_CHECK,
+                TMTextUnitVariantComment.Severity.ERROR,
+                reason);
+        verify(f.integrity, times(2))
+            .checkProspectiveTranslation(
+                argThat(unit -> "{count} orders are ready".equals(unit.getContent())),
+                eq(input.newTarget()),
+                eq("fr"));
+        assertThat(f.current(100L, 20L).getTmTextUnitVariant().getStatus())
+            .isEqualTo(TMTextUnitVariant.Status.APPROVED);
+        assertThat(f.current(100L, 20L).getTmTextUnitVariant().isIncludedInLocalizedFile())
+            .isTrue();
+
+        clearInvocations(f.integrity, f.comments, f.tm);
+        var replay = f.run(bundle, false);
+        assertThat(replay.status()).isEqualTo(ItemStatus.REPLAYED);
+        assertThat(replay.translations()).isEqualTo(applied.translations());
+        verifyNoInteractions(f.integrity, f.comments, f.tm);
+      }
+    }
+  }
+
+  @Test
+  public void configuredPrintfCheckerRejectsOnlyTheTargetMissingTheNewReferencePlaceholder() {
+    var integrity = new TMTextUnitIntegrityCheckService();
+    var factory = mock(IntegrityCheckerFactory.class);
+    ReflectionTestUtils.setField(integrity, "integrityCheckerFactory", factory);
+    var f = new Fixture("It's ready", integrity);
+    when(factory.getTextUnitCheckers(f.asset)).thenReturn(Set.of(new PrintfLikeIntegrityChecker()));
+    var validTarget =
+        new Translation(
+            21L,
+            "de",
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            TranslationUpdatePolicy.NORMAL,
+            "Bereit: %1$s",
+            Decision.REPLACE,
+            TranslationStatusPolicy.ACCEPTED);
+    var bundle =
+        f.withSource(
+            f.withTranslations(f.bundle(), f.bundle().translations().getFirst(), validTarget),
+            "It's ready: %1$s");
+
+    var preview = f.run(bundle, true);
+    var applied = f.run(bundle, false);
+
+    assertThat(preview.status()).isEqualTo(ItemStatus.PREVIEWED);
+    assertThat(applied.status()).isEqualTo(ItemStatus.APPLIED);
+    for (var result : List.of(preview, applied)) {
+      var rejected = result.translations().getFirst();
+      assertThat(rejected.status()).isEqualTo(TMTextUnitVariant.Status.TRANSLATION_NEEDED);
+      assertThat(rejected.includedInLocalizedFile()).isFalse();
+      assertThat(rejected.target()).isEqualTo("C'est prêt");
+      assertThat(rejected.integrityError())
+          .isEqualTo("PrintfLike placeholders are different in source and target");
+      var valid = result.translations().get(1);
+      assertThat(valid.status()).isEqualTo(TMTextUnitVariant.Status.APPROVED);
+      assertThat(valid.includedInLocalizedFile()).isTrue();
+      assertThat(valid.integrityError()).isNull();
+    }
+    assertThat(f.current(100L, 20L).getTmTextUnitVariant().getStatus())
+        .isEqualTo(TMTextUnitVariant.Status.APPROVED);
+    assertThat(f.current(applied.newTmTextUnitId(), 20L).getTmTextUnitVariant().getStatus())
+        .isEqualTo(TMTextUnitVariant.Status.TRANSLATION_NEEDED);
+    assertThat(f.current(applied.newTmTextUnitId(), 21L).getTmTextUnitVariant().getStatus())
+        .isEqualTo(TMTextUnitVariant.Status.APPROVED);
+    verify(factory, times(4)).getTextUnitCheckers(f.asset);
+  }
+
+  @Test
+  public void integrityChecksRunAgainAtApplyAndSkippedTranslationsStayUntouched() {
+    var f = new Fixture();
+    var skipped =
+        new Translation(
+            21L,
+            "de",
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            TranslationUpdatePolicy.NORMAL,
+            null,
+            Decision.SKIP,
+            TranslationStatusPolicy.ACCEPTED);
+    var bundle = f.withTranslations(f.bundle(), f.bundle().translations().getFirst(), skipped);
+    doNothing()
+        .doThrow(new IntegrityCheckException("Translation no longer passes the configured check"))
+        .when(f.integrity)
+        .checkProspectiveTranslation(any(), anyString(), eq("fr"));
+
+    assertThat(f.run(bundle, true).translations().getFirst().status())
+        .isEqualTo(TMTextUnitVariant.Status.APPROVED);
+    var applied = f.run(bundle, false);
+    assertThat(applied.translations().getFirst().status())
+        .isEqualTo(TMTextUnitVariant.Status.TRANSLATION_NEEDED);
+    assertThat(applied.translations().get(1).action()).isEqualTo(Decision.SKIP);
+    assertThat(applied.translations().get(1).integrityError()).isNull();
+    assertThat(f.current(applied.newTmTextUnitId(), 21L)).isNull();
+    verify(f.integrity, never()).checkProspectiveTranslation(any(), any(), eq("de"));
+  }
+
+  @Test
+  public void keptDestinationIsUntouchedEvenWhenIntegrityWouldFail() {
+    var f = new Fixture();
+    var destination = f.source(50L, "It’s ready");
+    var current = f.target(destination, 20L, "Existing destination");
+    current.setUpdatePolicy(TranslationUpdatePolicy.READ_ONLY);
+    var variant = current.getTmTextUnitVariant();
+    variant.setStatus(TMTextUnitVariant.Status.TRANSLATION_NEEDED);
+    variant.setIncludedInLocalizedFile(false);
+    doThrow(new IntegrityCheckException("Synthetic integrity failure"))
+        .when(f.integrity)
+        .checkProspectiveTranslation(any(), any(), any());
+    var preview = f.run(f.bundle(), true);
+    var result =
+        f.run(
+            f.destinationPolicy(
+                f.bundle(),
+                ExistingTranslationPolicy.KEEP_EXISTING,
+                preview.destinationFingerprint()),
+            false);
+    assertThat(result.translations().getFirst().outcome()).isEqualTo(TranslationOutcome.KEPT);
+    assertThat(result.translations().getFirst().integrityError()).isNull();
+    assertThat(result.translations().getFirst().target()).isEqualTo("Existing destination");
+    assertThat(result.translations().getFirst().status()).isEqualTo(variant.getStatus());
+    assertThat(result.translations().getFirst().includedInLocalizedFile()).isFalse();
+    assertThat(result.translations().getFirst().updatePolicy())
+        .isEqualTo(TranslationUpdatePolicy.READ_ONLY);
+    assertThat(f.current(50L, 20L).getTmTextUnitVariant()).isSameAs(variant);
+    verifyNoInteractions(f.integrity, f.comments, f.tm);
+    verify(f.revisions).watch(50L, 20L);
+  }
+
+  @Test
+  public void nonIntegrityCheckFailureBlocksBeforeAnyWrites() {
+    var f = new Fixture();
+    doThrow(new IllegalStateException("Configured checker unavailable"))
+        .when(f.integrity)
+        .checkProspectiveTranslation(any(), any(), any());
+
+    for (boolean dryRun : new boolean[] {true, false}) {
+      assertThatThrownBy(() -> f.run(f.bundle(), dryRun))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessage("Configured checker unavailable");
+    }
+    verifyNoInteractions(f.tm, f.comments);
+    assertThat(f.savedReceipts).isEmpty();
+  }
+
+  @Test
+  public void integrityCommentFailurePreventsRecordingASuccessfulReceipt() {
+    var f = new Fixture();
+    doThrow(new IntegrityCheckException("Synthetic integrity failure"))
+        .when(f.integrity)
+        .checkProspectiveTranslation(any(), any(), any());
+    doThrow(new IllegalStateException("Comment storage unavailable"))
+        .when(f.comments)
+        .addComment(any(TMTextUnitVariant.class), any(), any(), any());
+
+    assertThatThrownBy(() -> f.run(f.bundle(), false))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("Comment storage unavailable");
+    assertThat(f.savedReceipts).isEmpty();
+    verify(f.receipts, never()).saveAndFlush(any());
   }
 
   @Test
@@ -249,20 +633,19 @@ public class SourceChangeTransactionServiceTest {
   }
 
   @Test
-  public void destinationIsCreateOnlyOrAnExactNoopWithIndependentRevisionGuards() {
+  public void keepExistingRetainsDifferentTargetWithIndependentRevisionGuards() {
     var f = new Fixture();
     var destination = f.source(50L, "It’s ready");
     f.target(destination, 20L, "Another translation");
-    fails(409, () -> f.run(f.bundle(), false));
-    verifyNoInteractions(f.tm);
+    SourceResult kept = f.run(f.bundle(), false);
+    assertThat(kept.newTmTextUnitId()).isEqualTo(50L);
+    assertThat(kept.translations().getFirst().target()).isEqualTo("Another translation");
+    assertThat(kept.translations().getFirst().outcome()).isEqualTo(TranslationOutcome.KEPT);
+    verifyNoInteractions(f.tm, f.integrity);
     verify(f.metadata).watch(destination);
     verify(f.metadata).watch(f.donor);
     verify(f.revisions).watch(100L, 20L);
     verify(f.revisions).watch(50L, 20L);
-    f.current(50L, 20L).getTmTextUnitVariant().setContent("C'est prêt");
-    SourceResult noop = f.run(f.bundle(), false);
-    assertThat(noop.newTmTextUnitId()).isEqualTo(50L);
-    verifyNoInteractions(f.tm);
   }
 
   @Test
@@ -370,11 +753,12 @@ public class SourceChangeTransactionServiceTest {
         mock(TMTextUnitCurrentVariantRepository.class);
     final RepositoryLocaleRepository locales = mock(RepositoryLocaleRepository.class);
     final TMService tm = mock(TMService.class);
-    final TMTextUnitIntegrityCheckService integrity = mock(TMTextUnitIntegrityCheckService.class);
+    final TMTextUnitIntegrityCheckService integrity;
     final EntityManager entities = mock(EntityManager.class);
     final SourceChangeReceiptRepository receipts = mock(SourceChangeReceiptRepository.class);
     final TMTextUnitRevisionService revisions = mock(TMTextUnitRevisionService.class);
     final SourceChangeMetadataGuard metadata = mock(SourceChangeMetadataGuard.class);
+    final TMTextUnitVariantCommentService comments = mock(TMTextUnitVariantCommentService.class);
     final SourceChangeJson json = new SourceChangeJson(new ObjectMapper());
     final TextUnitUtils utils = new TextUnitUtils();
     final Asset asset = new Asset();
@@ -394,6 +778,11 @@ public class SourceChangeTransactionServiceTest {
     }
 
     Fixture(String source) {
+      this(source, mock(TMTextUnitIntegrityCheckService.class));
+    }
+
+    Fixture(String source, TMTextUnitIntegrityCheckService integrity) {
+      this.integrity = integrity;
       when(revisions.watch(anyLong(), anyLong())).thenReturn(true);
       memory.setId(4L);
       repository.setId(1L);
@@ -446,11 +835,16 @@ public class SourceChangeTransactionServiceTest {
               anyLong(), anyLong(), anyString(), any(), any(), anyBoolean(), any(), any()))
           .thenAnswer(
               call -> {
+                var previous = current(call.getArgument(0), call.getArgument(1));
                 var current =
                     target(
                         storedUnits.get(call.<Long>getArgument(0)),
                         call.getArgument(1),
                         call.getArgument(2));
+                if (previous != null) {
+                  current.setId(previous.getId());
+                  current.setUpdatePolicy(previous.getUpdatePolicy());
+                }
                 current.getTmTextUnitVariant().setComment(call.getArgument(3));
                 current.getTmTextUnitVariant().setStatus(call.getArgument(4));
                 current.getTmTextUnitVariant().setIncludedInLocalizedFile(call.getArgument(5));
@@ -459,11 +853,13 @@ public class SourceChangeTransactionServiceTest {
       service =
           new SourceChangeTransactionService(
               units, currents, locales, tm, integrity, utils, entities, receipts, json, revisions,
-              metadata);
+              metadata, comments);
     }
 
     SourceResult run(SourceBundle bundle, boolean dryRun) {
-      return service.save("b049b602-a044-4a20-9b1c-b581d1e3ea64", bundle, operator, dryRun);
+      return dryRun
+          ? service.preview("b049b602-a044-4a20-9b1c-b581d1e3ea64", bundle, operator)
+          : service.save("b049b602-a044-4a20-9b1c-b581d1e3ea64", bundle, operator);
     }
 
     TMTextUnit source(Long id, String content) {
@@ -529,6 +925,25 @@ public class SourceChangeTransactionServiceTest {
           List.of(translation));
     }
 
+    SourceBundle destinationPolicy(
+        SourceBundle original, ExistingTranslationPolicy policy, String fingerprint) {
+      return new SourceBundle(
+          original.itemId(),
+          original.tmTextUnitId(),
+          original.assetId(),
+          original.assetPath(),
+          original.repositoryName(),
+          original.name(),
+          original.source(),
+          original.comment(),
+          original.pluralForm(),
+          original.pluralFormOther(),
+          original.newSource(),
+          original.translations(),
+          policy,
+          fingerprint);
+    }
+
     SourceBundle withSource(SourceBundle original, String newSource) {
       return new SourceBundle(
           original.itemId(),
@@ -573,7 +988,24 @@ public class SourceChangeTransactionServiceTest {
           original.includedInLocalizedFile(),
           original.updatePolicy(),
           newTarget,
-          decision);
+          decision,
+          original.statusPolicy());
+    }
+
+    Translation policy(Translation original, TranslationStatusPolicy statusPolicy) {
+      return new Translation(
+          original.localeId(),
+          original.locale(),
+          original.tmTextUnitCurrentVariantId(),
+          original.tmTextUnitVariantId(),
+          original.target(),
+          original.targetComment(),
+          original.status(),
+          original.includedInLocalizedFile(),
+          original.updatePolicy(),
+          original.newTarget(),
+          original.decision(),
+          statusPolicy);
     }
 
     static Locale locale(Long id, String tag) {

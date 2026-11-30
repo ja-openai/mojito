@@ -50,10 +50,41 @@ public class SourceChangeExportServiceTest {
     f.current(100L, 20L).setUpdatePolicy(TranslationUpdatePolicy.PRESERVE);
     when(f.currents.findByTmTextUnit_Id(100L)).thenReturn(List.of(deleted, f.current(100L, 20L)));
     var changed = service.export(new ExportRequest(List.of(100L), null)).strings().getFirst();
-    assertThat(changed.translations()).allMatch(row -> row.decision() == Decision.SKIP);
+    assertThat(changed.translations())
+        .extracting(Translation::decision)
+        .containsExactly(Decision.SKIP, Decision.REUSE);
     assertThat(changed.translations().getFirst().tmTextUnitCurrentVariantId())
         .isEqualTo(deleted.getId());
     assertThat(changed.translations().get(1).newTarget()).isEqualTo("C'est prêt");
+    assertThat(changed.translations().get(1).updatePolicy())
+        .isEqualTo(TranslationUpdatePolicy.PRESERVE);
+  }
+
+  @Test
+  public void exportsProtectedTranslationsForUnchangedCopyWithTheirOriginalPolicy() {
+    for (var policy :
+        List.of(TranslationUpdatePolicy.PRESERVE, TranslationUpdatePolicy.READ_ONLY)) {
+      var f = new SourceChangeTransactionServiceTest.Fixture();
+      f.repository.setRepositoryLocales(new HashSet<>(f.configured.values()));
+      var donor = f.current(100L, 20L);
+      donor.setUpdatePolicy(policy);
+      when(f.currents.findByTmTextUnit_Id(100L)).thenReturn(List.of(donor));
+      var result =
+          new SourceChangeExportService(f.units, f.currents)
+              .export(new ExportRequest(List.of(100L), List.of("fr")))
+              .strings()
+              .getFirst()
+              .translations()
+              .getFirst();
+
+      assertThat(result.decision()).isEqualTo(Decision.REUSE);
+      assertThat(result.newTarget()).isEqualTo(donor.getTmTextUnitVariant().getContent());
+      assertThat(result.status()).isEqualTo(donor.getTmTextUnitVariant().getStatus());
+      assertThat(result.includedInLocalizedFile())
+          .isEqualTo(donor.getTmTextUnitVariant().isIncludedInLocalizedFile());
+      assertThat(result.updatePolicy()).isEqualTo(policy);
+      verifyNoInteractions(f.tm, f.entities, f.receipts);
+    }
   }
 
   @Test

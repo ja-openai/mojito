@@ -86,6 +86,7 @@ type WorkbenchWorksetBarProps = {
   onChangeShowSavedBy: (show: boolean) => void;
   onOpenExportModal: () => void;
   onOpenImportModal: () => void;
+  onPrepareSourceChanges?: () => void;
   onOpenShareModal: () => void;
   collections: WorkbenchCollection[];
   activeCollectionId: string | null;
@@ -136,6 +137,7 @@ export function WorkbenchWorksetBar({
   onChangeShowSavedBy,
   onOpenExportModal,
   onOpenImportModal,
+  onPrepareSourceChanges,
   onOpenShareModal,
   collections,
   activeCollectionId,
@@ -213,7 +215,7 @@ export function WorkbenchWorksetBar({
     );
   }
 
-  if (hasSearched && bulkActionRowCount > 0) {
+  if (hasSearched && (bulkActionRowCount > 0 || (isAdmin && onPrepareSourceChanges))) {
     parts.push(
       <BulkActionsDropdown
         key="bulk"
@@ -222,6 +224,7 @@ export function WorkbenchWorksetBar({
         isApplyingBulkAction={isApplyingBulkAction}
         bulkActionRowCount={bulkActionRowCount}
         canDeleteTranslations={canManageTranslations}
+        onPrepareSourceChanges={isAdmin ? onPrepareSourceChanges : undefined}
         onRequestDeleteAll={onRequestDeleteAll}
         onRequestBulkStatusChange={onRequestBulkStatusChange}
       />,
@@ -420,6 +423,7 @@ function BulkActionsDropdown({
   isApplyingBulkAction,
   bulkActionRowCount,
   canDeleteTranslations,
+  onPrepareSourceChanges,
   onRequestDeleteAll,
   onRequestBulkStatusChange,
 }: {
@@ -428,13 +432,16 @@ function BulkActionsDropdown({
   isApplyingBulkAction: boolean;
   bulkActionRowCount: number;
   canDeleteTranslations: boolean;
+  onPrepareSourceChanges?: () => void;
   onRequestDeleteAll: () => void;
   onRequestBulkStatusChange: (status: string) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const canOpen = !disabled && !isSearchLoading && !isApplyingBulkAction && bulkActionRowCount > 0;
+  const canAct = !disabled && !isSearchLoading && !isApplyingBulkAction;
+  const canChangeTranslations = canAct && bulkActionRowCount > 0;
+  const canOpen = canAct && (bulkActionRowCount > 0 || Boolean(onPrepareSourceChanges));
 
   useEffect(() => {
     if (!isOpen) {
@@ -451,6 +458,7 @@ function BulkActionsDropdown({
   }, [isOpen]);
 
   const requestStatusChange = (status: string) => {
+    if (!canChangeTranslations) return;
     setIsStatusMenuOpen(false);
     setIsOpen(false);
     onRequestBulkStatusChange(status);
@@ -475,11 +483,12 @@ function BulkActionsDropdown({
       {isOpen ? (
         <div className="chip-dropdown__panel workbench-worksetbar__panel" role="menu">
           <div className="workbench-searchmode__section">
-            <div className="workbench-searchmode__label">Bulk actions</div>
+            <div className="workbench-searchmode__label">Loaded translations</div>
             <button
               type="button"
               className="workbench-worksetbar__button"
               onClick={() => setIsStatusMenuOpen((previous) => !previous)}
+              disabled={!canChangeTranslations}
             >
               <span>Change status</span>
               <span className="chip-dropdown__chevron" aria-hidden="true" />
@@ -524,11 +533,28 @@ function BulkActionsDropdown({
                   setIsOpen(false);
                   onRequestDeleteAll();
                 }}
+                disabled={!canChangeTranslations}
               >
                 Delete loaded translations
               </button>
             ) : null}
           </div>
+          {onPrepareSourceChanges ? (
+            <div className="workbench-searchmode__section">
+              <div className="workbench-searchmode__label">All matching sources</div>
+              <button
+                type="button"
+                className="workbench-worksetbar__button"
+                disabled={!canAct}
+                onClick={() => {
+                  setIsOpen(false);
+                  onPrepareSourceChanges();
+                }}
+              >
+                Prepare source changes
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

@@ -53,6 +53,7 @@ const bundle: SourceChangeImport = {
       name: 'save_changes',
       source: "Can't save changes",
       newSource: "Can't save changes",
+      existingTranslationPolicy: 'KEEP_EXISTING',
       comment: 'Shown when saving fails',
       pluralForm: null,
       pluralFormOther: null,
@@ -81,7 +82,7 @@ const bundle: SourceChangeImport = {
           status: 'APPROVED',
           includedInLocalizedFile: true,
           updatePolicy: 'PRESERVE',
-          decision: 'SKIP',
+          decision: 'REUSE',
         },
         {
           localeId: 4,
@@ -109,6 +110,8 @@ const preview: SourceChangeResult = {
       tmTextUnitId: 41,
       newTmTextUnitId: null,
       status: 'PREVIEWED',
+      destinationFingerprint: 'snapshot-41',
+      destinationActive: false,
       error: null,
       translations: [
         {
@@ -157,12 +160,76 @@ beforeEach(() => {
 });
 
 describe('SourceChangeBundleDialog', () => {
+  it('requires a fresh preview after destination policy changes and applies its snapshot', async () => {
+    const exported = structuredClone(bundle);
+    exported.strings[0].destinationFingerprint = 'obsolete-export-snapshot';
+    vi.mocked(exportSourceChangeBundle).mockResolvedValue(exported);
+    const { user } = await open();
+    expect(screen.getByLabelText('When a translation already exists')).toHaveValue('KEEP_EXISTING');
+    changeSource();
+    await user.click(screen.getByRole('button', { name: 'Preview changes' }));
+    await screen.findByText('Ready to apply');
+    expect(
+      vi.mocked(saveSourceChangeBundle).mock.lastCall?.[0].strings[0].destinationFingerprint,
+    ).toBeUndefined();
+    await user.selectOptions(
+      screen.getByLabelText('When a translation already exists'),
+      'OVERWRITE',
+    );
+    expect(screen.getByRole('button', { name: 'Apply source change' })).toBeDisabled();
+    expect(screen.queryByText('Ready to apply')).not.toBeInTheDocument();
+    const replacementPreview = structuredClone(preview);
+    replacementPreview.strings[0].destinationFingerprint = 'new-destination-snapshot';
+    replacementPreview.strings[0].destinationActive = true;
+    replacementPreview.strings[0].translations[0] = {
+      ...replacementPreview.strings[0].translations[0],
+      outcome: 'REPLACED',
+      existingTarget: 'Traduction déjà enregistrée',
+      existingStatus: 'REVIEW_NEEDED',
+      existingIncludedInLocalizedFile: true,
+      existingUpdatePolicy: 'NORMAL',
+      updatePolicy: 'NORMAL',
+    };
+    vi.mocked(saveSourceChangeBundle).mockResolvedValueOnce(replacementPreview);
+    await user.click(screen.getByRole('button', { name: 'Preview changes' }));
+    const summary = await screen.findByRole('region', { name: 'Source change preview' });
+    expect(summary).toHaveTextContent('This replacement source is already active');
+    expect(summary).toHaveTextContent('To review → Accepted');
+    expect(within(summary).getByRole('region', { name: 'Existing translation' })).toHaveTextContent(
+      'Traduction déjà enregistrée',
+    );
+    const request = vi.mocked(saveSourceChangeBundle).mock.lastCall?.[0];
+    expect(request?.strings[0].destinationFingerprint).toBeUndefined();
+    expect(request?.strings[0].existingTranslationPolicy).toBe('OVERWRITE');
+    vi.mocked(saveSourceChangeBundle).mockResolvedValueOnce(applied);
+    await user.click(screen.getByRole('button', { name: 'Apply source change' }));
+    expect(vi.mocked(saveSourceChangeBundle).mock.lastCall?.[0].strings[0]).toMatchObject({
+      existingTranslationPolicy: 'OVERWRITE',
+      destinationFingerprint: 'new-destination-snapshot',
+    });
+  });
+
+  it('keeps Apply unavailable when the preview omits its destination snapshot', async () => {
+    const incomplete = structuredClone(preview);
+    delete incomplete.strings[0].destinationFingerprint;
+    vi.mocked(saveSourceChangeBundle).mockResolvedValueOnce(incomplete);
+    const { user } = await open();
+    changeSource();
+    await user.click(screen.getByRole('button', { name: 'Preview changes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'missing the existing translation snapshot',
+    );
+    expect(screen.getByRole('button', { name: 'Apply source change' })).toBeDisabled();
+  });
+
   it('exports all configured locales, previews immutable baselines, then explicitly applies', async () => {
     const { user, onClose } = await open();
     expect(exportSourceChangeBundle).toHaveBeenCalledWith({ tmTextUnitIds: [41] });
     expect(screen.getByRole('button', { name: 'Apply source change' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Preview changes' })).toBeDisabled();
     expect(screen.getByLabelText('ja action')).toBeDisabled();
+    expect(screen.getByLabelText('ja action')).toHaveValue('REUSE');
+    expect(screen.getByText('Preserve · copied unchanged')).toBeInTheDocument();
     expect(screen.getByText('Missing translation')).toBeInTheDocument();
     expect(
       within(screen.getByLabelText('de action')).getByRole('option', { name: 'Keep translation' }),
@@ -179,7 +246,11 @@ describe('SourceChangeBundleDialog', () => {
     vi.mocked(saveSourceChangeBundle).mockResolvedValueOnce(applied);
     await user.click(screen.getByRole('button', { name: 'Apply source change' }));
     await screen.findByText('Source change prepared');
-    expect(saveSourceChangeBundle).toHaveBeenLastCalledWith({ ...expected, dryRun: false });
+    expect(saveSourceChangeBundle).toHaveBeenLastCalledWith({
+      ...expected,
+      dryRun: false,
+      strings: expected.strings.map((item) => ({ ...item, destinationFingerprint: 'snapshot-41' })),
+    });
     expect(screen.getByRole('link', { name: 'Open prepared source #42' })).toHaveAttribute(
       'href',
       '/text-units/42',
@@ -294,6 +365,41 @@ describe('SourceChangeBundleDialog', () => {
       'fr translation changed since export',
     );
     expect(screen.getByRole('button', { name: 'Apply source change' })).toBeDisabled();
+  });
+
+  it('shows rejected translation integrity results and still applies the source change', async () => {
+    const rejected = structuredClone(preview);
+    rejected.strings[0].translations[0] = {
+      ...rejected.strings[0].translations[0],
+      status: 'TRANSLATION_NEEDED',
+      includedInLocalizedFile: false,
+      integrityError: 'Missing required placeholder: {count}',
+    };
+    vi.mocked(saveSourceChangeBundle)
+      .mockResolvedValueOnce(rejected)
+      .mockResolvedValueOnce({
+        ...rejected,
+        dryRun: false,
+        strings: [{ ...rejected.strings[0], status: 'APPLIED', newTmTextUnitId: 42 }],
+      });
+    const { user } = await open();
+    changeSource('Can’t save {count} changes');
+    await user.click(screen.getByRole('button', { name: 'Preview changes' }));
+    const summary = await screen.findByRole('region', { name: 'Source change preview' });
+    expect(summary).toHaveTextContent('Ready to apply');
+    expect(summary).toHaveTextContent('Status: Accepted → Rejected');
+    expect(summary).toHaveTextContent('Excluded from output');
+    expect(within(summary).getByRole('alert')).toHaveTextContent(
+      'Integrity check failed: Missing required placeholder: {count}',
+    );
+    expect(screen.getByRole('button', { name: 'Apply source change' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Apply source change' }));
+    const saved = await screen.findByRole('region', { name: 'Source change result' });
+    expect(saved).toHaveTextContent('Source change prepared');
+    expect(saved).toHaveTextContent('Rejected');
+    expect(saved).toHaveTextContent('Excluded from output');
+    expect(within(saved).getByRole('alert')).toHaveTextContent('Missing required placeholder');
+    expect(vi.mocked(saveSourceChangeBundle).mock.lastCall?.[0].dryRun).toBe(false);
   });
 
   it('locks an uncertain submission and retries the exact same payload and import ID', async () => {

@@ -1,14 +1,24 @@
 package com.box.l10n.mojito.service.translation.sourcechange;
 
+import static com.box.l10n.mojito.service.translation.sourcechange.SourceChangeModels.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.SourceChangeReceipt;
 import com.box.l10n.mojito.entity.TMTextUnit;
+import com.box.l10n.mojito.entity.security.user.User;
+import com.box.l10n.mojito.json.ObjectMapper;
+import com.box.l10n.mojito.okapi.TextUnitUtils;
+import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
+import com.box.l10n.mojito.service.tm.*;
 import com.box.l10n.mojito.test.LocalMySqlTestDatabase;
+import com.box.l10n.mojito.test.ThreadBoundTransactionAdvice;
 import jakarta.persistence.EntityManager;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -21,10 +31,12 @@ import org.junit.Before;
 import org.junit.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
@@ -114,6 +126,177 @@ public class SourceChangeMetadataGuardTest {
     if (factory != null) factory.destroy();
     if (mysql != null) mysql.close();
     else if (jdbc != null) jdbc.execute("shutdown");
+  }
+
+  @Test
+  public void destinationActivityUsesTheCurrentSuccessfulExtractionMapping() {
+    var units = new JpaRepositoryFactory(entities).getRepository(TMTextUnitRepository.class);
+    jdbc.update(
+        "insert into asset_extraction (id, asset_id, version) values (20, 2, 0), (21, 2, 0)");
+    jdbc.update("update asset set last_successful_asset_extraction_id = 20 where id = 2");
+    tx().executeWithoutResult(status -> assertThat(units.existsActiveMapping(3L)).isFalse());
+    jdbc.update(
+        "insert into asset_text_unit_to_tm_text_unit (id, tm_text_unit_id, asset_extraction_id) values (30, 3, 21)");
+    tx().executeWithoutResult(status -> assertThat(units.existsActiveMapping(3L)).isFalse());
+    jdbc.update(
+        "update asset_text_unit_to_tm_text_unit set asset_extraction_id = 20 where id = 30");
+    tx().executeWithoutResult(status -> assertThat(units.existsActiveMapping(3L)).isTrue());
+    jdbc.update("update asset set deleted = true where id = 2");
+    tx().executeWithoutResult(status -> assertThat(units.existsActiveMapping(3L)).isFalse());
+  }
+
+  @Test
+  public void sequentialSourcesSharingAssetApplyTheirOriginalPreviewsInOneRequestSession() {
+    seedDestinations();
+    var units = new JpaRepositoryFactory(entities).getRepository(TMTextUnitRepository.class);
+    var receipts =
+        new JpaRepositoryFactory(entities).getRepository(SourceChangeReceiptRepository.class);
+    var service = sourceChanges(units, receipts);
+    var operator = new User();
+    operator.setId(7L);
+    var requestEntities = factory.getObject().createEntityManager();
+    TransactionSynchronizationManager.bindResource(
+        factory.getObject(), new EntityManagerHolder(requestEntities));
+    try (var ignored = new ThreadBoundTransactionAdvice(manager)) {
+      var first = bundle(3L, "ready", "It is ready", "It is ready!");
+      var second = bundle(5L, "other", "Other", "Other!");
+      var firstPreview = service.preview("batch", first, operator);
+      var secondPreview = service.preview("batch", second, operator);
+      var one =
+          service.save(
+              "batch", withFingerprint(first, firstPreview.destinationFingerprint()), operator);
+      var two =
+          service.save(
+              "batch", withFingerprint(second, secondPreview.destinationFingerprint()), operator);
+      assertThat(one.status()).isEqualTo(ItemStatus.APPLIED);
+      assertThat(two.status()).isEqualTo(ItemStatus.APPLIED);
+      assertThat(jdbc.queryForObject("select count(*) from source_change_receipt", Integer.class))
+          .isEqualTo(2);
+      assertThat(jdbc.queryForObject("select row_version from asset where id=2", Long.class))
+          .isEqualTo(2L);
+      assertThat(
+              jdbc.queryForObject("select version from asset_extraction where id=20", Long.class))
+          .isEqualTo(2L);
+    } finally {
+      TransactionSynchronizationManager.unbindResource(factory.getObject());
+      requestEntities.close();
+    }
+  }
+
+  @Test
+  public void activationDuringApplyRollsBackTheReceiptAndMetadataWrites() {
+    seedDestinations();
+    jdbc.update(
+        "insert into asset_text_unit_to_tm_text_unit (id, tm_text_unit_id, asset_extraction_id) values (30, 3, 20)");
+    var units = new JpaRepositoryFactory(entities).getRepository(TMTextUnitRepository.class);
+    var savedReceipts =
+        new JpaRepositoryFactory(entities).getRepository(SourceChangeReceiptRepository.class);
+    var receipts = mock(SourceChangeReceiptRepository.class);
+    when(receipts.saveAndFlush(any()))
+        .thenAnswer(
+            call -> {
+              var saved = savedReceipts.saveAndFlush(call.getArgument(0));
+              var activating = tx();
+              activating.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+              activating.executeWithoutResult(
+                  status -> {
+                    var extraction =
+                        entities.find(com.box.l10n.mojito.entity.AssetExtraction.class, 20L);
+                    // The normal mapping writer dirties extraction metadata and increments its
+                    // @Version.
+                    extraction.setContentMd5("changed extraction");
+                    entities
+                        .createNativeQuery(
+                            "update asset_text_unit_to_tm_text_unit set tm_text_unit_id=50 where id=30")
+                        .executeUpdate();
+                  });
+              return saved;
+            });
+    var service = sourceChanges(units, receipts);
+    var operator = new User();
+    operator.setId(7L);
+    try (var ignored = new ThreadBoundTransactionAdvice(manager)) {
+      var source = bundle(3L, "ready", "It is ready", "It is ready!");
+      var preview = service.preview("batch", source, operator);
+      assertThat(preview.destinationActive()).isFalse();
+      assertThatThrownBy(
+              () ->
+                  service.save(
+                      "batch", withFingerprint(source, preview.destinationFingerprint()), operator))
+          .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+    }
+    assertThat(jdbc.queryForObject("select count(*) from source_change_receipt", Integer.class))
+        .isZero();
+    assertThat(jdbc.queryForObject("select row_version from asset where id=2", Long.class))
+        .isZero();
+    assertThat(jdbc.queryForObject("select version from asset_extraction where id=20", Long.class))
+        .isEqualTo(1L);
+    assertThat(units.existsActiveMapping(50L)).isTrue();
+  }
+
+  private void seedDestinations() {
+    var utils = new TextUnitUtils();
+    jdbc.update("insert into asset_extraction (id, asset_id, version) values (20, 2, 0)");
+    jdbc.update("update asset set last_successful_asset_extraction_id = 20 where id = 2");
+    jdbc.update(
+        "insert into tm_text_unit (id, asset_id, tm_id, name, content, row_version) values (5, 2, 1, 'other', 'Other', 0)");
+    jdbc.update(
+        "insert into tm_text_unit (id, asset_id, tm_id, name, content, md5, row_version) values (50, 2, 1, 'ready', 'It is ready!', ?, 0)",
+        utils.computeTextUnitMD5("ready", "It is ready!", null));
+    jdbc.update(
+        "insert into tm_text_unit (id, asset_id, tm_id, name, content, md5, row_version) values (51, 2, 1, 'other', 'Other!', ?, 0)",
+        utils.computeTextUnitMD5("other", "Other!", null));
+  }
+
+  private SourceChangeTransactionService sourceChanges(
+      TMTextUnitRepository units, SourceChangeReceiptRepository receipts) {
+    return new SourceChangeTransactionService(
+        units,
+        mock(TMTextUnitCurrentVariantRepository.class),
+        mock(RepositoryLocaleRepository.class),
+        mock(TMService.class),
+        mock(TMTextUnitIntegrityCheckService.class),
+        new TextUnitUtils(),
+        entities,
+        receipts,
+        new SourceChangeJson(new ObjectMapper()),
+        new TMTextUnitRevisionService(jdbc, entities),
+        guard,
+        mock(TMTextUnitVariantCommentService.class));
+  }
+
+  private SourceBundle bundle(Long id, String name, String source, String proposed) {
+    return new SourceBundle(
+        "source:" + id,
+        id,
+        2L,
+        "messages.json",
+        "example-project",
+        name,
+        source,
+        null,
+        null,
+        null,
+        proposed,
+        List.of());
+  }
+
+  private SourceBundle withFingerprint(SourceBundle source, String fingerprint) {
+    return new SourceBundle(
+        source.itemId(),
+        source.tmTextUnitId(),
+        source.assetId(),
+        source.assetPath(),
+        source.repositoryName(),
+        source.name(),
+        source.source(),
+        source.comment(),
+        source.pluralForm(),
+        source.pluralFormOther(),
+        source.newSource(),
+        source.translations(),
+        ExistingTranslationPolicy.KEEP_EXISTING,
+        fingerprint);
   }
 
   @Test

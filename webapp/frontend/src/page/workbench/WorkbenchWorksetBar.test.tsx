@@ -9,6 +9,10 @@ const noop = vi.fn();
 
 function renderWorksetBar({
   canManageTranslations,
+  isAdmin = canManageTranslations,
+  onPrepareSourceChanges = noop,
+  hasMoreResults = false,
+  bulkActionRowCount = 2,
   onChangeMarksMode = noop,
   onChangeShowProtectedTokens = noop,
   onChangeShowDateMetadata = noop,
@@ -18,6 +22,10 @@ function renderWorksetBar({
   showEditorDisplayOptions = true,
 }: {
   canManageTranslations: boolean;
+  isAdmin?: boolean;
+  onPrepareSourceChanges?: () => void;
+  hasMoreResults?: boolean;
+  bulkActionRowCount?: number;
   onChangeMarksMode?: (mode: 'auto' | 'all' | 'off') => void;
   onChangeShowProtectedTokens?: (show: boolean) => void;
   onChangeShowDateMetadata?: (show: boolean) => void;
@@ -31,12 +39,12 @@ function renderWorksetBar({
   return render(
     <WorkbenchWorksetBar
       disabled={false}
-      isAdmin={canManageTranslations}
+      isAdmin={isAdmin}
       canManageTranslations={canManageTranslations}
       isSearchLoading={false}
       hasSearched
       rowCount={3}
-      hasMoreResults={false}
+      hasMoreResults={hasMoreResults}
       worksetSize={100}
       onChangeWorksetSize={noop}
       resultSortField="source"
@@ -46,7 +54,7 @@ function renderWorksetBar({
       editedCount={0}
       onRefreshWorkset={noop}
       onResetWorkbench={noop}
-      bulkActionRowCount={2}
+      bulkActionRowCount={bulkActionRowCount}
       isApplyingBulkAction={false}
       onRequestDeleteAll={noop}
       onRequestBulkStatusChange={noop}
@@ -61,6 +69,7 @@ function renderWorksetBar({
       onChangeShowSavedBy={onChangeShowSavedBy}
       onOpenExportModal={noop}
       onOpenImportModal={noop}
+      onPrepareSourceChanges={onPrepareSourceChanges}
       onOpenShareModal={noop}
       collections={collections}
       activeCollectionId={null}
@@ -82,6 +91,42 @@ function renderWorksetBar({
 }
 
 describe('WorkbenchWorksetBar permissions', () => {
+  it('offers source changes to administrators, including when more search pages exist', async () => {
+    const onPrepareSourceChanges = vi.fn();
+    renderWorksetBar({ canManageTranslations: true, onPrepareSourceChanges, hasMoreResults: true });
+    const user = userEvent.setup();
+    expect(
+      screen.queryByRole('button', { name: 'Prepare source changes' }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Bulk: 2/ }));
+    expect(screen.getByText('All matching sources')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Prepare source changes' }));
+    expect(onPrepareSourceChanges).toHaveBeenCalledOnce();
+  });
+
+  it('allows source changes from Bulk with no loaded translations', async () => {
+    const user = userEvent.setup();
+    const onPrepareSourceChanges = vi.fn();
+    renderWorksetBar({
+      canManageTranslations: true,
+      bulkActionRowCount: 0,
+      onPrepareSourceChanges,
+    });
+    await user.click(screen.getByRole('button', { name: /Bulk: 0/ }));
+    expect(screen.getByRole('button', { name: 'Change status' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete loaded translations' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Prepare source changes' }));
+    expect(onPrepareSourceChanges).toHaveBeenCalledOnce();
+  });
+
+  it('does not offer source changes to project managers', async () => {
+    renderWorksetBar({ canManageTranslations: true, isAdmin: false });
+    await userEvent.setup().click(screen.getByRole('button', { name: /Bulk: 2/ }));
+    expect(
+      screen.queryByRole('button', { name: 'Prepare source changes' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('hides export, share, and delete actions from translators', async () => {
     const user = userEvent.setup();
     renderWorksetBar({ canManageTranslations: false });
@@ -92,6 +137,9 @@ describe('WorkbenchWorksetBar permissions', () => {
     await user.click(screen.getByRole('button', { name: /Bulk: 2/ }));
 
     expect(screen.getByRole('button', { name: 'Change status' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Prepare source changes' }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Delete loaded translations' }),
     ).not.toBeInTheDocument();

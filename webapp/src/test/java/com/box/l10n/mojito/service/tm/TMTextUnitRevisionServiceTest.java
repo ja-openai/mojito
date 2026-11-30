@@ -78,6 +78,23 @@ public class TMTextUnitRevisionServiceTest {
   }
 
   @Test
+  public void previewReadsRevisionWithoutCreatingRowsOrRegisteringFences() {
+    assertThat(revisions.currentRevision(10L, 20L)).isZero();
+    assertThat(count("tm_text_unit_revision")).isZero();
+    jdbc.update("insert into tm_text_unit_revision values (10, 20, 7)");
+    var readOnly = tx();
+    readOnly.setReadOnly(true);
+    readOnly.executeWithoutResult(
+        status -> {
+          assertThat(revisions.currentRevision(10L, 20L)).isEqualTo(7L);
+          assertThat(revisions.currentRevision(10L, 21L)).isZero();
+        });
+    assertThat(revision(20)).isEqualTo(7L);
+    assertThat(count("tm_text_unit_revision")).isEqualTo(1);
+    verifyNoInteractions(entities);
+  }
+
+  @Test
   public void repeatedWatchFencesOnceAndNeverCreatesACurrentTranslation() {
     tx().executeWithoutResult(
             status -> {
@@ -106,6 +123,8 @@ public class TMTextUnitRevisionServiceTest {
                           assertThat(target()).isEqualTo("original");
                           read.countDown();
                           await(changed);
+                          // The fingerprint must use the registered guard, not a newer DB read.
+                          assertThat(revisions.currentRevision(10L, 20L)).isZero();
                           jdbc.update(
                               "insert into saved_target values (11, 20, 'original', 'NORMAL')");
                           jdbc.update("insert into saved_receipt values (1)");

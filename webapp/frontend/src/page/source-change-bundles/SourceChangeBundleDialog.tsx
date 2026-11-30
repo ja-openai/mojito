@@ -9,6 +9,7 @@ import {
   saveSourceChangeBundle,
   type SourceChangeBundle,
   type SourceChangeDecision,
+  type SourceChangeExistingTranslationPolicy,
   type SourceChangeImport,
   type SourceChangeResult,
   type SourceChangeReviewOptions,
@@ -20,6 +21,9 @@ import { Modal } from '../../components/Modal';
 import { TranslationTextEditor } from '../../components/TranslationTextEditor';
 import { useProtectedTextTokenGuard } from '../../hooks/useProtectedTextTokenGuard';
 import { buildInlineDiffParts } from '../../utils/inlineDiff';
+import { formatStatus } from '../workbench/workbench-helpers';
+import { bindSourceChangeDestinations, validateSourceChangeResult } from './source-change-batch';
+import { SourceChangeTranslationPreview } from './SourceChangeBatchSource';
 
 const decisionLabels: Record<SourceChangeDecision, string> = {
   REUSE: 'Keep translation',
@@ -71,7 +75,14 @@ export function SourceChangeBundleDialog({
         if (bundle.strings.length !== 1 || bundle.strings[0].tmTextUnitId !== tmTextUnitId) {
           throw new Error('The server returned a different source. Close and try again.');
         }
-        setDraft(bundle);
+        setDraft({
+          ...bundle,
+          strings: bundle.strings.map((item) => ({
+            ...item,
+            existingTranslationPolicy: item.existingTranslationPolicy ?? 'KEEP_EXISTING',
+            destinationFingerprint: undefined,
+          })),
+        });
       })
       .catch((cause: unknown) => {
         if (active) setError(errorMessage(cause));
@@ -93,7 +104,10 @@ export function SourceChangeBundleDialog({
 
   const edit = (next: SourceChangeImport) => {
     if (busy || submitted) return;
-    setDraft(next);
+    setDraft({
+      ...next,
+      strings: next.strings.map((item) => ({ ...item, destinationFingerprint: undefined })),
+    });
     setDirty(true);
     setResult(null);
     setError(null);
@@ -115,8 +129,23 @@ export function SourceChangeBundleDialog({
     setError(null);
     if (!dryRun) setSubmitted(true);
     try {
-      const next = await saveSourceChangeBundle({ ...draft, dryRun });
-      if (mounted.current) setResult(next);
+      const request = {
+        ...draft,
+        dryRun,
+        strings: dryRun
+          ? draft.strings.map((item) => ({ ...item, destinationFingerprint: undefined }))
+          : draft.strings,
+      };
+      const next = await saveSourceChangeBundle(request);
+      validateSourceChangeResult(request, next);
+      if (mounted.current) {
+        if (dryRun)
+          setDraft({
+            ...request,
+            strings: bindSourceChangeDestinations(request.strings, next.strings),
+          });
+        setResult(next);
+      }
     } catch (cause) {
       if (mounted.current) {
         setError(errorMessage(cause));
@@ -132,6 +161,7 @@ export function SourceChangeBundleDialog({
     result.strings.length === 1 &&
     result.strings[0].itemId === source?.itemId &&
     result.strings.every((item) => item.status === 'PREVIEWED' && !item.error) &&
+    draft?.strings.every((item) => Boolean(item.destinationFingerprint)) &&
     result.reviewProject.status !== 'FAILED' &&
     !result.reviewProject.error,
   );
@@ -245,10 +275,34 @@ export function SourceChangeBundleDialog({
               </div>
               <section className="source-change-bundle__section" aria-label="Translations">
                 <h3>Translations ({source.translations.length})</h3>
+                <label>
+                  When a translation already exists
+                  <select
+                    aria-label="When a translation already exists"
+                    value={source.existingTranslationPolicy ?? 'KEEP_EXISTING'}
+                    disabled={locked}
+                    onChange={(event) =>
+                      editSource({
+                        ...source,
+                        existingTranslationPolicy: event.target
+                          .value as SourceChangeExistingTranslationPolicy,
+                      })
+                    }
+                  >
+                    <option value="KEEP_EXISTING">Keep existing</option>
+                    <option value="OVERWRITE">Overwrite with prepared translation</option>
+                  </select>
+                </label>
                 <p className="source-change-bundle__hint">
-                  Keep existing translations and their statuses, or adapt them for the new source.
-                  Adapted translations need review and stay excluded from output until accepted.
-                  Missing and protected locales start skipped.
+                  {source.existingTranslationPolicy === 'OVERWRITE'
+                    ? 'Overwrite changes existing translations, including those already in use when the replacement source is active.'
+                    : 'Keep translations already saved for the replacement source, including their status and update policy.'}
+                </p>
+                <p className="source-change-bundle__hint">
+                  Copy original translations and their statuses, or adapt them for the new source.
+                  Adapted translations need review. Translations that fail integrity checks are
+                  marked Rejected and excluded from output. Preserved and read-only translations are
+                  copied unchanged with their original status unless integrity checks fail.
                 </p>
                 {!source.translations.length && <p>No configured target locales.</p>}
                 {source.translations.map((translation, index) => (
@@ -406,7 +460,7 @@ export function SourceChangeBundleDialog({
                   </div>
                 )}
               </section>
-              {result && <ResultSummary result={result} onNavigate={onClose} />}
+              {result && <ResultSummary result={result} source={source} onNavigate={onClose} />}
               {submitted && !applied && (
                 <p className="source-change-bundle__hint">
                   This submission is fixed for safe retries. Retry the same import to check its
@@ -490,10 +544,10 @@ function TranslationRow({
         <strong>{translation.locale}</strong>
         <span className="source-change-bundle__hint">
           {protectedLocale
-            ? `Protected · ${translation.updatePolicy}`
+            ? `${translation.updatePolicy === 'PRESERVE' ? 'Preserve' : 'Read-only'}${translation.decision === 'REUSE' ? ' · copied unchanged' : ''}`
             : missing
               ? 'Missing translation'
-              : translation.status?.replace(/_/g, ' ').toLowerCase()}
+              : formatStatus(translation.status, translation.includedInLocalizedFile)}
         </span>
         <select
           aria-label={`${translation.locale} action`}
@@ -588,9 +642,11 @@ function InlineDiff({
 
 function ResultSummary({
   result,
+  source,
   onNavigate,
 }: {
   result: SourceChangeResult;
+  source: SourceChangeBundle;
   onNavigate: () => void;
 }) {
   return (
@@ -627,16 +683,38 @@ function ResultSummary({
               </Link>
             </p>
           )}
+          {result.dryRun &&
+            item.destinationActive &&
+            item.translations.some((entry) => entry.outcome === 'REPLACED') && (
+              <p className="source-change-bundle__hint">
+                This replacement source is already active. Applying will overwrite its existing
+                translations.
+              </p>
+            )}
           {item.translations.length > 0 && (
-            <ul>
-              {item.translations.map((translation) => (
-                <li key={translation.localeId}>
-                  {translation.locale}: {decisionLabels[translation.action]}
-                  {translation.action !== 'SKIP'
-                    ? ` · ${translation.status?.replace(/_/g, ' ').toLowerCase() ?? 'no status'} · ${translation.includedInLocalizedFile ? 'included in output' : 'excluded from output'}`
-                    : ''}
-                </li>
-              ))}
+            <ul className="source-change-bundle__result-translations">
+              {item.translations.map((translation) => {
+                const entry = source.translations.find(
+                  (candidate) => candidate.localeId === translation.localeId,
+                );
+                return entry ? (
+                  <li key={translation.localeId}>
+                    <SourceChangeTranslationPreview entry={entry} result={item} />
+                  </li>
+                ) : (
+                  <li key={translation.localeId}>
+                    {translation.locale}: {decisionLabels[translation.action]}
+                    {translation.action !== 'SKIP'
+                      ? ` · ${formatStatus(translation.status, translation.includedInLocalizedFile)} · ${translation.includedInLocalizedFile ? 'included in output' : 'excluded from output'}`
+                      : ''}
+                    {translation.integrityError && (
+                      <p className="source-change-bundle__error" role="alert">
+                        Integrity check failed: {translation.integrityError}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

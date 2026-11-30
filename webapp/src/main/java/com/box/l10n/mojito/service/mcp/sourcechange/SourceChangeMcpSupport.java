@@ -75,6 +75,16 @@ final class SourceChangeMcpSupport {
         Map.of("type", "string", "enum", List.of("NORMAL", "PRESERVE", "READ_ONLY")));
     translation.put(
         "decision", Map.of("type", "string", "enum", List.of("REUSE", "REPLACE", "SKIP")));
+    List<String> requiredTranslationFields = List.copyOf(translation.keySet());
+    translation.put(
+        "statusPolicy",
+        Map.of(
+            "type",
+            List.of("string", "null"),
+            "enum",
+            java.util.Arrays.asList("KEEP", "NEEDS_REVIEW", "ACCEPTED", null),
+            "description",
+            "Prepared translation status, independent of the original status baseline. Null or omitted keeps status for REUSE and uses NEEDS_REVIEW for REPLACE. Integrity failures always become Rejected and excluded."));
     source.put(
         "translations",
         Map.of(
@@ -89,9 +99,26 @@ final class SourceChangeMcpSupport {
                 "properties",
                 translation,
                 "required",
-                List.copyOf(translation.keySet()),
+                requiredTranslationFields,
                 "additionalProperties",
                 false)));
+    List<String> requiredSourceFields = List.copyOf(source.keySet());
+    source.put(
+        "existingTranslationPolicy",
+        Map.of(
+            "type", List.of("string", "null"),
+            "enum", java.util.Arrays.asList("KEEP_EXISTING", "OVERWRITE", null),
+            "description",
+                "Keep existing destination translations by default, or explicitly overwrite with prepared translations. Protection rules still apply."));
+    source.put(
+        "destinationFingerprint",
+        Map.of(
+            "type",
+            List.of("string", "null"),
+            "maxLength",
+            64,
+            "description",
+            "Copy this value from the matching preview source result before apply. Required for OVERWRITE; detects destination changes since preview. Retain unchanged for retries."));
     return Map.of(
         "type",
         "array",
@@ -106,7 +133,7 @@ final class SourceChangeMcpSupport {
             "properties",
             source,
             "required",
-            List.copyOf(source.keySet()),
+            requiredSourceFields,
             "additionalProperties",
             false));
   }
