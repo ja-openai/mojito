@@ -8,6 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 it.each<[HistoryScope, string]>([
   [7, '/api/repositories/7/settings/history'],
   ['translation', '/api/translation-locales/history'],
+  [{ integrityConfigurationId: 7 }, '/api/integrity-checker-configurations/7/history'],
   ['generation', '/api/generation-excluded-locales/history'],
 ])('reads %s history with the requested cursor', async (scope, path) => {
   const page = { items: [], nextBeforeId: null };

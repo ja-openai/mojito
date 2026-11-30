@@ -10,6 +10,12 @@ import {
   updateRepositoryGenerationExclusionOverride,
 } from '../../api/generation-settings';
 import {
+  fetchIntegrityCheckerConfigurations,
+  fetchRepositoryIntegrityCheckers,
+  INTEGRITY_CONFIGURATIONS_QUERY_KEY,
+  updateRepositoryIntegrityCheckers,
+} from '../../api/integrity-checker-configurations';
+import {
   fetchRepositoryTargetLocales,
   fetchRepositoryTranslationContext,
   type RepositoryTranslationContextMode,
@@ -29,6 +35,7 @@ import { hasSameSet } from '../../utils/arraySelection';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
 import { ConfigurationHistory } from './ConfigurationHistory';
+import { IntegrityCheckerRules } from './IntegrityCheckerRules';
 import { SettingsActionsFooter } from './SettingsActionsFooter';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 import { TRANSLATION_CONTEXT_OPTIONS } from './translation-context-options';
@@ -195,6 +202,31 @@ function RepositorySettingsForm({
     (data) => localeList(data.overrideLocaleTags, data.effectiveLocaleTags),
     sameLocaleList,
   );
+  const checkerCatalog = useQuery({
+    queryKey: INTEGRITY_CONFIGURATIONS_QUERY_KEY,
+    queryFn: fetchIntegrityCheckerConfigurations,
+    enabled: repositoryId !== null,
+  });
+  const integrity = useRepositorySetting(
+    repositoryId,
+    'repository-integrity-checkers',
+    fetchRepositoryIntegrityCheckers,
+    updateRepositoryIntegrityCheckers,
+    (settings) => settings.configurationId,
+    Object.is,
+    () => {
+      void queryClient.invalidateQueries({ queryKey: INTEGRITY_CONFIGURATIONS_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: REPOSITORIES_QUERY_KEY });
+    },
+  );
+  const checkerOptions = (checkerCatalog.data?.configurations ?? []).map(({ id, name }) => ({
+    value: id,
+    label: name,
+  }));
+  const selectedRules =
+    integrity.value === null
+      ? integrity.query.data?.localRules
+      : checkerCatalog.data?.configurations.find((config) => config.id === integrity.value)?.rules;
   const repository = repositories.data?.find((item) => item.id === repositoryId);
   const sourceTag = targets.query.data?.sourceLocaleTag ?? repository?.sourceLocale?.bcp47Tag;
   function localeOptions(selected: string[], exclude?: string) {
@@ -219,6 +251,7 @@ function RepositorySettingsForm({
     { label: 'Translation locales', setting: targets },
     { label: 'Translation context', setting: context },
     { label: 'Generation exclusions', setting: exclusions },
+    { label: 'Integrity checkers', setting: integrity },
   ];
   const dirty = sections.some(({ setting }) => setting.dirty);
   const anySaving = sections.some(({ setting }) => setting.pending);
@@ -439,17 +472,56 @@ function RepositorySettingsForm({
                 </div>
                 <LoadStatus label="generation exclusions" queries={[exclusions.query]} />
               </section>
+              <section className="settings-card" aria-labelledby="repository-integrity-title">
+                <h2 id="repository-integrity-title">Integrity checkers</h2>
+                <p className="settings-hint">
+                  Choose a shared configuration to follow its rule changes. Choose
+                  repository-specific rules to use this repository’s own checks again.
+                </p>
+                <Link to="/settings/system/integrity-checkers">Manage checker configurations</Link>
+                <SingleSelectDropdown
+                  label="Checker configuration"
+                  options={checkerOptions}
+                  value={integrity.value ?? null}
+                  noneLabel="Repository-specific rules"
+                  placeholder={
+                    integrity.value === undefined
+                      ? 'Select configuration'
+                      : 'Repository-specific rules'
+                  }
+                  onChange={integrity.edit}
+                  disabled={
+                    !checkerCatalog.data || integrity.value === undefined || integrity.pending
+                  }
+                />
+                {selectedRules && <IntegrityCheckerRules rules={selectedRules} />}
+                <LoadStatus
+                  label="integrity checkers"
+                  queries={[integrity.query, checkerCatalog]}
+                />
+              </section>
               <ConfigurationHistory
+                configurationNames={
+                  new Map(checkerOptions.map((option) => [option.value, option.label]))
+                }
                 scope={repositoryId}
                 currentValues={{
                   targetLocaleTags: targets.value?.inherit ? null : targets.value?.tags,
                   contextMode: context.value,
+                  integrityConfigurationId: integrity.value,
                   generationExcludedLocaleTags: exclusions.value?.inherit
                     ? null
                     : exclusions.value?.tags,
                 }}
-                restoreDisabled={targetsDisabled || contextDisabled || exclusionsDisabled}
-                onRestore={({ targetLocaleTags, contextMode, generationExcludedLocaleTags }) => {
+                restoreDisabled={anySaving}
+                onRestore={({
+                  targetLocaleTags,
+                  contextMode,
+                  generationExcludedLocaleTags,
+                  integrityConfigurationId,
+                }) => {
+                  if (integrityConfigurationId !== undefined)
+                    integrity.edit(integrityConfigurationId);
                   if (targetLocaleTags !== undefined)
                     targets.edit(
                       localeList(targetLocaleTags, targets.query.data?.globalLocaleTags ?? []),

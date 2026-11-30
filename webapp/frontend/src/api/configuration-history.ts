@@ -1,10 +1,18 @@
+import type { IntegrityCheckerRule } from './integrity-checker-configurations';
 import type { RepositoryTranslationContextMode } from './repository-settings';
 
-export type HistoryScope = number | 'generation' | 'translation';
+export type HistoryScope =
+  | number
+  | 'generation'
+  | 'translation'
+  | { integrityConfigurationId: number };
 export type SettingsSnapshot = {
   targetLocaleTags?: string[] | null;
   contextMode?: RepositoryTranslationContextMode | null;
   generationExcludedLocaleTags?: string[] | null;
+  integrityConfigurationId?: number | null;
+  name?: string;
+  rules?: IntegrityCheckerRule[];
 };
 export type ConfigurationHistoryItem = {
   id: number;
@@ -22,16 +30,20 @@ export const configurationHistoryQueryKey = (scope: HistoryScope) =>
     ? ['configuration-history', 'repository', scope]
     : ['configuration-history', scope];
 
+function historyPath(scope: HistoryScope) {
+  if (typeof scope === 'object')
+    return `/api/integrity-checker-configurations/${scope.integrityConfigurationId}/history`;
+  if (typeof scope === 'number') return `/api/repositories/${scope}/settings/history`;
+  return scope === 'generation'
+    ? '/api/generation-excluded-locales/history'
+    : '/api/translation-locales/history';
+}
+
 export async function fetchConfigurationHistory(
   scope: HistoryScope,
   beforeId?: number,
 ): Promise<ConfigurationHistoryPage> {
-  const path =
-    typeof scope === 'number'
-      ? `/api/repositories/${scope}/settings/history`
-      : scope === 'generation'
-        ? '/api/generation-excluded-locales/history'
-        : '/api/translation-locales/history';
+  const path = historyPath(scope);
   const response = await fetch(beforeId === undefined ? path : `${path}?beforeId=${beforeId}`, {
     credentials: 'same-origin',
   });

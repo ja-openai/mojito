@@ -74,7 +74,7 @@ Repository settings
 -------------------
 
 - `/settings/system/repositories` is the admin entry point for repository configuration. It uses
-  one repository selector for translation locales, translation context, and file-generation exclusions.
+  one repository selector for translation locales, translation context, file-generation exclusions, and integrity checkers.
   One Save changes button submits edited sections. If a section fails, its edits stay in the draft
   for retry. Switching repositories prompts before discarding an unsaved draft.
 - `/settings/system/translation-locales` holds the global target locale list. Repository settings
@@ -87,3 +87,6 @@ Repository settings
   the inheritance choice and tags to its `/override` endpoint. The source locale, retained targets' inheritance and partial-translation
   flags, integrity checkers, and generation exclusions are preserved. New targets inherit from
   the source and require full translation. Removing a parent needed by a retained child is rejected.
+- `/settings/system/integrity-checkers` lists the named checker configurations. Open a name
+  to edit its rules and see which repositories use it. Repository settings saves the selection.
+  Its history records links and unlinks. The configuration editor’s history records rule and name changes.

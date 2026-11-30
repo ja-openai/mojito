@@ -5,10 +5,17 @@ categories: guides
 permalink: /docs/guides/integrity-checkers/
 ---
 
-In this guide, let's go over the integrity checkers in {{ site.mojito_green }} in detail.  Integrity checkers perform checks on the translations against the source strings and reject the translations with errors.  This prevents translations with errors from being used in localized resource files which can lead to build faiilure or errors in application.
+Integrity checkers compare translations with their source strings. Each rule pairs a file extension with a checker. A repository can use its own rules or a named configuration shared with other repositories.
 
+### Shared configurations
 
-We use `mojito-cli` to configure integrity checkers in a repository.  Integrity checkers can be configured when you create and update repository in {{ site.mojito_green }} with `-it` parameter.  You can set integrity checker for each file extension of resource files.  For example, `-it resw:COMPOSITE_FORMAT,xlf:PRINTF_LIKE`.
+In **System settings → Integrity checker configurations**, create a configuration and add its rules. In **Repository settings**, select the configuration and save. Each linked repository uses the shared rules on its next check. Selecting an empty configuration runs zero checks. Switching back to repository rules restores the repository's own rules.
+
+The configuration editor lists the repositories that will be affected by an edit. Its history shows changes to the name and rules. Repository history shows when the selected configuration changed. To undo an edit, restore the previous values to the draft, review them, and save.
+
+### Repository rules
+
+Use `-it` with `mojito repo-create` or `mojito repo-update` to set a repository's own rules. If the repository uses a shared configuration, switch back to repository rules before changing them with `-it`. Run `mojito repo-view -n MyRepo` to see which rules are in effect.
 
 ```bash
     mojito repo-create -n MyRepo -it "properties:MESSAGE_FORMAT" -l de-DE es-ES

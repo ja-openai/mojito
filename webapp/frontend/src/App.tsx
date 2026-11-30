@@ -40,6 +40,10 @@ import { AdminBlobCleanupPage } from './page/settings/AdminBlobCleanupPage';
 import { AdminGlobalLocaleSettingsPage } from './page/settings/AdminGlobalLocaleSettingsPage';
 import { AdminGlossaryDetailPage } from './page/settings/AdminGlossaryDetailPage';
 import { AdminGlossaryWorkflowPage } from './page/settings/AdminGlossaryWorkflowPage';
+import {
+  AdminIntegrityCheckerConfigurationEditPage,
+  AdminIntegrityCheckerConfigurationsPage,
+} from './page/settings/AdminIntegrityCheckerConfigurationsPage';
 import { AdminJsonConfigLocalizationPage } from './page/settings/AdminJsonConfigLocalizationPage';
 import { AdminLinguistTimeSpentPage } from './page/settings/AdminLinguistTimeSpentPage';
 import { AdminRepositorySettingsPage } from './page/settings/AdminRepositorySettingsPage';
@@ -269,6 +273,18 @@ export function App() {
               element={<AdminGlobalLocaleSettingsPage setting="generation" />}
             />
             <Route path="/settings/system/repositories" element={<AdminRepositorySettingsPage />} />
+            <Route
+              path="/settings/system/integrity-checkers"
+              element={<AdminIntegrityCheckerConfigurationsPage />}
+            />
+            <Route
+              path="/settings/system/integrity-checkers/new"
+              element={<AdminIntegrityCheckerConfigurationEditPage />}
+            />
+            <Route
+              path="/settings/system/integrity-checkers/:configurationId"
+              element={<AdminIntegrityCheckerConfigurationEditPage />}
+            />
             <Route
               path="/settings/system/translation-locales"
               element={<AdminGlobalLocaleSettingsPage setting="translation" />}

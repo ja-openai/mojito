@@ -9,42 +9,67 @@ import {
 } from '../../api/configuration-history';
 import { Modal } from '../../components/Modal';
 import { formatLocalDateTime } from '../../utils/dateTime';
+import { TRANSLATION_CONTEXT_OPTIONS } from './translation-context-options';
 
 const fieldLabels = {
   targetLocaleTags: 'Translation locale override',
   contextMode: 'Translation context',
+  integrityConfigurationId: 'Integrity checker configuration',
+  name: 'Configuration name',
+  rules: 'Checker rules',
   generationExcludedLocaleTags: 'Generation exclusion override',
 };
 function describeSetting(
   field: keyof SettingsSnapshot,
-  value: SettingsSnapshot[keyof SettingsSnapshot],
+  values: SettingsSnapshot,
+  configurationNames?: ReadonlyMap<number, string>,
 ) {
-  if (value === undefined) return 'Not recorded';
-  if (Array.isArray(value)) return value.join(', ') || 'None';
-  if (value === null) {
-    if (field === 'contextMode') return 'No override (use global setting)';
-    return field === 'generationExcludedLocaleTags'
-      ? 'Use global exclusions'
-      : 'Use global locales';
+  if (values[field] === undefined) return 'Not recorded';
+  switch (field) {
+    case 'name':
+      return values.name;
+    case 'rules':
+      return (
+        values.rules
+          ?.map(
+            (rule) => `${rule.assetExtension || '(no extension)'} — ${rule.integrityCheckerType}`,
+          )
+          .join(', ') || 'No configured checkers'
+      );
+    case 'integrityConfigurationId': {
+      const id = values.integrityConfigurationId;
+      return id == null
+        ? 'Repository-specific rules'
+        : (configurationNames?.get(id) ?? `Configuration #${id}`);
+    }
+    case 'targetLocaleTags':
+      return values.targetLocaleTags === null
+        ? 'Use global locales'
+        : values.targetLocaleTags?.join(', ') || 'None';
+    case 'generationExcludedLocaleTags':
+      return values.generationExcludedLocaleTags === null
+        ? 'Use global exclusions'
+        : values.generationExcludedLocaleTags?.join(', ') || 'None';
+    case 'contextMode':
+      return (
+        TRANSLATION_CONTEXT_OPTIONS.find((option) => option.value === values.contextMode)?.label ??
+        'No override (use global setting)'
+      );
   }
-  return {
-    USAGES: 'Shared usage paths within this asset',
-    ASSET: 'Same asset',
-    ID_PREFIX: 'Shared ID prefix within this asset',
-    NONE: 'No related strings',
-  }[value];
 }
 
 function SettingsDiff({
   before,
   after,
   scope,
+  configurationNames,
   preview = false,
 }: {
   preview?: boolean;
   before: SettingsSnapshot;
   after: SettingsSnapshot;
   scope: HistoryScope;
+  configurationNames?: ReadonlyMap<number, string>;
 }) {
   const fields = Object.keys(after) as (keyof SettingsSnapshot)[];
   return (
@@ -70,8 +95,8 @@ function SettingsDiff({
                     ? 'Global generation exclusions'
                     : fieldLabels[field]}
               </th>
-              <td>{describeSetting(field, before[field])}</td>
-              <td>{describeSetting(field, after[field])}</td>
+              <td>{describeSetting(field, before, configurationNames)}</td>
+              <td>{describeSetting(field, after, configurationNames)}</td>
             </tr>
           ))}
         </tbody>
@@ -82,11 +107,13 @@ function SettingsDiff({
 
 export function ConfigurationHistory({
   scope,
+  configurationNames,
   currentValues,
   onRestore,
   restoreDisabled,
 }: {
   scope: HistoryScope;
+  configurationNames?: ReadonlyMap<number, string>;
   currentValues: SettingsSnapshot;
   onRestore: (values: SettingsSnapshot) => void;
   restoreDisabled: boolean;
@@ -116,6 +143,14 @@ export function ConfigurationHistory({
   const items = history.data?.pages.flatMap((page) => page.items) ?? [];
   const review = items.find((item) => item.id === reviewId);
   const values = review?.before;
+  function canRestore(previous: SettingsSnapshot) {
+    return (
+      !restoreDisabled &&
+      (Object.keys(previous) as (keyof SettingsSnapshot)[]).every(
+        (field) => currentValues[field] !== undefined,
+      )
+    );
+  }
   return (
     <>
       <div className="settings-actions">
@@ -189,7 +224,13 @@ export function ConfigurationHistory({
                     Inherited settings will use the current global list.
                   </p>
                 )}
-              <SettingsDiff before={currentValues} after={values} scope={scope} preview />
+              <SettingsDiff
+                before={currentValues}
+                after={values}
+                scope={scope}
+                configurationNames={configurationNames}
+                preview
+              />
               <div className="settings-actions">
                 <button
                   type="button"
@@ -201,7 +242,7 @@ export function ConfigurationHistory({
                 <button
                   type="button"
                   className="settings-button settings-button--primary"
-                  disabled={restoreDisabled}
+                  disabled={!canRestore(values)}
                   onClick={() => {
                     onRestore(values);
                     close();
@@ -246,15 +287,22 @@ export function ConfigurationHistory({
                   <p className="settings-hint">
                     <time dateTime={item.createdDate}>{formatLocalDateTime(item.createdDate)}</time>
                   </p>
-                  <SettingsDiff before={item.before} after={item.after} scope={scope} />
-                  <button
-                    type="button"
-                    className="settings-button settings-button--ghost"
-                    disabled={restoreDisabled}
-                    onClick={() => setReviewId(item.id)}
-                  >
-                    Restore previous values
-                  </button>
+                  <SettingsDiff
+                    before={item.before}
+                    after={item.after}
+                    scope={scope}
+                    configurationNames={configurationNames}
+                  />
+                  {Object.keys(item.before).length > 0 && (
+                    <button
+                      type="button"
+                      className="settings-button settings-button--ghost"
+                      disabled={!canRestore(item.before)}
+                      onClick={() => setReviewId(item.id)}
+                    >
+                      Restore previous values
+                    </button>
+                  )}
                 </section>
               ))}
               {history.hasNextPage && !history.isFetchNextPageError && (

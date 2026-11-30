@@ -9,6 +9,11 @@ import {
   fetchRepositoryGenerationExclusions,
   updateRepositoryGenerationExclusionOverride,
 } from '../../api/generation-settings';
+import {
+  fetchIntegrityCheckerConfigurations,
+  fetchRepositoryIntegrityCheckers,
+  updateRepositoryIntegrityCheckers,
+} from '../../api/integrity-checker-configurations';
 import { fetchLocales } from '../../api/locales';
 import { fetchRepositories } from '../../api/repositories';
 import {
@@ -36,6 +41,13 @@ vi.mock('../../api/generation-settings', () => ({
   fetchRepositoryGenerationExclusions: vi.fn(),
   updateRepositoryGenerationExclusionOverride: vi.fn(),
 }));
+vi.mock(import('../../api/integrity-checker-configurations'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchIntegrityCheckerConfigurations: vi.fn(),
+  fetchRepositoryIntegrityCheckers: vi.fn(),
+  updateRepositoryIntegrityCheckers: vi.fn(),
+}));
+const localRules = [{ assetExtension: 'xml', integrityCheckerType: 'MESSAGE_FORMAT' }];
 const defaultContext: RepositoryTranslationContext = {
   overrideMode: null,
   defaultMode: 'USAGES',
@@ -122,6 +134,24 @@ describe('AdminRepositorySettingsPage', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     currentRole = 'ROLE_ADMIN';
+    vi.mocked(fetchIntegrityCheckerConfigurations).mockResolvedValue({
+      configurations: [{ id: 4, name: 'No checks', rules: [], repositoryIds: [] }],
+      checkerTypes: ['MESSAGE_FORMAT'],
+    });
+    vi.mocked(fetchRepositoryIntegrityCheckers).mockResolvedValue({
+      configurationId: null,
+      configurationName: null,
+      localRules,
+      effectiveRules: localRules,
+    });
+    vi.mocked(updateRepositoryIntegrityCheckers).mockImplementation((_id, configurationId) =>
+      Promise.resolve({
+        configurationId,
+        configurationName: configurationId === null ? null : 'No checks',
+        localRules,
+        effectiveRules: configurationId === null ? localRules : [],
+      }),
+    );
     vi.mocked(fetchRepositoryTranslationContext).mockResolvedValue(defaultContext);
     vi.mocked(updateRepositoryTranslationContext).mockImplementation((_id, overrideMode) =>
       Promise.resolve({ ...defaultContext, overrideMode }),
@@ -147,7 +177,51 @@ describe('AdminRepositorySettingsPage', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('restores a previous target override and preserves the unsaved context', async () => {
+  it('uses the shared Save to select an empty configuration and restores local checks from history', async () => {
+    vi.spyOn(history, 'fetchConfigurationHistory').mockResolvedValue({
+      items: [
+        {
+          id: 9,
+          createdDate: '2026-01-10T12:00:00Z',
+          before: { integrityConfigurationId: null },
+          after: { integrityConfigurationId: 4 },
+        },
+      ],
+      nextBeforeId: null,
+    });
+    await loadedPage();
+    const picker = screen.getByRole('button', { name: 'Checker configuration' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    expect(screen.getByText('MESSAGE_FORMAT', { exact: false })).toBeVisible();
+    await userEvent.click(picker);
+    await userEvent.click(screen.getByRole('button', { name: 'No checks' }));
+    expect(screen.getByText('No configured checkers.')).toBeVisible();
+    expect(updateRepositoryIntegrityCheckers).not.toHaveBeenCalled();
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(saveButton()).toBeDisabled());
+    expect(updateRepositoryIntegrityCheckers).toHaveBeenCalledExactlyOnceWith(7, 4);
+    await chooseContext('Same asset');
+    await userEvent.click(screen.getByRole('button', { name: 'View history' }));
+    const changes = await screen.findByRole('table', { name: 'Configuration changes' });
+    expect(changes).toHaveTextContent('Repository-specific rules');
+    expect(changes).toHaveTextContent('No checks');
+    await userEvent.click(screen.getByRole('button', { name: 'Restore previous values' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Use these values' }));
+    expect(picker).toHaveTextContent('Repository-specific rules');
+    expect(screen.getByText('MESSAGE_FORMAT', { exact: false })).toBeVisible();
+    expect(updateRepositoryIntegrityCheckers).toHaveBeenCalledTimes(1);
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(saveButton()).toBeDisabled());
+    expect(updateRepositoryIntegrityCheckers).toHaveBeenLastCalledWith(7, null);
+    expect(updateRepositoryTranslationContext).toHaveBeenCalledExactlyOnceWith(7, 'ASSET');
+    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
+    expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
+  });
+
+  it('restores a target override while context has a draft and checker settings are unavailable', async () => {
+    vi.mocked(fetchRepositoryIntegrityCheckers).mockRejectedValue(
+      new Error('Checkers unavailable'),
+    );
     vi.spyOn(history, 'fetchConfigurationHistory').mockResolvedValue({
       items: [
         {
