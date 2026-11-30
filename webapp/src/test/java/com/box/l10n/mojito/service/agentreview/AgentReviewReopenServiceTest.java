@@ -19,6 +19,7 @@ import com.box.l10n.mojito.service.review.feedback.ReviewerFeedback;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.team.TeamService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.test.ThreadBoundTransactionAdvice;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
@@ -32,6 +33,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 public class AgentReviewReopenServiceTest {
+  private final TMTextUnitRevisionService revisions = mock(TMTextUnitRevisionService.class);
   private final AgentReviewProposalRepository proposals = mock(AgentReviewProposalRepository.class);
   private final AgentReviewFeedbackRepository feedback = mock(AgentReviewFeedbackRepository.class);
   private final ReviewProjectTextUnitRepository rows = mock(ReviewProjectTextUnitRepository.class);
@@ -55,6 +57,7 @@ public class AgentReviewReopenServiceTest {
 
   @Before
   public void setup() {
+    when(revisions.watch(any(), any())).thenReturn(true);
     when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
     transactionAdvice = new ThreadBoundTransactionAdvice(transactions);
     SecurityContextHolder.getContext()
@@ -103,7 +106,7 @@ public class AgentReviewReopenServiceTest {
     incident.setStatus(TranslationIncidentStatus.CLOSED);
     when(incidents.findById(30L)).thenReturn(Optional.of(incident));
     when(rows.findById(8L)).thenReturn(Optional.of(row));
-    when(currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(3L, 9L)).thenReturn(currentRow);
+    when(currentVariants.findByLocale_IdAndTmTextUnit_Id(3L, 9L)).thenReturn(currentRow);
     when(proposals.findById(anyLong()))
         .thenAnswer(call -> Optional.ofNullable(stored.get(call.getArgument(0))));
     when(proposals.findForUpdateById(anyLong()))
@@ -160,7 +163,8 @@ public class AgentReviewReopenServiceTest {
             users,
             teams,
             entityManager,
-            new ObjectMapper());
+            new ObjectMapper(),
+            revisions);
   }
 
   @After

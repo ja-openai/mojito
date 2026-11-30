@@ -6,9 +6,9 @@ import com.box.l10n.mojito.entity.TMTextUnitVariantComment;
 import com.box.l10n.mojito.service.tm.AddTMTextUnitCurrentVariantResult;
 import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantCommentService;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,6 +29,7 @@ public class BadTranslationMutationService {
       Long auditCommentId,
       boolean updatedCurrentVariant) {}
 
+  private final TMTextUnitRevisionService revisions;
   private final TMService tmService;
   private final TMTextUnitVariantCommentService tmTextUnitVariantCommentService;
   private final EntityManager entityManager;
@@ -38,7 +39,9 @@ public class BadTranslationMutationService {
       TMService tmService,
       TMTextUnitVariantCommentService tmTextUnitVariantCommentService,
       EntityManager entityManager,
-      TMTextUnitCurrentVariantRepository currentVariants) {
+      TMTextUnitCurrentVariantRepository currentVariants,
+      TMTextUnitRevisionService revisions) {
+    this.revisions = revisions;
     this.tmService = Objects.requireNonNull(tmService);
     this.tmTextUnitVariantCommentService = Objects.requireNonNull(tmTextUnitVariantCommentService);
     this.entityManager = Objects.requireNonNull(entityManager);
@@ -57,23 +60,20 @@ public class BadTranslationMutationService {
       throw new IllegalArgumentException("Candidate cannot be rejected");
     }
 
-    // Match guarded editor/review saves: lock the stable parent before the current translation.
-    // Refresh after waiting so a concurrent correction cannot be replaced by the incident snapshot.
-    var unit =
-        entityManager.find(
-            TMTextUnit.class, candidate.tmTextUnitId(), LockModeType.PESSIMISTIC_WRITE);
+    boolean firstWatch = revisions.watch(candidate.tmTextUnitId(), locale.id());
+    var unit = entityManager.find(TMTextUnit.class, candidate.tmTextUnitId());
     if (unit == null) {
       throw staleCandidate();
     }
-    entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
+    if (firstWatch) entityManager.refresh(unit);
     var current =
-        currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(
-            locale.id(), candidate.tmTextUnitId());
+        currentVariants.findByLocale_IdAndTmTextUnit_Id(locale.id(), candidate.tmTextUnitId());
     if (current == null) {
       throw staleCandidate();
     }
-    entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
+    if (firstWatch) entityManager.refresh(current);
     var variant = current.getTmTextUnitVariant();
+    if (firstWatch && variant != null) entityManager.refresh(variant);
     if (variant == null
         || !Objects.equals(current.getId(), candidate.tmTextUnitCurrentVariantId())
         || !Objects.equals(variant.getId(), candidate.tmTextUnitVariantId())

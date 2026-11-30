@@ -90,6 +90,7 @@ type TextUnitDetailPageViewProps = {
   autoFocus?: boolean;
   isSearchEnabled: boolean;
   onBack: () => void;
+  onPrepareSourceChange?: () => void;
   backLabel?: string;
   openInWorkbench?: boolean;
   editorInfo: {
@@ -219,6 +220,7 @@ export function TextUnitDetailPageView({
   autoFocus = true,
   isSearchEnabled,
   onBack,
+  onPrepareSourceChange,
   backLabel = 'Back to workbench',
   openInWorkbench = false,
   editorInfo,
@@ -478,7 +480,21 @@ export function TextUnitDetailPageView({
             ) : null}
           </div>
           <div className="review-project-page__header-group review-project-page__header-group--stats" />
-          <div className="review-project-page__header-group review-project-page__header-group--meta" />
+          <div className="review-project-page__header-group review-project-page__header-group--meta">
+            {onPrepareSourceChange && (
+              <button
+                type="button"
+                className="modal__button"
+                disabled={editorInfo.isDirty || editorInfo.isSaving || editorInfo.isDeleting}
+                title={
+                  editorInfo.isDirty ? 'Save or discard your translation edits first' : undefined
+                }
+                onClick={onPrepareSourceChange}
+              >
+                Prepare source change
+              </button>
+            )}
+          </div>
         </div>
       </header>
 

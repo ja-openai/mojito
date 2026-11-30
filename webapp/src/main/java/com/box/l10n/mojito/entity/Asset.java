@@ -55,6 +55,17 @@ import org.springframework.data.annotation.CreatedBy;
     })
 public class Asset extends AuditableEntity {
 
+  @jakarta.persistence.Version
+  @jakarta.persistence.Column(name = "row_version", nullable = false)
+  @org.hibernate.annotations.ColumnDefault("0")
+  @org.hibernate.envers.NotAudited
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  private long rowVersion;
+
+  public long getRowVersion() {
+    return rowVersion;
+  }
+
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "repository_id", foreignKey = @ForeignKey(name = "FK__ASSET__REPOSITORY__ID"))
   @JsonView(View.AssetSummary.class)

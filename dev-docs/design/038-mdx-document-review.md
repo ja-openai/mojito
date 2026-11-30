@@ -536,8 +536,8 @@ side panel; **Edit inline** returns to the compact editor without clearing its
 conversation or cursor selection. The repository/branch/asset/language/search URL stays
 in place. It reuses ordinary validation, save permissions, and the existing save
 API. Text-unit detail editors send an explicit `expectedVariantId`, including null
-for an untranslated baseline. The server compares that baseline and writes under
-the same parent/current lock order as candidate imports. A conflict returns 409;
+for an untranslated baseline. The server compares that baseline and validates the same
+per-source/locale optimistic revision used by candidate imports at commit. A conflict returns 409;
 the editor retains the draft and refreshes current data so Reset can adopt it.
 Exact feedback retries use the existing receipt before checking the baseline.
 Legacy callers that omit the field retain their existing save semantics; extending

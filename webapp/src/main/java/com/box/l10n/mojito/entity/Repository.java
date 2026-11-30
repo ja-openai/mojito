@@ -51,6 +51,17 @@ import org.springframework.data.annotation.CreatedBy;
     })
 public class Repository extends AuditableEntity {
 
+  @jakarta.persistence.Version
+  @jakarta.persistence.Column(name = "row_version", nullable = false)
+  @org.hibernate.annotations.ColumnDefault("0")
+  @org.hibernate.envers.NotAudited
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  private long rowVersion;
+
+  public long getRowVersion() {
+    return rowVersion;
+  }
+
   public static final int NAME_MAX_LENGTH = 255;
 
   @Basic(optional = false)

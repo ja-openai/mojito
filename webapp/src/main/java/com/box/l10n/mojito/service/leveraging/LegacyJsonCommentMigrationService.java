@@ -49,7 +49,7 @@ public class LegacyJsonCommentMigrationService {
   @Autowired TMTextUnitVariantLeveragingService tmTextUnitVariantLeveragingService;
 
   /**
-   * Copies each current legacy translation while holding the corrected locale row lock. Existing
+   * Copies each current legacy translation under the corrected locale optimistic revision. Existing
    * corrected translations are replaceable only when their current variant was itself leveraged
    * from this legacy text unit; a human edit creates a new variant without that provenance.
    */
@@ -63,7 +63,7 @@ public class LegacyJsonCommentMigrationService {
 
     for (TextUnitDTO source : translatedVariants(legacyTmTextUnitId)) {
       TMTextUnitCurrentVariant current =
-          updatePolicies.lockCurrent(destinationTmTextUnitId, source.getLocaleId());
+          updatePolicies.readCurrentForWrite(destinationTmTextUnitId, source.getLocaleId());
       if (!isMissingOrLeveragedFromLegacy(current, legacyTmTextUnitId)) {
         logger.debug(
             "Preserve corrected JSON translation without matching legacy provenance, text unit: {}, locale: {}",

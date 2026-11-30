@@ -14,6 +14,7 @@ import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.team.TeamRepository;
 import com.box.l10n.mojito.service.team.TeamService;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -60,6 +61,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AgentReviewService {
   private static final Logger logger = LoggerFactory.getLogger(AgentReviewService.class);
+  private final TMTextUnitRevisionService revisions;
   private final AgentReviewRunRepository runs;
   private final AgentReviewProposalRepository proposals;
   private final AgentReviewFeedbackRepository feedback;
@@ -93,7 +95,9 @@ public class AgentReviewService {
       AgentReviewArtifactStore artifacts,
       ObjectMapper mapper,
       EntityManager entityManager,
-      PlatformTransactionManager transactionManager) {
+      PlatformTransactionManager transactionManager,
+      TMTextUnitRevisionService revisions) {
+    this.revisions = revisions;
     this.runs = runs;
     this.proposals = proposals;
     this.feedback = feedback;
@@ -345,16 +349,7 @@ public class AgentReviewService {
                       p.getDisposition() == Disposition.OPEN
                           && p.getReviewProjectTextUnitId() == null)
               .toList();
-      drafts.stream()
-          .map(AgentReviewProposal::getTmTextUnitId)
-          .distinct()
-          .sorted()
-          .forEach(
-              id ->
-                  textUnits
-                      .findById(id)
-                      .ifPresent(
-                          unit -> entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE)));
+      drafts.forEach(draft -> revisions.watch(draft.getTmTextUnitId(), draft.getLocaleId()));
       drafts.forEach(AgentReviewProposal::releaseActiveIntakeFingerprint);
     }
     run.setStatus(
@@ -869,9 +864,10 @@ public class AgentReviewService {
           !request.producerIdentity().equals(request.verifierIdentity()),
           "A separate verifier identity is required");
     }
+    boolean firstWatch = revisions.watch(request.tmTextUnitId(), group.localeId());
     TMTextUnit unit =
         textUnits.findById(request.tmTextUnitId()).orElseThrow(() -> bad("String does not exist"));
-    entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
+    if (firstWatch) entityManager.refresh(unit);
     require(
         Objects.equals(unit.getAsset().getRepository().getId(), group.repositoryId()),
         "String repository changed");
@@ -890,6 +886,7 @@ public class AgentReviewService {
           variants
               .findById(request.baselineVariantId())
               .orElseThrow(() -> bad("Baseline variant does not exist"));
+      if (firstWatch) entityManager.refresh(variant);
       require(
           Objects.equals(variant.getTmTextUnit().getId(), request.tmTextUnitId())
               && Objects.equals(variant.getLocale().getId(), group.localeId()),

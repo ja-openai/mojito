@@ -13,10 +13,10 @@ import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitIntegrityCheckService;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.translationintegrity.TranslationIntegrityDisposition;
 import com.box.l10n.mojito.translationintegrity.messageformat.Mf2TranslationIntegrityEvaluator;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
@@ -31,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Fill missing targets only, preserving human work under concurrent imports and editor saves. */
 @Service
 public class ContentTranslationCandidateService {
+  private final TMTextUnitRevisionService revisions;
   private final UserService users;
   private final RepositoryLocaleRepository locales;
   private final EntityManager entityManager;
@@ -46,7 +47,9 @@ public class ContentTranslationCandidateService {
       TMTextUnitCurrentVariantRepository currents,
       ContentTranslationCandidateQueries queries,
       TMTextUnitIntegrityCheckService integrity,
-      TMService tm) {
+      TMService tm,
+      TMTextUnitRevisionService revisions) {
+    this.revisions = revisions;
     this.users = users;
     this.locales = locales;
     this.entityManager = entityManager;
@@ -84,13 +87,11 @@ public class ContentTranslationCandidateService {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Select a configured target locale");
 
-    // Same parent-before-current order as Workbench feedback. Variant/current inserts also
-    // acquire a parent lock through their foreign keys, closing the absent-current-row race.
-    var unit =
-        entityManager.find(
-            TMTextUnit.class, request.tmTextUnitId(), LockModeType.PESSIMISTIC_WRITE);
+    // Guard an absent target as well as an existing one without locking the source parent.
+    boolean firstWatch = revisions.watch(request.tmTextUnitId(), request.localeId());
+    var unit = entityManager.find(TMTextUnit.class, request.tmTextUnitId());
     if (unit == null) throw conflict("Source text unit no longer exists");
-    entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
+    if (firstWatch) entityManager.refresh(unit);
     var asset = unit.getAsset();
     if (asset == null
         || !Objects.equals(asset.getId(), request.assetId())
@@ -102,8 +103,8 @@ public class ContentTranslationCandidateService {
         || !Objects.equals(unit.getContent(), request.expectedSource()))
       throw conflict("Source identity changed; refresh candidates");
     var current =
-        currents.findForUpdateByLocaleIdAndTmTextUnitId(request.localeId(), request.tmTextUnitId());
-    if (current != null) entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
+        currents.findByLocale_IdAndTmTextUnit_Id(request.localeId(), request.tmTextUnitId());
+    if (firstWatch && current != null) entityManager.refresh(current);
     if (current != null || queries.hasTargetHistory(request.tmTextUnitId(), request.localeId()))
       throw conflict("A translation or translation history already exists; review it instead");
     var extraction =

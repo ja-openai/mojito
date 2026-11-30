@@ -3,6 +3,10 @@ package com.box.l10n.mojito.service.translation;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.Locale;
@@ -26,27 +30,36 @@ import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.AddTMTextUnitCurrentVariantResult;
 import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitIntegrityCheckService;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
+import com.box.l10n.mojito.service.tm.TMTextUnitUpdatePolicyService;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantRepository;
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.Correction;
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.ItemResult;
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.Outcome;
+import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeMetadataGuard;
 import com.box.l10n.mojito.test.TestIdWatcher;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeoutException;
 import org.junit.Rule;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+// HSQL's default table locks would block repository reads through the retained locale identity
+// lock. Isolate these races in MVCC so metadata changes can commit between validation and fencing.
+@TestPropertySource(
+    properties =
+        "spring.datasource.url=jdbc:hsqldb:mem:guarded-correction-concurrency;hsqldb.tx=mvcc")
 public class GuardedTranslationCorrectionTransactionServiceDbTest extends ServiceTestBase {
 
   private static final String OLD_TARGET = "ancien";
@@ -70,6 +83,10 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
   @Autowired private UserRepository userRepository;
   @Autowired private PlatformTransactionManager transactionManager;
   @Autowired private GuardedTranslationCorrectionTransactionService transactionService;
+  @Autowired private TMTextUnitUpdatePolicyService updatePolicies;
+  @Autowired private TMTextUnitRevisionService revisions;
+  @Autowired private TMTextUnitIntegrityCheckService integrityChecks;
+  @Autowired private SourceChangeMetadataGuard metadata;
 
   @Test
   public void appliesAndVerifiesTheDurablyStoredCurrentVariant() throws Exception {
@@ -146,12 +163,10 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
   }
 
   @Test
-  public void waitsForConcurrentWriterThenConflictsWithoutOverwritingItsTranslation()
-      throws Exception {
+  public void concurrentWriterLosesRevisionRaceWithoutOverwritingCorrection() throws Exception {
     Fixture fixture = createFixture();
-    CountDownLatch writerLockHeld = new CountDownLatch(1);
+    CountDownLatch writerRead = new CountDownLatch(1);
     CountDownLatch releaseWriter = new CountDownLatch(1);
-    CountDownLatch correctionStarted = new CountDownLatch(1);
     ExecutorService executor = Executors.newFixedThreadPool(2);
     Future<Long> writerFuture = null;
     Future<ItemResult> correctionFuture = null;
@@ -163,21 +178,18 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
                   requiresNewTransaction()
                       .execute(
                           ignored -> {
-                            entityManager.lock(
-                                entityManager.find(TMTextUnit.class, fixture.tmTextUnitId()),
-                                LockModeType.PESSIMISTIC_WRITE);
-                            TMTextUnitCurrentVariant locked =
-                                currentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
-                                    fixture.localeId(), fixture.tmTextUnitId());
-                            writerLockHeld.countDown();
+                            TMTextUnitCurrentVariant baseline =
+                                updatePolicies.readCurrentForWrite(
+                                    fixture.tmTextUnitId(), fixture.localeId());
+                            writerRead.countDown();
                             await(releaseWriter);
 
                             User operator =
                                 userRepository.findById(fixture.operatorUserId()).orElseThrow();
-                            TMTextUnitVariant previous = locked.getTmTextUnitVariant();
+                            TMTextUnitVariant previous = baseline.getTmTextUnitVariant();
                             AddTMTextUnitCurrentVariantResult writeResult =
                                 tmService.addTMTextUnitCurrentVariantWithResult(
-                                    locked,
+                                    baseline,
                                     fixture.tmId(),
                                     fixture.assetId(),
                                     fixture.tmTextUnitId(),
@@ -194,98 +206,128 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
                                 .getId();
                           }));
 
-      assertThat(writerLockHeld.await(5, SECONDS)).isTrue();
+      assertThat(writerRead.await(5, SECONDS)).isTrue();
       correctionFuture =
           executor.submit(
-              () -> {
-                correctionStarted.countDown();
-                return transactionService.apply(0, fixture.correction(), fixture.operatorUserId());
-              });
-      assertThat(correctionStarted.await(5, SECONDS)).isTrue();
-
-      Future<ItemResult> blockedCorrection = correctionFuture;
-      assertThatThrownBy(() -> blockedCorrection.get(1, SECONDS))
-          .isInstanceOf(TimeoutException.class);
-
+              () -> transactionService.apply(0, fixture.correction(), fixture.operatorUserId()));
+      // An earlier optimistic read does not hold the source or current row hostage.
+      ItemResult correction = correctionFuture.get(5, SECONDS);
+      assertThat(correction.outcome()).isEqualTo(Outcome.APPLIED);
       releaseWriter.countDown();
-      Long writerVariantId = writerFuture.get(5, SECONDS);
-      ItemResult result = correctionFuture.get(5, SECONDS);
-
-      assertThat(result.outcome()).isEqualTo(Outcome.CONFLICT);
-      assertThat(result.code()).isEqualTo("CURRENT_VARIANT_ID_MISMATCH");
-      assertThat(result.stored()).isNull();
-      assertThat(result.verification().readAfterWrite()).isFalse();
-      assertThat(result.verification().verified()).isFalse();
+      Future<Long> staleWriter = writerFuture;
+      assertThatThrownBy(() -> staleWriter.get(5, SECONDS))
+          .hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
 
       TMTextUnitCurrentVariant stored =
           currentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
               fixture.localeId(), fixture.tmTextUnitId());
-      assertThat(stored.getTmTextUnitVariant().getId()).isEqualTo(writerVariantId);
-      assertThat(stored.getTmTextUnitVariant().getContent()).isEqualTo(NEWER_TRANSLATOR_TARGET);
+      assertThat(stored.getTmTextUnitVariant().getId()).isEqualTo(correction.stored().variantId());
+      assertThat(stored.getTmTextUnitVariant().getContent()).isEqualTo(CORRECTION_TARGET);
       assertThat(
               variantRepository.findAllByTmTextUnit_IdAndLocale_IdOrderByCreatedDateDesc(
                   fixture.tmTextUnitId(), fixture.localeId()))
           .extracting(TMTextUnitVariant::getContent)
-          .doesNotContain(CORRECTION_TARGET);
+          .doesNotContain(NEWER_TRANSLATOR_TARGET);
     } finally {
       releaseWriter.countDown();
-      if (writerFuture != null) {
-        writerFuture.cancel(true);
-      }
-      if (correctionFuture != null) {
-        correctionFuture.cancel(true);
-      }
+      if (writerFuture != null) writerFuture.cancel(true);
+      if (correctionFuture != null) correctionFuture.cancel(true);
       executor.shutdownNow();
       assertThat(executor.awaitTermination(5, SECONDS)).isTrue();
     }
   }
 
   @Test
-  public void waitsForConcurrentRepositoryRenameThenConflictsWithoutWriting() throws Exception {
+  public void concurrentRepositoryRenameRollsBackAtReadAfterWriteVerification() throws Exception {
+    assertRepositoryMetadataChangeRollsBack(false);
+  }
+
+  @Test
+  public void concurrentSourceLocaleChangeRollsBackAtFinalMetadataFence() throws Exception {
+    assertRepositoryMetadataChangeRollsBack(true);
+  }
+
+  private void assertRepositoryMetadataChangeRollsBack(boolean changeSourceLocale)
+      throws Exception {
     Fixture fixture = createFixture();
-    CountDownLatch renameFlushed = new CountDownLatch(1);
-    CountDownLatch releaseRename = new CountDownLatch(1);
-    CountDownLatch correctionStarted = new CountDownLatch(1);
-    ExecutorService executor = Executors.newFixedThreadPool(2);
-    Future<String> renameFuture = null;
+    Locale replacementSourceLocale = localeService.findByBcp47Tag("de-DE");
+    CountDownLatch metadataRead = new CountDownLatch(1);
+    CountDownLatch releaseCorrection = new CountDownLatch(1);
+    SourceChangeMetadataGuard observedMetadata =
+        mock(SourceChangeMetadataGuard.class, delegatesTo(metadata));
+    doAnswer(
+            invocation -> {
+              metadata.watch(invocation.getArgument(0, Repository.class));
+              metadataRead.countDown();
+              await(releaseCorrection);
+              return null;
+            })
+        .when(observedMetadata)
+        .watch(any(Repository.class));
+    var correctionService =
+        new GuardedTranslationCorrectionTransactionService(
+            reviewProjectTextUnitRepository,
+            currentVariantRepository,
+            userRepository,
+            tmService,
+            integrityChecks,
+            entityManager,
+            revisions,
+            observedMetadata);
+    ExecutorService executor = Executors.newSingleThreadExecutor();
     Future<ItemResult> correctionFuture = null;
 
     try {
-      renameFuture =
+      correctionFuture =
           executor.submit(
               () ->
                   requiresNewTransaction()
                       .execute(
-                          ignored -> {
-                            Repository repository =
-                                repositoryRepository.findById(fixture.repositoryId()).orElseThrow();
-                            String renamed = repository.getName() + "-renamed";
-                            repository.setName(renamed);
-                            repositoryRepository.saveAndFlush(repository);
-                            renameFlushed.countDown();
-                            await(releaseRename);
-                            return renamed;
-                          }));
-
-      assertThat(renameFlushed.await(5, SECONDS)).isTrue();
-      correctionFuture =
-          executor.submit(
-              () -> {
-                correctionStarted.countDown();
-                return transactionService.apply(0, fixture.correction(), fixture.operatorUserId());
-              });
-      assertThat(correctionStarted.await(5, SECONDS)).isTrue();
-
-      Future<ItemResult> blockedCorrection = correctionFuture;
-      assertThatThrownBy(() -> blockedCorrection.get(1, SECONDS))
-          .isInstanceOf(TimeoutException.class);
-
-      releaseRename.countDown();
-      String renamed = renameFuture.get(5, SECONDS);
-      ItemResult result = correctionFuture.get(5, SECONDS);
-
-      assertThat(result.outcome()).isEqualTo(Outcome.CONFLICT);
-      assertThat(result.code()).isEqualTo("REPOSITORY_NAME_MISMATCH");
+                          ignored ->
+                              correctionService.apply(
+                                  0, fixture.correction(), fixture.operatorUserId())));
+      assertThat(metadataRead.await(5, SECONDS)).isTrue();
+      String renamed =
+          requiresNewTransaction()
+              .execute(
+                  ignored -> {
+                    Repository repository =
+                        repositoryRepository.findById(fixture.repositoryId()).orElseThrow();
+                    if (changeSourceLocale) {
+                      // Source locale is an identity guard but is not part of the stored-target
+                      // read-back receipt, so this change reaches the final metadata fence.
+                      repository.setSourceLocale(replacementSourceLocale);
+                    } else {
+                      repository.setName(repository.getName() + "-renamed");
+                    }
+                    repositoryRepository.saveAndFlush(repository);
+                    return repository.getName();
+                  });
+      releaseCorrection.countDown();
+      Future<ItemResult> staleCorrection = correctionFuture;
+      if (changeSourceLocale) {
+        assertThatThrownBy(() -> staleCorrection.get(5, SECONDS))
+            .hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
+        assertThat(
+                repositoryRepository
+                    .findById(fixture.repositoryId())
+                    .orElseThrow()
+                    .getSourceLocale()
+                    .getId())
+            .isEqualTo(replacementSourceLocale.getId());
+      } else {
+        assertThatThrownBy(() -> staleCorrection.get(5, SECONDS))
+            .hasCauseInstanceOf(
+                GuardedTranslationCorrectionTransactionService.CorrectionExecutionException.class)
+            .satisfies(
+                failure ->
+                    assertThat(
+                            ((GuardedTranslationCorrectionTransactionService
+                                        .CorrectionExecutionException)
+                                    failure.getCause())
+                                .getCode())
+                        .isEqualTo("READ_AFTER_WRITE_VERIFICATION_FAILED"));
+      }
       assertThat(repositoryRepository.findById(fixture.repositoryId()).orElseThrow().getName())
           .isEqualTo(renamed);
 
@@ -299,13 +341,8 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
           .extracting(TMTextUnitVariant::getContent)
           .doesNotContain(CORRECTION_TARGET);
     } finally {
-      releaseRename.countDown();
-      if (renameFuture != null) {
-        renameFuture.cancel(true);
-      }
-      if (correctionFuture != null) {
-        correctionFuture.cancel(true);
-      }
+      releaseCorrection.countDown();
+      if (correctionFuture != null) correctionFuture.cancel(true);
       executor.shutdownNow();
       assertThat(executor.awaitTermination(5, SECONDS)).isTrue();
     }
@@ -394,6 +431,7 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
   private TransactionTemplate requiresNewTransaction() {
     TransactionTemplate template = new TransactionTemplate(transactionManager);
     template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     return template;
   }
 

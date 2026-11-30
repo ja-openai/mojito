@@ -22,11 +22,11 @@ import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.team.TeamRepository;
 import com.box.l10n.mojito.service.team.TeamService;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.LockModeType;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -605,11 +605,9 @@ public class AgentReviewTransactionTest {
         EntityManager entityManager,
         PlatformTransactionManager tx) {
       // Legacy TM rows are mocked in this lean fixture. Core proposal/run locks remain real;
-      // source/current locking is exercised with real TM rows in AgentReviewProjectDbTest.
+      // translation revision guards are exercised with real TM rows in AgentReviewProjectDbTest.
       EntityManager serviceEntityManager = mock(EntityManager.class, delegatesTo(entityManager));
-      doNothing()
-          .when(serviceEntityManager)
-          .refresh(any(TMTextUnit.class), eq(LockModeType.PESSIMISTIC_WRITE));
+      doNothing().when(serviceEntityManager).refresh(any(TMTextUnit.class));
       return new AgentReviewService(
           runs,
           proposals,
@@ -625,7 +623,8 @@ public class AgentReviewTransactionTest {
           new AgentReviewArtifactStore(blobs, mapper),
           mapper,
           serviceEntityManager,
-          tx);
+          tx,
+          org.mockito.Mockito.mock(TMTextUnitRevisionService.class));
     }
   }
 }

@@ -307,6 +307,24 @@ describe('TextUnitDetailPage', () => {
     });
   });
 
+  it.each(['ROLE_TRANSLATOR', 'ROLE_PM'])('does not offer source changes for %s', async (role) => {
+    currentUserRole.role = role;
+    renderTextUnitDetailPage();
+    await screen.findByRole('textbox', { name: 'Translation' });
+    expect(screen.queryByRole('button', { name: 'Prepare source change' })).not.toBeInTheDocument();
+  });
+
+  it('offers source changes to administrators after existing translation edits are resolved', async () => {
+    currentUserRole.role = 'ROLE_ADMIN';
+    editorPreference.enabled = false;
+    renderTextUnitDetailPage();
+    const editor = await screen.findByRole('textbox', { name: 'Translation' });
+    await waitFor(() => expect(editor).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Prepare source change' })).toBeEnabled();
+    fireEvent.change(editor, { target: { value: 'Novo valor {price}' } });
+    expect(screen.getByRole('button', { name: 'Prepare source change' })).toBeDisabled();
+  });
+
   it('locks edits and status changes while retaining a way to unlock the translation', async () => {
     editorPreference.enabled = false;
     fetchTranslationUpdatePolicyMock.mockResolvedValue({

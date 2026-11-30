@@ -36,16 +36,15 @@ import com.box.l10n.mojito.service.tm.TMTextUnitSaveGuardService;
 import com.box.l10n.mojito.service.tm.TMTextUnitStatisticService;
 import com.box.l10n.mojito.service.tm.importer.BulkImportLineageService;
 import com.box.l10n.mojito.service.tm.importer.TextUnitBatchImporterService;
-import com.box.l10n.mojito.service.tm.search.SearchType;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitAndWordCount;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcherParameters;
 import com.box.l10n.mojito.service.tm.search.UsedFilter;
-import com.box.l10n.mojito.service.translation.TextUnitUpsertService;
 import com.fasterxml.jackson.annotation.JsonView;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.base.Stopwatch;
 import com.google.common.base.Throwables;
 import com.google.common.util.concurrent.UncheckedExecutionException;
@@ -108,8 +107,6 @@ public class TextUnitWS {
   @Autowired AssetTextUnitRepository assetTextUnitRepository;
 
   @Autowired TextUnitBatchImporterService textUnitBatchImporterService;
-
-  @Autowired TextUnitUpsertService textUnitUpsertService;
 
   @Autowired GitBlameService gitBlameService;
 
@@ -411,54 +408,7 @@ public class TextUnitWS {
   TextUnitSearcherParameters textUnitSearchBodyToTextUnitSearcherParameters(
       TextUnitSearchBody textUnitSearchBody) throws InvalidTextUnitSearchParameterException {
 
-    TextUnitSearcherParameters textUnitSearcherParameters = new TextUnitSearcherParameters();
-
-    textUnitSearcherParameters.setSearchType(textUnitSearchBody.getSearchType());
-    textUnitSearcherParameters.setRepositoryIds(textUnitSearchBody.getRepositoryIds());
-    textUnitSearcherParameters.setRepositoryNames(textUnitSearchBody.getRepositoryNames());
-    textUnitSearcherParameters.setTmTextUnitIds(textUnitSearchBody.getTmTextUnitIds());
-    textUnitSearcherParameters.setTextSearch(textUnitSearchBody.getTextSearch());
-    textUnitSearcherParameters.setName(textUnitSearchBody.getName());
-    textUnitSearcherParameters.setSource(
-        emptyOrString(textUnitSearchBody.getSource(), textUnitSearchBody.searchType));
-    textUnitSearcherParameters.setTarget(
-        emptyOrString(textUnitSearchBody.getTarget(), textUnitSearchBody.searchType));
-    textUnitSearcherParameters.setAssetPath(textUnitSearchBody.getAssetPath());
-    textUnitSearcherParameters.setAssetTextUnitUsages(textUnitSearchBody.getAssetTextUnitUsages());
-    textUnitSearcherParameters.setPluralFormOther(textUnitSearchBody.getPluralFormOther());
-    textUnitSearcherParameters.setPluralFormsFiltered(textUnitSearchBody.isPluralFormFiltered());
-    textUnitSearcherParameters.setPluralFormsExcluded(textUnitSearchBody.isPluralFormExcluded());
-    textUnitSearcherParameters.setLocaleTags(textUnitSearchBody.getLocaleTags());
-    textUnitSearcherParameters.setUsedFilter(textUnitSearchBody.getUsedFilter());
-    textUnitSearcherParameters.setStatusFilter(textUnitSearchBody.getStatusFilter());
-    textUnitSearcherParameters.setGlossaryStatusFilter(
-        textUnitSearchBody.getGlossaryStatusFilter());
-    textUnitSearcherParameters.setDoNotTranslateFilter(
-        textUnitSearchBody.getDoNotTranslateFilter());
-    textUnitSearcherParameters.setTmTextUnitCreatedBefore(
-        textUnitSearchBody.getTmTextUnitCreatedBefore());
-    textUnitSearcherParameters.setTmTextUnitCreatedAfter(
-        textUnitSearchBody.getTmTextUnitCreatedAfter());
-    textUnitSearcherParameters.setTmTextUnitVariantCreatedBefore(
-        textUnitSearchBody.getTmTextUnitVariantCreatedBefore());
-    textUnitSearcherParameters.setTmTextUnitVariantCreatedAfter(
-        textUnitSearchBody.getTmTextUnitVariantCreatedAfter());
-    textUnitSearcherParameters.setBranchId(textUnitSearchBody.getBranchId());
-    textUnitSearcherParameters.setLimit(textUnitSearchBody.getLimit());
-    textUnitSearcherParameters.setOffset(textUnitSearchBody.getOffset());
-    textUnitSearcherParameters.setOrderByTextUnitID(textUnitSearchBody.isOrderedByTextUnitId());
-
-    return textUnitSearcherParameters;
-  }
-
-  /**
-   * To search for the empty string, allow to pass \0000 unicode escape sequence to EXACT search. It
-   * will convert that character into the empty string
-   */
-  String emptyOrString(String string, SearchType searchType) {
-    return string != null && SearchType.EXACT.equals(searchType) && string.equals("\\u0000")
-        ? ""
-        : string;
+    return TextUnitSearchRequestMapper.toParameters(textUnitSearchBody);
   }
 
   /** Saves the current translation, optionally recording feedback on the exact reviewed variant. */
@@ -527,41 +477,46 @@ public class TextUnitWS {
     return textUnitDTO;
   }
 
-  /**
-   * Imports translations asynchronously by default. Explicit UPSERT mode synchronously previews or
-   * applies source identities and target translations on existing assets.
-   */
+  /** Imports translations asynchronously. Source changes use the source-change bundle API. */
   @RequestMapping(method = RequestMethod.POST, value = "/api/textunitsBatch")
-  public Object importTextUnitBatch(@RequestBody String string) {
-
-    ImportTextUnitsBatch importTextUnitsBatch = new ImportTextUnitsBatch();
+  public PollableTask importTextUnitBatch(@RequestBody String string) {
 
     ObjectMapper objectMapper = ObjectMapper.withNoFailOnUnknownProperties();
+    JsonNode payload;
     try {
-      List<TextUnitDTO> textUnitDTOs =
-          objectMapper.readValue(string, new TypeReference<List<TextUnitDTO>>() {});
-      importTextUnitsBatch.setTextUnits(textUnitDTOs);
-    } catch (Exception e) {
-      logger.debug("can't convert to list, try new formatTextUnitBatchImporterServiceTest", e);
-      try {
-        importTextUnitsBatch = objectMapper.readValue(string, ImportTextUnitsBatch.class);
-      } catch (Exception e2) {
-        throw new IllegalArgumentException("Can't deserialize text unit batch", e2);
-      }
+      payload = objectMapper.readTree(string);
+    } catch (Exception failure) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Can't deserialize text unit batch", failure);
     }
-
-    if (importTextUnitsBatch == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Text unit batch is required");
+    if (payload == null || (!payload.isObject() && !payload.isArray())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Text unit batch must be an array or object");
     }
-    if (importTextUnitsBatch.getMode() == ImportTextUnitsBatch.Mode.UPSERT) {
-      textUnitUpsertService.requireCurrentAdmin();
-      if (importTextUnitsBatch.isIntegrityCheckSkipped()
-          || importTextUnitsBatch.isIntegrityCheckKeepStatusIfFailedAndSameTarget()) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "UPSERT does not support integrity-check bypass flags");
+    JsonNode mode = payload.get("mode");
+    if (mode != null && !mode.isNull() && !mode.isTextual()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Batch mode must be a string");
+    }
+    ImportTextUnitsBatch importTextUnitsBatch;
+    try {
+      if (payload.isArray()) {
+        importTextUnitsBatch = new ImportTextUnitsBatch();
+        importTextUnitsBatch.setTextUnits(
+            objectMapper.convertValue(payload, new TypeReference<List<TextUnitDTO>>() {}));
+      } else {
+        importTextUnitsBatch = objectMapper.convertValue(payload, ImportTextUnitsBatch.class);
       }
-      return textUnitUpsertService.upsert(
-          importTextUnitsBatch.getTextUnits(), importTextUnitsBatch.isDryRun());
+    } catch (IllegalArgumentException failure) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Can't deserialize text unit batch", failure);
+    }
+    if (importTextUnitsBatch.getTextUnits() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "textUnits is required");
+    }
+    if (!"TRANSLATIONS_ONLY".equals(importTextUnitsBatch.getMode())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Only TRANSLATIONS_ONLY mode is supported; use /api/source-change-bundles for source changes");
     }
 
     PollableFuture<Void> pollableFuture =

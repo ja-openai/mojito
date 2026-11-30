@@ -13,6 +13,7 @@ import com.box.l10n.mojito.service.review.ReviewProjectRepository;
 import com.box.l10n.mojito.service.review.ReviewProjectService;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.ZonedDateTime;
@@ -33,6 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AgentReviewProjectService {
   private static final Logger logger = LoggerFactory.getLogger(AgentReviewProjectService.class);
+  private final TMTextUnitRevisionService revisions;
   private final AgentReviewService reviews;
   private final AgentReviewRunRepository runs;
   private final AgentReviewProposalRepository proposals;
@@ -63,7 +65,9 @@ public class AgentReviewProjectService {
       UserService users,
       PlatformTransactionManager transactionManager,
       @Value("${l10n.agent-review.automatic-review-type:TRANSLATION_QUALITY}")
-          String automaticReviewType) {
+          String automaticReviewType,
+      TMTextUnitRevisionService revisions) {
+    this.revisions = revisions;
     this.reviews = reviews;
     this.runs = runs;
     this.proposals = proposals;
@@ -136,14 +140,10 @@ public class AgentReviewProjectService {
     if (completedGroups.isEmpty())
       return new RouteResult(runId, projectIds(runId), 0, 0, List.of());
     boolean queued = run.getRoutingPolicy() == RoutingPolicy.QUEUED;
-    // Hold the run before selecting candidates, then parent strings before proposals. Delivered
+    // Hold the run before selecting proposals. Delivered
     // queued findings remain OPEN for batching but need no repeat delivery on lease renewal.
     List<Long> textUnitIds = proposals.findRoutingTextUnitIds(runId, completedGroups, queued);
     if (textUnitIds.isEmpty()) return new RouteResult(runId, projectIds(runId), 0, 0, List.of());
-    textUnitIds.forEach(
-        id ->
-            entityManager.find(
-                TMTextUnit.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE));
     List<AgentReviewProposal> ready =
         proposals.findRoutingForUpdate(runId, completedGroups, queued, textUnitIds);
     Map<RoutingGroup, List<AgentReviewProposal>> groups = new LinkedHashMap<>();
@@ -155,16 +155,15 @@ public class AgentReviewProjectService {
       var checkpoint = view.checkpoint().groups().get(proposal.getGroupKey());
       if (checkpoint == null || checkpoint.status() != AgentReviewContracts.GroupStatus.COMPLETED)
         continue;
+      boolean firstWatch = revisions.watch(proposal.getTmTextUnitId(), proposal.getLocaleId());
       TMTextUnit unit = entityManager.find(TMTextUnit.class, proposal.getTmTextUnitId());
-      entityManager.refresh(unit, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+      if (firstWatch) entityManager.refresh(unit);
       var currentRow =
-          currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(
+          currentVariants.findByLocale_IdAndTmTextUnit_Id(
               proposal.getLocaleId(), proposal.getTmTextUnitId());
-      if (currentRow != null)
-        entityManager.refresh(currentRow, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+      if (firstWatch && currentRow != null) entityManager.refresh(currentRow);
       var current = currentRow == null ? null : currentRow.getTmTextUnitVariant();
-      if (current != null)
-        entityManager.refresh(current, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+      if (firstWatch && current != null) entityManager.refresh(current);
       String currentState =
           AgentReviewStateFingerprint.of(
               unit.getId(),
@@ -175,7 +174,8 @@ public class AgentReviewProjectService {
               current == null ? null : current.getContent(),
               current == null || current.getStatus() == null ? null : current.getStatus().name(),
               current == null ? null : current.isIncludedInLocalizedFile());
-      // Check the locked current snapshot before creating or reusing any incident. A stale
+      // Check the revision-guarded current snapshot before creating or reusing any incident. A
+      // stale
       // proposal remains durable for reassessment without creating new review work.
       String reportedState =
           AgentReviewStateFingerprint.of(

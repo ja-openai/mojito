@@ -64,7 +64,7 @@ public class PluralFormUpdaterJob implements Job {
                     + "    where \n"
                     + "        tu.plural_form_id is null and atu.plural_form_id is not null\n"
                     + "    ) d\n"
-                    + "set tu.plural_form_id = d.plural_form_id, tu.plural_form_other =  d.plural_form_other "
+                    + "set tu.plural_form_id = d.plural_form_id, tu.plural_form_other =  d.plural_form_other, tu.row_version = tu.row_version + 1 "
                     + "where tu.id = d.tu_id");
 
         logger.debug("TmTextUnit update count: {}", updateCount);

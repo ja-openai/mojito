@@ -9,6 +9,10 @@ import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.TMTextUnitCurrentVariant;
 import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import com.box.l10n.mojito.entity.TranslationUpdatePolicy;
+import com.box.l10n.mojito.okapi.TextUnitUtils;
+import com.box.l10n.mojito.security.AuditorAwareImpl;
+import com.box.l10n.mojito.service.WordCountService;
+import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.content.ContentTranslationCandidate;
 import com.box.l10n.mojito.service.content.ContentTranslationCandidateQueries;
 import com.box.l10n.mojito.service.content.ContentTranslationCandidateService;
@@ -34,18 +38,20 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Real parent/current locks and committed visibility in HSQL; no external services. */
+/** Real optimistic translation guards and committed visibility in HSQL; no external services. */
 public class TMTextUnitSaveConcurrencyTest {
   private static final String MD5 = "0123456789abcdef0123456789abcdef";
   private LocalContainerEntityManagerFactoryBean factory;
   private JpaTransactionManager transactions;
   private JdbcTemplate jdbc;
+  private TMTextUnitRevisionService revisions;
 
   @Before
   public void setup() {
@@ -53,12 +59,22 @@ public class TMTextUnitSaveConcurrencyTest {
         new DriverManagerDataSource(
             "jdbc:hsqldb:mem:save-race-" + UUID.randomUUID() + ";sql.syntax_mys=true", "sa", "");
     jdbc = new JdbcTemplate(source);
+    jdbc.execute("set database transaction control mvcc");
+    new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+            new org.springframework.core.io.ClassPathResource(
+                "db/migration/V139__Translation_Revisions.sql"))
+        .execute(source);
     factory = new LocalContainerEntityManagerFactoryBean();
     factory.setDataSource(source);
     factory.setPackagesToScan("com.box.l10n.mojito.entity");
     factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
     factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop"));
     factory.afterPropertiesSet();
+    revisions =
+        new TMTextUnitRevisionService(
+            jdbc,
+            org.springframework.orm.jpa.SharedEntityManagerCreator.createSharedEntityManager(
+                factory.getObject()));
     transactions = new JpaTransactionManager(factory.getObject());
     transactions.setDataSource(source);
     transactions.afterPropertiesSet();
@@ -77,6 +93,75 @@ public class TMTextUnitSaveConcurrencyTest {
   public void close() {
     if (factory != null) factory.destroy();
     if (jdbc != null) jdbc.execute("shutdown");
+  }
+
+  @Test
+  public void sourceCreationStartsOneTransactionForSourceHistoryAndCurrent() {
+    try (var advice = new ThreadBoundTransactionAdvice(transactions)) {
+      var source = sourceCreationService().addTMTextUnit(1L, 2L, "ready", "It is ready", null);
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from tm_text_unit where id=?", Integer.class, source.getId()))
+          .isEqualTo(1);
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from tm_text_unit_variant where tm_text_unit_id=? and locale_id=10",
+                  Integer.class,
+                  source.getId()))
+          .isEqualTo(1);
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from tm_text_unit_current_variant where tm_text_unit_id=? and locale_id=10",
+                  Integer.class,
+                  source.getId()))
+          .isEqualTo(1);
+      assertThat(
+              jdbc.queryForObject(
+                  "select revision from tm_text_unit_revision where source_id=? and locale_id=10",
+                  Long.class,
+                  source.getId()))
+          .isEqualTo(1);
+    }
+  }
+
+  @Test
+  public void sourceCreationRollsBackSourceAndHistoryWhenCurrentCreationFails() {
+    try (var advice = new ThreadBoundTransactionAdvice(transactions)) {
+      var service = sourceCreationService();
+      service.tmTextUnitCurrentVariantRepository = mock(TMTextUnitCurrentVariantRepository.class);
+      when(service.tmTextUnitCurrentVariantRepository.save(any()))
+          .thenThrow(new IllegalStateException("Synthetic current write failure"));
+      assertThatThrownBy(() -> service.addTMTextUnit(1L, 2L, "ready", "It is ready", null))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessage("Synthetic current write failure");
+      assertThat(jdbc.queryForObject("select count(*) from tm_text_unit", Integer.class))
+          .isEqualTo(1);
+      assertThat(jdbc.queryForObject("select count(*) from tm_text_unit_variant", Integer.class))
+          .isZero();
+      assertThat(jdbc.queryForObject("select count(*) from tm_text_unit_revision", Integer.class))
+          .isZero();
+    }
+  }
+
+  private TMService sourceCreationService() {
+    var entities = SharedEntityManagerCreator.createSharedEntityManager(factory.getObject());
+    var repositories = new JpaRepositoryFactory(entities);
+    var service = new TMService();
+    service.entityManager = entities;
+    service.tmRepository = repositories.getRepository(TMRepository.class);
+    service.assetRepository = repositories.getRepository(AssetRepository.class);
+    service.tmTextUnitRepository = repositories.getRepository(TMTextUnitRepository.class);
+    service.tmTextUnitVariantRepository =
+        repositories.getRepository(TMTextUnitVariantRepository.class);
+    service.tmTextUnitCurrentVariantRepository =
+        repositories.getRepository(TMTextUnitCurrentVariantRepository.class);
+    service.updatePolicies =
+        new TMTextUnitUpdatePolicyService(
+            entities, service.tmTextUnitCurrentVariantRepository, revisions);
+    service.wordCountService = new WordCountService();
+    service.textUnitUtils = new TextUnitUtils();
+    service.auditorAwareImpl = new AuditorAwareImpl();
+    return service;
   }
 
   @Test
@@ -110,7 +195,8 @@ public class TMTextUnitSaveConcurrencyTest {
           new TMTextUnitSaveGuardService(
               mock(UserService.class),
               mock(EntityManager.class),
-              mock(TMTextUnitCurrentVariantRepository.class));
+              mock(TMTextUnitCurrentVariantRepository.class),
+              revisions);
       assertThatThrownBy(() -> guard.save(3L, 11L, null, TextUnitDTO::new))
           .isInstanceOf(IllegalTransactionStateException.class);
     }
@@ -127,7 +213,7 @@ public class TMTextUnitSaveConcurrencyTest {
                 var currents =
                     new JpaRepositoryFactory(entities)
                         .getRepository(TMTextUnitCurrentVariantRepository.class);
-                new TMTextUnitUpdatePolicyService(entities, currents)
+                new TMTextUnitUpdatePolicyService(entities, currents, revisions)
                     .update(
                         3L, 11L, TranslationUpdatePolicy.NORMAL, TranslationUpdatePolicy.PRESERVE);
               });
@@ -158,7 +244,8 @@ public class TMTextUnitSaveConcurrencyTest {
                         .getRepository(TMTextUnitCurrentVariantRepository.class);
                 var delete = new TMTextUnitCurrentVariantService();
                 delete.tmTextUnitCurrentVariantRepository = currents;
-                delete.updatePolicies = new TMTextUnitUpdatePolicyService(entities, currents);
+                delete.updatePolicies =
+                    new TMTextUnitUpdatePolicyService(entities, currents, revisions);
                 assertThat(
                         delete.removeCurrentVariant(
                             currents.findByLocale_IdAndTmTextUnit_Id(11L, 3L).getId()))
@@ -178,7 +265,7 @@ public class TMTextUnitSaveConcurrencyTest {
   }
 
   @Test
-  public void importWaitingOnPolicyChangeCannotCreateLockedTranslation() throws Exception {
+  public void racingFirstPolicyChangeConflictsWithAutomaticTranslation() throws Exception {
     var policySaved = new CountDownLatch(1);
     var releasePolicy = new CountDownLatch(1);
     var importStarted = new CountDownLatch(1);
@@ -207,7 +294,7 @@ public class TMTextUnitSaveConcurrencyTest {
                             var currents =
                                 new JpaRepositoryFactory(entities)
                                     .getRepository(TMTextUnitCurrentVariantRepository.class);
-                            new TMTextUnitUpdatePolicyService(entities, currents)
+                            new TMTextUnitUpdatePolicyService(entities, currents, revisions)
                                 .update(
                                     3L,
                                     11L,
@@ -233,7 +320,7 @@ public class TMTextUnitSaveConcurrencyTest {
                                       .getRepository(TMTextUnitCurrentVariantRepository.class);
                               var tm = new TMService();
                               tm.updatePolicies =
-                                  new TMTextUnitUpdatePolicyService(entities, currents);
+                                  new TMTextUnitUpdatePolicyService(entities, currents, revisions);
                               importStarted.countDown();
                               return tm.importTMTextUnitCurrentVariantWithResult(
                                       null,
@@ -254,7 +341,8 @@ public class TMTextUnitSaveConcurrencyTest {
             .isInstanceOf(TimeoutException.class);
         releasePolicy.countDown();
         assertThat(policy.get(10, TimeUnit.SECONDS)).isTrue();
-        assertThat(imported.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThatThrownBy(() -> imported.get(10, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
       } finally {
         releasePolicy.countDown();
       }
@@ -349,7 +437,7 @@ public class TMTextUnitSaveConcurrencyTest {
                           null,
                           "Une page calme"));
             } else {
-              new TMTextUnitSaveGuardService(users, entityManager, currents)
+              new TMTextUnitSaveGuardService(users, entityManager, currents, revisions)
                   .save(
                       3L,
                       11L,
@@ -362,6 +450,8 @@ public class TMTextUnitSaveConcurrencyTest {
             }
             return 200;
           });
+    } catch (org.springframework.dao.OptimisticLockingFailureException conflict) {
+      return 409;
     } catch (ResponseStatusException conflict) {
       return conflict.getStatusCode().value();
     }
@@ -405,7 +495,8 @@ public class TMTextUnitSaveConcurrencyTest {
         currents,
         queries,
         mock(TMTextUnitIntegrityCheckService.class),
-        tm);
+        tm,
+        revisions);
   }
 
   private static void write(EntityManager entities) {

@@ -5,23 +5,26 @@ import com.box.l10n.mojito.entity.TMTextUnit;
 import com.box.l10n.mojito.entity.TMTextUnitCurrentVariant;
 import com.box.l10n.mojito.entity.TranslationUpdatePolicy;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Serializes policy changes and target writes using the same stable parent/current lock order. */
+/** Coordinates policy changes and target writes through the same per-locale revision. */
 @Service
 public class TMTextUnitUpdatePolicyService {
   private final EntityManager entities;
   private final TMTextUnitCurrentVariantRepository currents;
+  private final TMTextUnitRevisionService revisions;
 
   public TMTextUnitUpdatePolicyService(
-      EntityManager entities, TMTextUnitCurrentVariantRepository currents) {
+      EntityManager entities,
+      TMTextUnitCurrentVariantRepository currents,
+      TMTextUnitRevisionService revisions) {
     this.entities = entities;
     this.currents = currents;
+    this.revisions = revisions;
   }
 
   public record Policy(Long tmTextUnitId, Long localeId, TranslationUpdatePolicy updatePolicy) {}
@@ -51,7 +54,7 @@ public class TMTextUnitUpdatePolicyService {
     if (entities.find(Locale.class, localeId) == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Locale not found");
     }
-    var current = lockCurrent(unitId, localeId);
+    var current = readCurrentForWrite(unitId, localeId);
     var unit = entities.getReference(TMTextUnit.class, unitId);
     if (unit.getAsset() != null
         && unit.getAsset().getRepository() != null
@@ -82,14 +85,18 @@ public class TMTextUnitUpdatePolicyService {
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
-  public TMTextUnitCurrentVariant lockCurrent(Long unitId, Long localeId) {
+  public TMTextUnitCurrentVariant readCurrentForWrite(Long unitId, Long localeId) {
     validateIdentity(unitId, localeId);
-    var unit = entities.find(TMTextUnit.class, unitId, LockModeType.PESSIMISTIC_WRITE);
+    boolean firstRead = revisions.watch(unitId, localeId);
+    var unit = entities.find(TMTextUnit.class, unitId);
     if (unit == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Text unit not found");
     }
-    var current = currents.findForUpdateByLocaleIdAndTmTextUnitId(localeId, unitId);
-    if (current != null) entities.refresh(current, LockModeType.PESSIMISTIC_WRITE);
+    var current = currents.findByLocale_IdAndTmTextUnit_Id(localeId, unitId);
+    if (firstRead && current != null) {
+      entities.refresh(current);
+      if (current.getTmTextUnitVariant() != null) entities.refresh(current.getTmTextUnitVariant());
+    }
     return current;
   }
 

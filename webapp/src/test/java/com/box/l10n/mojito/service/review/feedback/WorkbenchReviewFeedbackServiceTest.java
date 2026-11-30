@@ -9,11 +9,11 @@ import com.box.l10n.mojito.entity.review.ReviewFeedbackEvent;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.*;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.test.ThreadBoundTransactionAdvice;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -28,6 +28,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 public class WorkbenchReviewFeedbackServiceTest {
+  private final TMTextUnitRevisionService revisions = mock(TMTextUnitRevisionService.class);
   private ThreadBoundTransactionAdvice transactionAdvice;
   private final UserService users = mock(UserService.class);
   private final TMTextUnitVariantRepository variants = mock(TMTextUnitVariantRepository.class);
@@ -39,7 +40,7 @@ public class WorkbenchReviewFeedbackServiceTest {
   private final EntityManager entityManager = mock(EntityManager.class);
   private final WorkbenchReviewFeedbackService service =
       new WorkbenchReviewFeedbackService(
-          users, variants, currents, events, capture, mapper, entityManager);
+          users, variants, currents, events, capture, mapper, entityManager, revisions);
   private final String operation = UUID.randomUUID().toString();
   private final TMTextUnitVariant original = new TMTextUnitVariant();
   private final TMTextUnitCurrentVariant current = new TMTextUnitCurrentVariant();
@@ -47,13 +48,13 @@ public class WorkbenchReviewFeedbackServiceTest {
 
   @Before
   public void setup() {
+    when(revisions.watch(any(), any())).thenReturn(true);
     var transactions = mock(PlatformTransactionManager.class);
     when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
     transactionAdvice = new ThreadBoundTransactionAdvice(transactions);
     var unit = new TMTextUnit();
     unit.setId(20L);
-    when(entityManager.find(TMTextUnit.class, 20L, LockModeType.PESSIMISTIC_WRITE))
-        .thenReturn(unit);
+    when(entityManager.find(TMTextUnit.class, 20L)).thenReturn(unit);
     var locale = new Locale();
     locale.setId(30L);
     original.setId(40L);
@@ -68,7 +69,7 @@ public class WorkbenchReviewFeedbackServiceTest {
     accepted.setLocale(locale);
     accepted.setContent("Café");
     when(variants.findById(60L)).thenReturn(Optional.of(accepted));
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L)).thenReturn(current);
+    when(currents.findByLocale_IdAndTmTextUnit_Id(30L, 20L)).thenReturn(current);
     var reviewer = new User();
     reviewer.setId(10L);
     when(users.getCurrentUser()).thenReturn(Optional.of(reviewer));
@@ -135,7 +136,7 @@ public class WorkbenchReviewFeedbackServiceTest {
                 ResponseStatusException.class,
                 () -> service.save(request(), 41L, operation, null, write))
             .getStatusCode());
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L)).thenReturn(null);
+    when(currents.findByLocale_IdAndTmTextUnit_Id(30L, 20L)).thenReturn(null);
     assertEquals(
         HttpStatus.CONFLICT,
         assertThrows(
@@ -170,24 +171,42 @@ public class WorkbenchReviewFeedbackServiceTest {
   }
 
   @Test
-  public void locksParentBeforeCurrentAndWriterToMatchReviewAndIncidentIntake() {
+  public void watchesRevisionBeforeReadingCurrentAndWriting() {
     Supplier<TextUnitDTO> write = mock(Supplier.class);
     when(write.get()).thenReturn(saved());
 
     service.save(request(), 40L, operation, null, write);
 
-    var order = inOrder(users, entityManager, currents, events, write);
+    var order = inOrder(users, revisions, entityManager, currents, events, write);
     order.verify(users).checkUserCanEditLocale(30L);
-    order.verify(entityManager).find(TMTextUnit.class, 20L, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(entityManager).refresh(original.getTmTextUnit(), LockModeType.PESSIMISTIC_WRITE);
-    order.verify(currents).findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L);
-    order.verify(entityManager).refresh(current, LockModeType.PESSIMISTIC_WRITE);
     order.verify(events).findByEventKey(anyString());
+    order.verify(revisions).watch(20L, 30L);
+    order.verify(entityManager).find(TMTextUnit.class, 20L);
+    order.verify(entityManager).refresh(original.getTmTextUnit());
+    order.verify(currents).findByLocale_IdAndTmTextUnit_Id(30L, 20L);
+    order.verify(entityManager).refresh(current);
     order.verify(write).get();
   }
 
   @Test
-  public void refreshedCurrentAfterWaitingRejectsTheEarlierVariant() {
+  public void repeatedGuardPreservesManagedTranslationChanges() {
+    when(revisions.watch(20L, 30L)).thenReturn(false);
+    current.setTmTextUnitVariant(accepted);
+    Supplier<TextUnitDTO> write = mock(Supplier.class);
+
+    assertEquals(
+        HttpStatus.CONFLICT,
+        assertThrows(
+                ResponseStatusException.class,
+                () -> service.save(request(), 40L, operation, null, write))
+            .getStatusCode());
+
+    verify(entityManager, never()).refresh(any());
+    verifyNoInteractions(write, capture);
+  }
+
+  @Test
+  public void refreshedCurrentRejectsTheEarlierVariant() {
     Supplier<TextUnitDTO> write = mock(Supplier.class);
     doAnswer(
             ignored -> {
@@ -195,7 +214,7 @@ public class WorkbenchReviewFeedbackServiceTest {
               return null;
             })
         .when(entityManager)
-        .refresh(current, LockModeType.PESSIMISTIC_WRITE);
+        .refresh(current);
 
     assertEquals(
         HttpStatus.CONFLICT,
@@ -315,11 +334,12 @@ public class WorkbenchReviewFeedbackServiceTest {
     assertEquals("Café", saved.getTarget());
     assertEquals(Long.valueOf(60L), saved.getTmTextUnitVariantId());
     assertSame(later, current.getTmTextUnitVariant());
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L)).thenReturn(null);
+    when(currents.findByLocale_IdAndTmTextUnit_Id(30L, 20L)).thenReturn(null);
     assertEquals(
         Long.valueOf(60L),
         service.save(request(), 40L, operation, null, write).getTmTextUnitVariantId());
     verifyNoInteractions(write);
+    verify(revisions).watch(20L, 30L);
     var changed = request();
     changed.setTarget("Changed");
     assertEquals(

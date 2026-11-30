@@ -22,6 +22,7 @@ public class IntegrityConfigurationHsqlSchemaTest {
     try {
       // Hibernate creates this entity table before the deferred HSQL bootstrap runs.
       jdbc.execute("create table repository (id bigint primary key)");
+      jdbc.execute("create table review_project_request (id bigint primary key)");
       new ResourceDatabasePopulator(new ClassPathResource("db/hsql/schema.sql")).execute(source);
       jdbc.update("insert into repository (id) values (7)");
       jdbc.update(

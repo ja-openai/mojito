@@ -28,6 +28,8 @@ public class GlobalGenerationPersistenceTest {
     when(locales.findByBcp47Tag("fr-FR")).thenReturn(french);
     var schema = new ResourceDatabasePopulator(new ClassPathResource("db/hsql/schema.sql"));
     try {
+      jdbc.execute("create table if not exists repository (id bigint primary key)");
+      jdbc.execute("create table review_project_request (id bigint primary key)");
       schema.execute(dataSource);
       var service = new GlobalGenerationService(jdbc, locales);
       configureWriters(service);

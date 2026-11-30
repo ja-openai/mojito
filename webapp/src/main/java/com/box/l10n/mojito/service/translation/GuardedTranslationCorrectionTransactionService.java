@@ -17,21 +17,29 @@ import com.box.l10n.mojito.service.tm.AddTMTextUnitCurrentVariantResult;
 import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitIntegrityCheckService;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.Correction;
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.ItemResult;
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.StoredTranslation;
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.Verification;
+import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeMetadataGuard;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Performs one compare-and-set correction under a database lock and independent transaction. */
+/**
+ * Performs one compare-and-set correction with an optimistic revision guard and independent
+ * transaction.
+ */
 @Service
 public class GuardedTranslationCorrectionTransactionService {
 
+  private final TMTextUnitRevisionService revisions;
+  private final SourceChangeMetadataGuard metadata;
   private final ReviewProjectTextUnitRepository reviewProjectTextUnitRepository;
   private final TMTextUnitCurrentVariantRepository currentVariantRepository;
   private final UserRepository userRepository;
@@ -45,7 +53,11 @@ public class GuardedTranslationCorrectionTransactionService {
       UserRepository userRepository,
       TMService tmService,
       TMTextUnitIntegrityCheckService integrityCheckService,
-      EntityManager entityManager) {
+      EntityManager entityManager,
+      TMTextUnitRevisionService revisions,
+      SourceChangeMetadataGuard metadata) {
+    this.revisions = revisions;
+    this.metadata = Objects.requireNonNull(metadata);
     this.reviewProjectTextUnitRepository = Objects.requireNonNull(reviewProjectTextUnitRepository);
     this.currentVariantRepository = Objects.requireNonNull(currentVariantRepository);
     this.userRepository = Objects.requireNonNull(userRepository);
@@ -54,7 +66,7 @@ public class GuardedTranslationCorrectionTransactionService {
     this.entityManager = Objects.requireNonNull(entityManager);
   }
 
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
   public ItemResult apply(int index, Correction correction, Long operatorUserId) {
     ItemResult requiredFieldsConflict = validateRequiredFields(index, correction);
     if (requiredFieldsConflict != null) {
@@ -100,24 +112,12 @@ public class GuardedTranslationCorrectionTransactionService {
       return identityConflict;
     }
 
-    // Match review saves: the stable parent precedes the current-translation lock.
-    entityManager.lock(tmTextUnit, LockModeType.PESSIMISTIC_WRITE);
-    TMTextUnitCurrentVariant current =
-        currentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
-            locale.getId(), tmTextUnit.getId());
-    if (current == null || current.getTmTextUnitVariant() == null) {
-      return conflict(
-          index, correction, "CURRENT_TRANSLATION_MISSING", "Current translation is missing");
-    }
-
-    // Keep lock order deterministic: text unit, current translation, then the complete audited
-    // identity graph. Clear the initial unlocked lookup and reload the identity through a locking
-    // query so MySQL REPEATABLE_READ cannot return a stale snapshot.
+    revisions.watch(tmTextUnit.getId(), locale.getId());
+    // Reload the complete identity after registering the guard. READ_COMMITTED and a cleared
+    // persistence context ensure validation does not reuse the initial lookup snapshot.
     entityManager.clear();
     reviewProjectTextUnit =
-        reviewProjectTextUnitRepository
-            .findGuardedCorrectionIdentityForUpdateById(correction.reviewProjectTextUnitId())
-            .orElse(null);
+        reviewProjectTextUnitRepository.findById(correction.reviewProjectTextUnitId()).orElse(null);
     if (reviewProjectTextUnit == null) {
       return conflict(
           index,
@@ -125,8 +125,25 @@ public class GuardedTranslationCorrectionTransactionService {
           "REVIEW_PROJECT_TEXT_UNIT_NOT_FOUND",
           "Review Project text unit is missing");
     }
+    // Retain the existing non-TM identity locks: project type, locale, and membership authorize
+    // this correction. Source metadata and translation state instead use optimistic guards;
+    // no locking fetch join may pull the TM parent/current rows into these identity locks.
+    entityManager.refresh(reviewProjectTextUnit, LockModeType.PESSIMISTIC_WRITE);
     reviewProject = reviewProjectTextUnit.getReviewProject();
+    if (reviewProject != null) {
+      entityManager.refresh(reviewProject, LockModeType.PESSIMISTIC_WRITE);
+      if (reviewProject.getLocale() != null)
+        entityManager.refresh(reviewProject.getLocale(), LockModeType.PESSIMISTIC_WRITE);
+    }
     tmTextUnit = reviewProjectTextUnit.getTmTextUnit();
+    if (tmTextUnit != null) {
+      entityManager.refresh(tmTextUnit);
+      if (tmTextUnit.getAsset() != null) {
+        entityManager.refresh(tmTextUnit.getAsset());
+        if (tmTextUnit.getAsset().getRepository() != null)
+          entityManager.refresh(tmTextUnit.getAsset().getRepository());
+      }
+    }
     if (reviewProject == null
         || reviewProject.getType() == null
         || reviewProject.getLocale() == null
@@ -153,9 +170,13 @@ public class GuardedTranslationCorrectionTransactionService {
       return identityConflict;
     }
 
-    // Reattach the locked current row after clearing the initial identity snapshot.
-    current =
-        currentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
+    metadata.watch(tmTextUnit);
+    metadata.watch(tmTextUnit.getAsset());
+    metadata.watch(repository);
+
+    // Read the current row after clearing the initial identity snapshot.
+    TMTextUnitCurrentVariant current =
+        currentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
             locale.getId(), tmTextUnit.getId());
     if (current == null || current.getTmTextUnitVariant() == null) {
       return conflict(
@@ -352,11 +373,9 @@ public class GuardedTranslationCorrectionTransactionService {
   private StoredTranslation readStoredTranslation(
       Long reviewProjectTextUnitId, Long localeId, Long tmTextUnitId) {
     ReviewProjectTextUnit textUnit =
-        reviewProjectTextUnitRepository
-            .findGuardedCorrectionIdentityForUpdateById(reviewProjectTextUnitId)
-            .orElse(null);
+        reviewProjectTextUnitRepository.findById(reviewProjectTextUnitId).orElse(null);
     TMTextUnitCurrentVariant current =
-        currentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(localeId, tmTextUnitId);
+        currentVariantRepository.findByLocale_IdAndTmTextUnit_Id(localeId, tmTextUnitId);
     if (textUnit == null
         || textUnit.getReviewProject() == null
         || textUnit.getReviewProject().getLocale() == null

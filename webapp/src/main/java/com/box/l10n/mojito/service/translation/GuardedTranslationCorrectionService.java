@@ -3,11 +3,13 @@ package com.box.l10n.mojito.service.translation;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.service.security.user.UserService;
+import jakarta.persistence.OptimisticLockException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
@@ -141,6 +143,13 @@ public class GuardedTranslationCorrectionService {
         result = transactionService.apply(index, correction, operator.getId());
       } catch (GuardedTranslationCorrectionTransactionService.CorrectionExecutionException e) {
         result = error(index, correction, e.getCode(), e.getSafeMessage());
+      } catch (OptimisticLockingFailureException | OptimisticLockException e) {
+        result =
+            conflict(
+                index,
+                correction,
+                "CURRENT_TRANSLATION_CHANGED",
+                "Translation changed while saving; refresh the correction and retry");
       } catch (RuntimeException e) {
         CorrectionIdentity identity = identity(correction);
         logger.error(

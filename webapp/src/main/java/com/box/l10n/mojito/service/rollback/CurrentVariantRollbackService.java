@@ -90,9 +90,9 @@ public class CurrentVariantRollbackService {
     findCurrentVariants(tmId, extraParameters).forEach(current -> keys.add(key(current)));
 
     // The policy belongs to the present translation, not the historical target being restored.
-    // Lock and reread each row before applying the rollback so policy changes cannot race it.
+    // Watch and reread each row; the final revision fence rejects concurrent policy changes.
     for (var key : keys) {
-      var current = updatePolicyService.lockCurrent(key.textUnitId(), key.localeId());
+      var current = updatePolicyService.readCurrentForWrite(key.textUnitId(), key.localeId());
       var policy = TMTextUnitUpdatePolicyService.policy(current);
       if (policy == TranslationUpdatePolicy.READ_ONLY) {
         continue;

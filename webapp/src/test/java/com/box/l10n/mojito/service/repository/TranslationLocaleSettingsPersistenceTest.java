@@ -90,6 +90,8 @@ public class TranslationLocaleSettingsPersistenceTest {
     var jdbc = new JdbcTemplate(source);
     try {
       var schema = new ResourceDatabasePopulator(new ClassPathResource("db/hsql/schema.sql"));
+      jdbc.execute("create table if not exists repository (id bigint primary key)");
+      jdbc.execute("create table review_project_request (id bigint primary key)");
       schema.execute(source);
       var settings = new TranslationLocaleSettingsStore(jdbc);
       assertThat(settings.getLocaleTags()).isEmpty();

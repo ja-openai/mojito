@@ -16,12 +16,14 @@ import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionServi
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.Outcome;
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.StoredTranslation;
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.Verification;
+import jakarta.persistence.OptimisticLockException;
 import java.util.List;
 import java.util.Optional;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 
 public class GuardedTranslationCorrectionServiceTest {
@@ -97,6 +99,42 @@ public class GuardedTranslationCorrectionServiceTest {
     assertThat(result.toString())
         .doesNotContain(
             "secret-old-2", "secret-new-2", "password=secret-old-3", "token-secret-new-3");
+  }
+
+  @Test
+  public void rolledBackOptimisticFailuresAreConflictsAndLaterCorrectionsContinue() {
+    Correction first = correction(1L, "old target one", "new target one");
+    Correction second = correction(2L, "old target two", "new target two");
+    Correction third = correction(3L, "old target three", "stored target");
+    when(transactionService.apply(0, first, admin.getId()))
+        .thenThrow(new ObjectOptimisticLockingFailureException("translation revision", "1:2"));
+    when(transactionService.apply(1, second, admin.getId()))
+        .thenThrow(new OptimisticLockException("Database details must not be returned"));
+    StoredTranslation stored =
+        new StoredTranslation(
+            2L, 5L, 1L, "repo", 7L, "fr-FR", 8L, 10L, 103L, "stored target", "REVIEW_NEEDED", true);
+    when(transactionService.apply(2, third, admin.getId()))
+        .thenReturn(
+            GuardedTranslationCorrectionService.applied(
+                2, third, stored, new Verification(true, true, true, true, true, true, true)));
+
+    BatchResult result = service.applyCorrections(List.of(first, second, third));
+
+    assertThat(result.appliedCount()).isEqualTo(1);
+    assertThat(result.conflictCount()).isEqualTo(2);
+    assertThat(result.errorCount()).isZero();
+    assertThat(result.results())
+        .extracting(ItemResult::outcome)
+        .containsExactly(Outcome.CONFLICT, Outcome.CONFLICT, Outcome.APPLIED);
+    assertThat(result.results().subList(0, 2))
+        .allSatisfy(
+            item -> {
+              assertThat(item.code()).isEqualTo("CURRENT_TRANSLATION_CHANGED");
+              assertThat(item.message()).contains("refresh").doesNotContain("unknown");
+              assertThat(item.stored()).isNull();
+            });
+    assertThat(result.toString())
+        .doesNotContain("old target", "new target", "Database details", "translation revision");
   }
 
   @Test

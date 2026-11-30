@@ -233,6 +233,8 @@ public class WebSecurityConfig {
                 .hasRole("ADMIN")
                 .requestMatchers("/api/string-authoring/**")
                 .hasRole("ADMIN")
+                .requestMatchers("/api/source-change-bundles/**")
+                .hasRole("ADMIN")
                 .requestMatchers(
                     "/api/admin/blob-cleanup-policies", "/api/admin/blob-cleanup-policies/**")
                 .hasRole("ADMIN")

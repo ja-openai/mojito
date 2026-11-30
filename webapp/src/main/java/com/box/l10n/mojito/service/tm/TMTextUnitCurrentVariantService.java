@@ -44,7 +44,8 @@ public class TMTextUnitCurrentVariantService {
       return false;
     } else {
       tmtucv =
-          updatePolicies.lockCurrent(tmtucv.getTmTextUnit().getId(), tmtucv.getLocale().getId());
+          updatePolicies.readCurrentForWrite(
+              tmtucv.getTmTextUnit().getId(), tmtucv.getLocale().getId());
       if (tmtucv == null) return false;
       TMTextUnitUpdatePolicyService.requireEditable(tmtucv);
       logger.debug(
@@ -89,7 +90,7 @@ public class TMTextUnitCurrentVariantService {
       }
 
       currentVariant =
-          updatePolicies.lockCurrent(
+          updatePolicies.readCurrentForWrite(
               currentVariant.getTmTextUnit().getId(), currentVariant.getLocale().getId());
       if (currentVariant == null || currentVariant.getTmTextUnitVariant() == null) continue;
       TMTextUnitUpdatePolicyService.requireEditable(currentVariant);

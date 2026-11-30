@@ -4,12 +4,12 @@ import com.box.l10n.mojito.entity.TMTextUnit;
 import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantRepository;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Workbench evidence uses exact variant identities and the existing acceptance event store. */
 @Service
 public class WorkbenchReviewFeedbackService {
+  private final TMTextUnitRevisionService revisions;
   private final UserService users;
   private final TMTextUnitVariantRepository variants;
   private final TMTextUnitCurrentVariantRepository currents;
@@ -38,7 +39,9 @@ public class WorkbenchReviewFeedbackService {
       ReviewFeedbackEventRepository events,
       ReviewFeedbackCaptureService capture,
       ObjectMapper mapper,
-      EntityManager entityManager) {
+      EntityManager entityManager,
+      TMTextUnitRevisionService revisions) {
+    this.revisions = revisions;
     this.users = users;
     this.variants = variants;
     this.currents = currents;
@@ -92,15 +95,6 @@ public class WorkbenchReviewFeedbackService {
                     request.isIncludedInLocalizedFile(),
                     feedback)));
     String key = ReviewFeedbackCaptureService.hash("WORKBENCH:" + reviewerId + ":" + operationId);
-    // Match review/intake lock order. Inserting a variant also locks its parent through the FK.
-    var unit =
-        entityManager.find(
-            TMTextUnit.class, request.getTmTextUnitId(), LockModeType.PESSIMISTIC_WRITE);
-    if (unit != null) entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    var current =
-        currents.findForUpdateByLocaleIdAndTmTextUnitId(
-            request.getLocaleId(), request.getTmTextUnitId());
-    if (current != null) entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
     // Check the durable receipt before stale-state validation so an exact retry never re-applies
     // a translation over a later edit or fails merely because the current row was removed.
     var receipt = events.findByEventKey(key).orElse(null);
@@ -111,6 +105,16 @@ public class WorkbenchReviewFeedbackService {
             HttpStatus.CONFLICT, "This feedback operation was already used for another save");
       }
       return receipt(request, payload);
+    }
+    boolean firstWatch = revisions.watch(request.getTmTextUnitId(), request.getLocaleId());
+    var unit = entityManager.find(TMTextUnit.class, request.getTmTextUnitId());
+    if (firstWatch && unit != null) entityManager.refresh(unit);
+    var current =
+        currents.findByLocale_IdAndTmTextUnit_Id(request.getLocaleId(), request.getTmTextUnitId());
+    if (firstWatch && current != null) {
+      entityManager.refresh(current);
+      if (current.getTmTextUnitVariant() != null)
+        entityManager.refresh(current.getTmTextUnitVariant());
     }
     if (unit == null
         || current == null

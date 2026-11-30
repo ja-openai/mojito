@@ -47,6 +47,17 @@ import org.hibernate.envers.RelationTargetAuditMode;
     })
 public class RepositoryLocale extends BaseEntity {
 
+  @jakarta.persistence.Version
+  @jakarta.persistence.Column(name = "row_version", nullable = false)
+  @org.hibernate.annotations.ColumnDefault("0")
+  @org.hibernate.envers.NotAudited
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  private long rowVersion;
+
+  public long getRowVersion() {
+    return rowVersion;
+  }
+
   @ManyToOne(fetch = FetchType.LAZY)
   @JsonBackReference("repositoryLocales")
   @JoinColumn(

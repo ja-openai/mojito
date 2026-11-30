@@ -10,7 +10,6 @@ import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.test.ThreadBoundTransactionAdvice;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.function.Supplier;
 import org.junit.After;
 import org.junit.Before;
@@ -25,10 +24,11 @@ public class TMTextUnitSaveGuardServiceTest {
   private ThreadBoundTransactionAdvice transactionAdvice;
   private final UserService users = mock(UserService.class);
   private final EntityManager entities = mock(EntityManager.class);
+  private final TMTextUnitRevisionService revisions = mock(TMTextUnitRevisionService.class);
   private final TMTextUnitCurrentVariantRepository currents =
       mock(TMTextUnitCurrentVariantRepository.class);
   private final TMTextUnitSaveGuardService guard =
-      new TMTextUnitSaveGuardService(users, entities, currents);
+      new TMTextUnitSaveGuardService(users, entities, currents, revisions);
   private final TMTextUnit unit = new TMTextUnit();
 
   @SuppressWarnings("unchecked")
@@ -36,10 +36,11 @@ public class TMTextUnitSaveGuardServiceTest {
 
   @Before
   public void setup() {
+    when(revisions.watch(1L, 2L)).thenReturn(true);
     var transactions = mock(PlatformTransactionManager.class);
     when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
     transactionAdvice = new ThreadBoundTransactionAdvice(transactions);
-    when(entities.find(TMTextUnit.class, 1L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unit);
+    when(entities.find(TMTextUnit.class, 1L)).thenReturn(unit);
   }
 
   @After
@@ -48,24 +49,24 @@ public class TMTextUnitSaveGuardServiceTest {
   }
 
   @Test
-  public void absentBaselineIsCheckedUnderParentLockBeforeWriting() {
+  public void absentBaselineIsWatchedBeforeReadingAndWriting() {
     TextUnitDTO saved = new TextUnitDTO();
     when(write.get()).thenReturn(saved);
     assertThat(guard.save(1L, 2L, null, write)).isSameAs(saved);
-    var order = inOrder(users, entities, currents, write);
+    var order = inOrder(users, revisions, entities, currents, write);
     order.verify(users).checkUserCanEditLocale(2L);
-    order.verify(entities).find(TMTextUnit.class, 1L, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(entities).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(currents).findForUpdateByLocaleIdAndTmTextUnitId(2L, 1L);
+    order.verify(revisions).watch(1L, 2L);
+    order.verify(entities).find(TMTextUnit.class, 1L);
+    order.verify(currents).findByLocale_IdAndTmTextUnit_Id(2L, 1L);
     order.verify(write).get();
   }
 
   @Test
-  public void acceptsOnlyTheExactCurrentVariantAndRefreshesLockedEntity() {
+  public void acceptsOnlyTheExactCurrentVariantAndRefreshesInitialEntity() {
     var current = current(9L);
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(2L, 1L)).thenReturn(current);
+    when(currents.findByLocale_IdAndTmTextUnit_Id(2L, 1L)).thenReturn(current);
     guard.save(1L, 2L, 9L, write);
-    verify(entities).refresh(current, LockModeType.PESSIMISTIC_WRITE);
+    verify(entities).refresh(current);
     verify(write).get();
     reset(write);
     conflict(8L);
@@ -74,10 +75,25 @@ public class TMTextUnitSaveGuardServiceTest {
   }
 
   @Test
+  public void firstGuardedReadAlsoRefreshesVariantBeforeNestedWriters() {
+    var current = current(9L);
+    when(currents.findByLocale_IdAndTmTextUnit_Id(2L, 1L)).thenReturn(current);
+    when(revisions.watch(1L, 2L)).thenReturn(true, false);
+    guard.save(1L, 2L, 9L, write);
+    var order = inOrder(entities, write);
+    order.verify(entities).refresh(current);
+    order.verify(entities).refresh(current.getTmTextUnitVariant());
+    order.verify(write).get();
+    guard.save(1L, 2L, 9L, write);
+    verify(entities, times(1)).refresh(current);
+    verify(entities, times(1)).refresh(current.getTmTextUnitVariant());
+  }
+
+  @Test
   public void removedTranslationConflictsWithItsOldBaselineButCanBeRecreated() {
     conflict(9L);
     var tombstone = new TMTextUnitCurrentVariant();
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(2L, 1L)).thenReturn(tombstone);
+    when(currents.findByLocale_IdAndTmTextUnit_Id(2L, 1L)).thenReturn(tombstone);
     conflict(9L);
     guard.save(1L, 2L, null, write);
     verify(write).get();

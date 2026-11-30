@@ -47,6 +47,7 @@ import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitIntegrityCheckService;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
@@ -112,6 +113,7 @@ public class ReviewProjectService {
   private final TMTextUnitRepository tmTextUnitRepository;
   private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
   private final TMService tmService;
+  private final TMTextUnitRevisionService translationRevisions;
   private final TMTextUnitIntegrityCheckService tmTextUnitIntegrityCheckService;
   private final WordCountService wordCountService;
   private final UserService userService;
@@ -124,6 +126,7 @@ public class ReviewProjectService {
   private final ReviewProjectAssignmentWindowService reviewProjectAssignmentWindowService;
   private final ReviewProjectTimeSpentStatService reviewProjectTimeSpentStatService;
   private final TeamSlackNotificationService teamSlackNotificationService;
+  private final ReviewProjectNotificationOutboxService reviewProjectNotificationOutbox;
   private final QuartzPollableTaskScheduler quartzPollableTaskScheduler;
   private final ReviewFeatureRepository reviewFeatureRepository;
   private final MeterRegistry meterRegistry;
@@ -171,7 +174,9 @@ public class ReviewProjectService {
       MeterRegistry meterRegistry,
       AgentReviewDecisionService agentReviewDecisionService,
       com.box.l10n.mojito.service.review.feedback.ReviewFeedbackCaptureService
-          reviewFeedbackCapture) {
+          reviewFeedbackCapture,
+      TMTextUnitRevisionService translationRevisions,
+      ReviewProjectNotificationOutboxService reviewProjectNotificationOutbox) {
     this.reviewProjectRepository = reviewProjectRepository;
     this.reviewProjectTextUnitRepository = reviewProjectTextUnitRepository;
     this.reviewProjectTextUnitDecisionRepository = reviewProjectTextUnitDecisionRepository;
@@ -192,6 +197,7 @@ public class ReviewProjectService {
     this.tmTextUnitRepository = tmTextUnitRepository;
     this.tmTextUnitCurrentVariantRepository = tmTextUnitCurrentVariantRepository;
     this.tmService = tmService;
+    this.translationRevisions = translationRevisions;
     this.tmTextUnitIntegrityCheckService = tmTextUnitIntegrityCheckService;
     this.wordCountService = wordCountService;
     this.userService = userService;
@@ -204,6 +210,7 @@ public class ReviewProjectService {
     this.reviewProjectAssignmentWindowService = reviewProjectAssignmentWindowService;
     this.reviewProjectTimeSpentStatService = reviewProjectTimeSpentStatService;
     this.teamSlackNotificationService = teamSlackNotificationService;
+    this.reviewProjectNotificationOutbox = reviewProjectNotificationOutbox;
     this.quartzPollableTaskScheduler = quartzPollableTaskScheduler;
     this.reviewFeatureRepository = reviewFeatureRepository;
     this.meterRegistry = meterRegistry;
@@ -817,6 +824,72 @@ public class ReviewProjectService {
         persistedReviewProjectRequest,
         reviewFeatureLocales.stream().map(ReviewFeatureLocaleRow::bcp47Tag).toList(),
         localePlans);
+  }
+
+  public record ReviewSnapshot(Long tmTextUnitId, Long variantId) {}
+
+  public record SnapshotReviewResult(Long requestId, List<Long> projectIds) {}
+
+  /**
+   * Creates exact saved variants without searching current translations. The source-change caller
+   * enqueues its notification after validating membership and persisting the retry receipt.
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public SnapshotReviewResult createSnapshotReviewProject(
+      String name,
+      Long localeId,
+      Long teamId,
+      ZonedDateTime dueDate,
+      boolean assignTranslator,
+      Long requestedByUserId,
+      List<ReviewSnapshot> snapshots) {
+    requireAdmin();
+    if (name == null
+        || name.isBlank()
+        || name.length() > 255
+        || dueDate == null
+        || requestedByUserId == null
+        || snapshots == null
+        || snapshots.isEmpty()) {
+      throw new IllegalArgumentException("Named review snapshots and a due date are required");
+    }
+    if (teamId != null) teamService.assertUserCanAccessTeam(teamId, requestedByUserId);
+    Locale locale = entityManager.find(Locale.class, localeId);
+    if (locale == null) throw new IllegalArgumentException("Unknown review locale");
+    Set<Long> seen = new HashSet<>();
+    List<TextUnitDTO> candidates = new ArrayList<>();
+    for (ReviewSnapshot snapshot : snapshots) {
+      if (snapshot.tmTextUnitId() == null
+          || snapshot.variantId() == null
+          || !seen.add(snapshot.tmTextUnitId())) {
+        throw new IllegalArgumentException("Review snapshots require distinct saved translations");
+      }
+      TMTextUnitVariant variant = entityManager.find(TMTextUnitVariant.class, snapshot.variantId());
+      if (variant == null
+          || !Objects.equals(variant.getTmTextUnit().getId(), snapshot.tmTextUnitId())
+          || !Objects.equals(variant.getLocale().getId(), localeId)) {
+        throw new IllegalStateException("A saved review translation is no longer available");
+      }
+      TextUnitDTO candidate = new TextUnitDTO();
+      candidate.setTmTextUnitId(snapshot.tmTextUnitId());
+      candidate.setTmTextUnitVariantId(snapshot.variantId());
+      candidate.setSource(variant.getTmTextUnit().getContent());
+      candidates.add(candidate);
+    }
+    var result =
+        persistPreparedReviewProjectRequest(
+            name,
+            null,
+            List.of(),
+            ReviewProjectType.NORMAL,
+            dueDate,
+            teamId,
+            requestedByUserId,
+            assignTranslator,
+            List.of(),
+            List.of(new LocaleCandidates(locale, candidates)),
+            false);
+    return new SnapshotReviewResult(result.requestId(), result.projectIds());
   }
 
   private record LocaleCandidates(Locale locale, List<TextUnitDTO> candidates) {}
@@ -2694,7 +2767,7 @@ public class ReviewProjectService {
                 TMTextUnit tmTextUnit = textUnit.getTmTextUnit();
 
                 TMTextUnitCurrentVariant currentVariant =
-                    lockCurrentVariant(tmTextUnit, project.getLocale().getId());
+                    watchCurrentVariant(tmTextUnit, project.getLocale().getId());
                 TMTextUnitVariant currentTmTextUnitVariant =
                     currentVariant != null ? currentVariant.getTmTextUnitVariant() : null;
                 Long currentVariantId =
@@ -2961,7 +3034,7 @@ public class ReviewProjectService {
 
     TMTextUnit tmTextUnit = textUnit.getTmTextUnit();
     TMTextUnitCurrentVariant currentVariant =
-        lockCurrentVariant(tmTextUnit, project.getLocale().getId());
+        watchCurrentVariant(tmTextUnit, project.getLocale().getId());
     TMTextUnitVariant currentTmTextUnitVariant =
         currentVariant != null ? currentVariant.getTmTextUnitVariant() : null;
     Long currentVariantId =
@@ -3019,7 +3092,7 @@ public class ReviewProjectService {
     assertCurrentUserCanReadProject(project);
     userService.checkUserCanEditLocale(project.getLocale().getId());
 
-    lockCurrentVariant(textUnit.getTmTextUnit(), project.getLocale().getId());
+    watchCurrentVariant(textUnit.getTmTextUnit(), project.getLocale().getId());
     assertReviewStateRevision(reviewProjectTextUnitId, project, expectedReviewStateRevision);
 
     reviewProjectTextUnitSuggestionRepository
@@ -3138,7 +3211,7 @@ public class ReviewProjectService {
           "Terminology resolution is only supported for PM resolution projects");
     }
 
-    lockCurrentVariant(textUnit.getTmTextUnit(), project.getLocale().getId());
+    watchCurrentVariant(textUnit.getTmTextUnit(), project.getLocale().getId());
 
     Long resolvedGlossaryId =
         glossaryId != null
@@ -3303,8 +3376,8 @@ public class ReviewProjectService {
     Long originalTmTextUnitId = textUnit.getTmTextUnit().getId();
     // A definition change replaces the backing text unit for every row sharing it in this
     // request. Coordinate that identity change with saves before copying translations or
-    // remapping rows. Preserve the established parent -> current -> review-row lock order.
-    lockCurrentVariant(textUnit.getTmTextUnit(), project.getLocale().getId());
+    // remapping rows. Register the locale revision before checking the current identity.
+    watchCurrentVariant(textUnit.getTmTextUnit(), project.getLocale().getId());
     ReviewProjectTextUnitDetail lockedDetail =
         fetchReviewProjectTextUnitDetail(reviewProjectTextUnitId);
     if (!Objects.equals(originalTmTextUnitId, lockedDetail.tmTextUnitId())) {
@@ -3922,12 +3995,17 @@ public class ReviewProjectService {
         List.of());
   }
 
-  private TMTextUnitCurrentVariant lockCurrentVariant(TMTextUnit textUnit, Long localeId) {
-    // The parent exists even before the first translation. Lock it first everywhere in the
-    // review flow, then lock the current row to exclude writes through other TM entry points.
-    entityManager.lock(textUnit, LockModeType.PESSIMISTIC_WRITE);
-    return tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
-        localeId, textUnit.getId());
+  private TMTextUnitCurrentVariant watchCurrentVariant(TMTextUnit textUnit, Long localeId) {
+    boolean firstRead = translationRevisions.watch(textUnit.getId(), localeId);
+    var current =
+        tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
+            localeId, textUnit.getId());
+    if (firstRead && current != null) {
+      entityManager.refresh(current);
+      if (current.getTmTextUnitVariant() != null)
+        entityManager.refresh(current.getTmTextUnitVariant());
+    }
+    return current;
   }
 
   private void assertReviewStateRevision(
@@ -4483,6 +4561,32 @@ public class ReviewProjectService {
       Boolean assignTranslator,
       List<CreateReviewProjectRequestCommand.ProjectSpec> projectSpecs,
       List<LocaleCandidates> localesToCreate) {
+    return persistPreparedReviewProjectRequest(
+        name,
+        notes,
+        screenshotImageIds,
+        type,
+        dueDate,
+        teamId,
+        requestedByUserId,
+        assignTranslator,
+        projectSpecs,
+        localesToCreate,
+        true);
+  }
+
+  private PersistedReviewProjectRequest persistPreparedReviewProjectRequest(
+      String name,
+      String notes,
+      List<String> screenshotImageIds,
+      ReviewProjectType type,
+      ZonedDateTime dueDate,
+      Long teamId,
+      Long requestedByUserId,
+      Boolean assignTranslator,
+      List<CreateReviewProjectRequestCommand.ProjectSpec> projectSpecs,
+      List<LocaleCandidates> localesToCreate,
+      boolean enqueueNotification) {
     User requestedByUser = resolveUser(requestedByUserId, "requestedByUser");
 
     ReviewProjectRequest reviewProjectRequest = new ReviewProjectRequest();
@@ -4502,7 +4606,6 @@ public class ReviewProjectService {
 
     List<Long> projectIds = new ArrayList<>();
     List<String> createdLocaleTags = new ArrayList<>();
-    List<ReviewProject> createdProjects = new ArrayList<>();
     CreateAssignmentDefaults assignmentDefaults =
         resolveCreateAssignmentDefaults(teamId, requestedByUserId);
 
@@ -4565,12 +4668,12 @@ public class ReviewProjectService {
             saved, ReviewProjectAssignmentEventType.CREATED_DEFAULT, null, requestedByUser);
         projectIds.add(saved.getId());
         createdLocaleTags.add(locale.getBcp47Tag());
-        createdProjects.add(saved);
       }
     }
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        reviewProjectRequest, createdProjects);
+    if (enqueueNotification) {
+      reviewProjectNotificationOutbox.enqueue(reviewProjectRequest.getId());
+    }
 
     List<String> distinctCreatedLocaleTags =
         new ArrayList<>(new LinkedHashSet<>(createdLocaleTags));

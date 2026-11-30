@@ -16,6 +16,7 @@ import com.box.l10n.mojito.service.review.ReviewProjectTextUnitRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.team.TeamService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -33,6 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Explicit human re-review creates a separate round; it never undoes a translation save. */
 @Service
 public class AgentReviewReReviewService {
+  private final TMTextUnitRevisionService revisions;
   private final AgentReviewProposalRepository proposals;
   private final AgentReviewFeedbackRepository feedback;
   private final ReviewProjectTextUnitRepository rows;
@@ -54,7 +56,9 @@ public class AgentReviewReReviewService {
       UserService users,
       TeamService teams,
       EntityManager entityManager,
-      ObjectMapper mapper) {
+      ObjectMapper mapper,
+      TMTextUnitRevisionService revisions) {
+    this.revisions = revisions;
     this.proposals = proposals;
     this.feedback = feedback;
     this.rows = rows;
@@ -229,12 +233,14 @@ public class AgentReviewReReviewService {
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review row not found"));
     projects.assertCurrentUserCanReadProject(previousRow.getReviewProject());
     users.checkUserCanEditLocale(initial.getLocaleId());
-    // Preserve the translation-save lock order: source, current translation, proposal.
-    entityManager.refresh(previousRow.getTmTextUnit(), LockModeType.PESSIMISTIC_WRITE);
+    boolean firstWatch = revisions.watch(initial.getTmTextUnitId(), initial.getLocaleId());
+    if (firstWatch) entityManager.refresh(previousRow.getTmTextUnit());
     var currentRow =
-        currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(
+        currentVariants.findByLocale_IdAndTmTextUnit_Id(
             initial.getLocaleId(), initial.getTmTextUnitId());
+    if (firstWatch && currentRow != null) entityManager.refresh(currentRow);
     TMTextUnitVariant current = currentRow == null ? null : currentRow.getTmTextUnitVariant();
+    if (firstWatch && current != null) entityManager.refresh(current);
     AgentReviewProposal previous = proposals.findForUpdateById(proposalId).orElseThrow();
     entityManager.refresh(previous, LockModeType.PESSIMISTIC_WRITE);
     String key =

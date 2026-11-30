@@ -7,6 +7,7 @@ import com.box.l10n.mojito.entity.TranslationIncident;
 import com.box.l10n.mojito.service.agentreview.AgentReviewStateFingerprint;
 import com.box.l10n.mojito.service.agentreview.AgentReviewStateService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.Objects;
@@ -19,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Shared incident identity for REST/MCP reports and routed agent findings. */
 @Service
 public class TranslationIncidentIntakeService {
+  private final TMTextUnitRevisionService revisions;
   private final TranslationIncidentRepository incidents;
   private final AgentReviewStateService reviewedStates;
   private final TMTextUnitCurrentVariantRepository currentVariants;
@@ -28,14 +30,19 @@ public class TranslationIncidentIntakeService {
       TranslationIncidentRepository incidents,
       AgentReviewStateService reviewedStates,
       TMTextUnitCurrentVariantRepository currentVariants,
-      EntityManager entityManager) {
+      EntityManager entityManager,
+      TMTextUnitRevisionService revisions) {
+    this.revisions = revisions;
     this.incidents = incidents;
     this.reviewedStates = reviewedStates;
     this.currentVariants = currentVariants;
     this.entityManager = entityManager;
   }
 
-  /** Resolve the report against a locked current snapshot before it can become an incident. */
+  /**
+   * Resolve the report against a revision-guarded current snapshot before it can become an
+   * incident.
+   */
   @Transactional(propagation = Propagation.MANDATORY)
   public TranslationIncident create(TranslationIncident incident, String concernKey) {
     if (incident.getReviewTeamId() != null
@@ -44,18 +51,18 @@ public class TranslationIncidentIntakeService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid teamId is required");
     }
     if (incident.getSelectedTmTextUnitId() != null) {
-      TMTextUnit unit =
-          entityManager.find(
-              TMTextUnit.class, incident.getSelectedTmTextUnitId(), LockModeType.PESSIMISTIC_WRITE);
+      boolean firstWatch =
+          revisions.watch(incident.getSelectedTmTextUnitId(), incident.getResolvedLocaleId());
+      TMTextUnit unit = entityManager.find(TMTextUnit.class, incident.getSelectedTmTextUnitId());
       if (unit == null)
         throw new ResponseStatusException(HttpStatus.CONFLICT, "Reported string no longer exists");
-      entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
+      if (firstWatch) entityManager.refresh(unit);
       var currentRow =
-          currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(
+          currentVariants.findByLocale_IdAndTmTextUnit_Id(
               incident.getResolvedLocaleId(), unit.getId());
-      if (currentRow != null) entityManager.refresh(currentRow, LockModeType.PESSIMISTIC_WRITE);
+      if (firstWatch && currentRow != null) entityManager.refresh(currentRow);
       TMTextUnitVariant current = currentRow == null ? null : currentRow.getTmTextUnitVariant();
-      if (current != null) entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
+      if (firstWatch && current != null) entityManager.refresh(current);
       // The lookup snapshot also contains reject/audit context. Do not silently mix it with a new
       // target.
       if (!Objects.equals(unit.getContent(), incident.getSelectedSource())
@@ -146,7 +153,9 @@ public class TranslationIncidentIntakeService {
     return null;
   }
 
-  /** Caller holds the string parent lock. The unique nullable key is a second database guard. */
+  /**
+   * Caller watches the translation revision. The unique nullable key is a second database guard.
+   */
   @Transactional(propagation = Propagation.MANDATORY)
   public TranslationIncident saveOrReuse(TranslationIncident incident) {
     if (incident.getActiveIntakeFingerprint() != null) {

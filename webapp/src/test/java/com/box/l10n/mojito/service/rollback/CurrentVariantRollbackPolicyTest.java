@@ -59,8 +59,8 @@ public class CurrentVariantRollbackPolicyTest {
     var firstHistorical = current(1L, 10L, 100L, TranslationUpdatePolicy.NORMAL);
     var secondHistorical = current(2L, 10L, 200L, TranslationUpdatePolicy.NORMAL);
     scope(List.of(initiallyNormal, editable), List.of(firstHistorical, secondHistorical));
-    when(policies.lockCurrent(1L, 10L)).thenReturn(nowLocked);
-    when(policies.lockCurrent(2L, 10L)).thenReturn(editable);
+    when(policies.readCurrentForWrite(1L, 10L)).thenReturn(nowLocked);
+    when(policies.readCurrentForWrite(2L, 10L)).thenReturn(editable);
 
     rollback();
 
@@ -78,7 +78,7 @@ public class CurrentVariantRollbackPolicyTest {
     present.setId(42L);
     var historical = current(1L, 10L, 100L, TranslationUpdatePolicy.READ_ONLY);
     scope(List.of(present), List.of(historical));
-    when(policies.lockCurrent(1L, 10L)).thenReturn(present);
+    when(policies.readCurrentForWrite(1L, 10L)).thenReturn(present);
 
     rollback();
 
@@ -96,10 +96,10 @@ public class CurrentVariantRollbackPolicyTest {
     var readOnlyWithoutTarget = current(3L, 10L, null, TranslationUpdatePolicy.READ_ONLY);
     var preservedWithoutTarget = current(4L, 10L, null, TranslationUpdatePolicy.PRESERVE);
     scope(List.of(preserved, readOnlyWithoutTarget, preservedWithoutTarget, normal), List.of());
-    when(policies.lockCurrent(1L, 10L)).thenReturn(normal);
-    when(policies.lockCurrent(2L, 10L)).thenReturn(preserved);
-    when(policies.lockCurrent(3L, 10L)).thenReturn(readOnlyWithoutTarget);
-    when(policies.lockCurrent(4L, 10L)).thenReturn(preservedWithoutTarget);
+    when(policies.readCurrentForWrite(1L, 10L)).thenReturn(normal);
+    when(policies.readCurrentForWrite(2L, 10L)).thenReturn(preserved);
+    when(policies.readCurrentForWrite(3L, 10L)).thenReturn(readOnlyWithoutTarget);
+    when(policies.readCurrentForWrite(4L, 10L)).thenReturn(preservedWithoutTarget);
 
     rollback();
 
@@ -115,17 +115,17 @@ public class CurrentVariantRollbackPolicyTest {
     verify(currents, never()).delete(readOnlyWithoutTarget);
     verify(currents, never()).delete(preservedWithoutTarget);
     var order = inOrder(policies);
-    order.verify(policies).lockCurrent(1L, 10L);
-    order.verify(policies).lockCurrent(2L, 10L);
-    order.verify(policies).lockCurrent(3L, 10L);
-    order.verify(policies).lockCurrent(4L, 10L);
+    order.verify(policies).readCurrentForWrite(1L, 10L);
+    order.verify(policies).readCurrentForWrite(2L, 10L);
+    order.verify(policies).readCurrentForWrite(3L, 10L);
+    order.verify(policies).readCurrentForWrite(4L, 10L);
   }
 
   @Test
   public void doesNotResurrectHistoricalPolicyWhenRestoringMissingCurrentRow() {
     var historical = current(1L, 10L, 100L, TranslationUpdatePolicy.READ_ONLY);
     scope(List.of(), List.of(historical));
-    when(policies.lockCurrent(1L, 10L)).thenReturn(null);
+    when(policies.readCurrentForWrite(1L, 10L)).thenReturn(null);
 
     rollback();
 
@@ -140,7 +140,7 @@ public class CurrentVariantRollbackPolicyTest {
     var present = current(1L, 10L, 101L, TranslationUpdatePolicy.NORMAL);
     var historical = current(1L, 10L, 101L, TranslationUpdatePolicy.PRESERVE);
     scope(List.of(present), List.of(historical));
-    when(policies.lockCurrent(1L, 10L)).thenReturn(present);
+    when(policies.readCurrentForWrite(1L, 10L)).thenReturn(present);
 
     rollback();
 

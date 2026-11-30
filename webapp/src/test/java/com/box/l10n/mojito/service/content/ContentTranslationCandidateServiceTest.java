@@ -17,10 +17,10 @@ import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitIntegrityCheckService;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.test.ThreadBoundTransactionAdvice;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -31,6 +31,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 public class ContentTranslationCandidateServiceTest {
+  private final TMTextUnitRevisionService revisions = mock(TMTextUnitRevisionService.class);
   private ThreadBoundTransactionAdvice transactionAdvice;
   private static final String SOURCE_MD5 = "0123456789abcdef0123456789abcdef";
   private final UserService users = mock(UserService.class);
@@ -45,12 +46,13 @@ public class ContentTranslationCandidateServiceTest {
   private final TMService tm = mock(TMService.class);
   private final ContentTranslationCandidateService service =
       new ContentTranslationCandidateService(
-          users, locales, entityManager, currents, queries, integrity, tm);
+          users, locales, entityManager, currents, queries, integrity, tm, revisions);
   private final TMTextUnit unit = new TMTextUnit();
   private final RepositoryLocale targetLocale = new RepositoryLocale();
 
   @Before
   public void setUp() {
+    when(revisions.watch(any(), any())).thenReturn(true);
     var transactions = mock(PlatformTransactionManager.class);
     when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
     transactionAdvice = new ThreadBoundTransactionAdvice(transactions);
@@ -76,7 +78,7 @@ public class ContentTranslationCandidateServiceTest {
     targetLocale.setParentLocale(new RepositoryLocale());
     targetLocale.setRepository(repository);
     when(locales.findByRepositoryIdAndLocaleId(1L, 11L)).thenReturn(targetLocale);
-    when(entityManager.find(TMTextUnit.class, 3L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unit);
+    when(entityManager.find(TMTextUnit.class, 3L)).thenReturn(unit);
     when(queries.lockCurrentExtraction(1L, 4L, 2L))
         .thenReturn(new ContentTranslationCandidateQueries.ExtractionSnapshot(5L, SOURCE_MD5));
     when(queries.containsUnit(5L, 2L, 3L)).thenReturn(true);
@@ -150,15 +152,16 @@ public class ContentTranslationCandidateServiceTest {
   }
 
   @Test
-  public void savesOnlyAfterLockedAbsentBaselineAndIntegrityChecks() {
+  public void savesOnlyAfterWatchingAbsentBaselineAndIntegrityChecks() {
     var result = service.create(1L, request());
     assertThat(result.tmTextUnitVariantId()).isEqualTo(20L);
     assertThat(result.status()).isEqualTo(TMTextUnitVariant.Status.REVIEW_NEEDED);
-    var order = inOrder(users, entityManager, currents, queries, integrity, tm);
+    var order = inOrder(users, revisions, entityManager, currents, queries, integrity, tm);
     order.verify(users).checkUserCanEditLocale(11L);
-    order.verify(entityManager).find(TMTextUnit.class, 3L, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(entityManager).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(currents).findForUpdateByLocaleIdAndTmTextUnitId(11L, 3L);
+    order.verify(revisions).watch(3L, 11L);
+    order.verify(entityManager).find(TMTextUnit.class, 3L);
+    order.verify(entityManager).refresh(unit);
+    order.verify(currents).findByLocale_IdAndTmTextUnit_Id(11L, 3L);
     order.verify(queries).hasTargetHistory(3L, 11L);
     order.verify(queries).lockCurrentExtraction(1L, 4L, 2L);
     order.verify(queries).containsUnit(5L, 2L, 3L);
@@ -201,13 +204,25 @@ public class ContentTranslationCandidateServiceTest {
   @Test
   public void rejectsCurrentRowsIncludingBlankAndNullVariants() {
     var current = new TMTextUnitCurrentVariant();
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(11L, 3L)).thenReturn(current);
+    when(currents.findByLocale_IdAndTmTextUnit_Id(11L, 3L)).thenReturn(current);
     fails(HttpStatus.CONFLICT, request());
     var blank = new TMTextUnitVariant();
     blank.setContent("");
     current.setTmTextUnitVariant(blank);
     fails(HttpStatus.CONFLICT, request());
-    verify(entityManager, times(2)).refresh(current, LockModeType.PESSIMISTIC_WRITE);
+    verify(entityManager, times(2)).refresh(current);
+    verifyNoInteractions(tm);
+  }
+
+  @Test
+  public void repeatedGuardKeepsAnAlreadyManagedCurrentRow() {
+    when(revisions.watch(3L, 11L)).thenReturn(false);
+    var current = new TMTextUnitCurrentVariant();
+    when(currents.findByLocale_IdAndTmTextUnit_Id(11L, 3L)).thenReturn(current);
+
+    fails(HttpStatus.CONFLICT, request());
+
+    verify(entityManager, never()).refresh(any());
     verifyNoInteractions(tm);
   }
 

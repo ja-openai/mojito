@@ -66,6 +66,59 @@ public class TeamSlackNotificationServiceTest {
   }
 
   @Test
+  public void prepareNotificationReadsDetailsWithoutCallingTheRemoteClient() {
+    ReviewProjectRequest request = reviewProjectRequest(44L, "Source refresh");
+    ReviewProject project = reviewProject(91L, request, team(7L), "fr-FR");
+    when(teamService.getTeamSlackSettings(7L))
+        .thenReturn(new TeamService.TeamSlackSettings(true, "client-1", "channel-1"));
+    when(teamService.getTeamSlackUserMappings(7L)).thenReturn(List.of());
+
+    var prepared =
+        teamSlackNotificationService.prepareReviewProjectCreateRequestNotification(
+            request, List.of(project));
+
+    assertThat(prepared.requestId()).isEqualTo(44L);
+    assertThat(prepared.header()).contains("Source refresh");
+    assertThat(prepared.details()).contains("fr-FR");
+    verifyNoInteractions(slackClients, slackClient, requestSlackThreadRepository);
+  }
+
+  @Test
+  public void durableDeliveryPropagatesTransportFailureForRetry() throws Exception {
+    var prepared =
+        new TeamSlackNotificationService.PreparedReviewNotification(
+            44L,
+            new TeamService.TeamSlackSettings(true, "client-1", "channel-1"),
+            "Review",
+            "Details");
+    when(slackClients.getById("client-1")).thenReturn(slackClient);
+    when(slackClient.sendInstantMessage(any(Message.class)))
+        .thenThrow(new SlackClientException("synthetic transport failure"));
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                teamSlackNotificationService.sendPreparedReviewProjectCreateRequestNotification(
+                    prepared))
+        .isInstanceOf(SlackClientException.class);
+    verify(requestSlackThreadRepository, never()).save(any());
+  }
+
+  @Test
+  public void durableDeliveryRejectsUnavailableConfiguredClientForRetry() {
+    var prepared =
+        new TeamSlackNotificationService.PreparedReviewNotification(
+            44L,
+            new TeamService.TeamSlackSettings(true, "client-1", "channel-1"),
+            "Review",
+            "Details");
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                teamSlackNotificationService.sendPreparedReviewProjectCreateRequestNotification(
+                    prepared))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
   public void createRequestNotificationStoresRootThread() throws Exception {
     ReviewProjectRequest request = reviewProjectRequest(44L, "Payments launch");
     ReviewProject project = reviewProject(91L, request, team(7L), "fr-FR");

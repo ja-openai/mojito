@@ -138,6 +138,44 @@ public class TeamSlackNotificationService {
     sendReviewProjectRequestSummaryNotification(reviewProjectRequest, createdProjects, "create");
   }
 
+  /** A detached message prepared in a short read transaction, delivered after it ends. */
+  public record PreparedReviewNotification(
+      Long requestId, TeamService.TeamSlackSettings settings, String header, String details) {}
+
+  public PreparedReviewNotification prepareReviewProjectCreateRequestNotification(
+      ReviewProjectRequest request, List<ReviewProject> projects) {
+    if (request == null || projects == null || projects.isEmpty()) return null;
+    Team team =
+        projects.stream()
+            .map(ReviewProject::getTeam)
+            .filter(t -> t != null && t.getId() != null)
+            .findFirst()
+            .orElse(null);
+    if (team == null) return null;
+    var settings = teamService.getTeamSlackSettings(team.getId());
+    if (!settings.enabled()
+        || isBlank(settings.slackClientId())
+        || isBlank(settings.slackChannelId())) return null;
+    return new PreparedReviewNotification(
+        request.getId(),
+        settings,
+        buildReviewProjectRequestHeader(request, projects),
+        buildReviewProjectRequestDetails(request, projects, getMappingsByUserId(team.getId())));
+  }
+
+  /** Delivery failures must escape so the durable outbox can retry. */
+  public void sendPreparedReviewProjectCreateRequestNotification(
+      PreparedReviewNotification prepared) throws SlackClientException {
+    if (prepared == null) return;
+    SlackClient client = slackClients.getById(prepared.settings().slackClientId());
+    if (client == null)
+      throw new IllegalStateException("Review notification client is unavailable");
+    ReviewProjectRequest request = new ReviewProjectRequest();
+    request.setId(prepared.requestId());
+    sendRequestSlackMessage(
+        client, prepared.settings(), prepared::header, prepared.details(), request);
+  }
+
   public boolean sendReviewAutomationTriggerAlert(
       ReviewAutomation reviewAutomation,
       ReviewAutomationCronSchedulerService.TriggerHealth triggerHealth,

@@ -34,7 +34,7 @@ public class SearchTextUnitsMcpTool extends TypedMcpToolHandler<SearchTextUnitsM
       new McpToolDescriptor(
           "text_unit.search",
           "Search Mojito text units",
-          "Search Mojito text units by repository, locale, field, and search mode. Supports regex matching. The default compact format requires a locale and returns display matches. outputFormat=batch returns complete TextUnitDTO rows under textUnits, preserving names, plural metadata, and destination guards for text_unit.upsert or /api/textunitsBatch. In batch format only, omit locale to search all configured target locales, including missing translations. Batch pages are ordered by text-unit, locale, and asset-text-unit ids; use limit/offset to paginate. To prepare a changed source, edit source and clear tmTextUnitId, tmTextUnitVariantId, and tmTextUnitCurrentVariantId before upsert.",
+          "Search Mojito text units by repository, locale, field, and search mode. Supports regex matching. The default compact format requires a locale and returns display matches. outputFormat=batch returns complete TextUnitDTO rows under textUnits for translation-only imports through /api/textunitsBatch. In batch format only, omit locale to search all configured target locales, including missing translations. Batch pages are ordered by text-unit, locale, and asset-text-unit ids; use limit/offset to paginate. To change source and adapt translations, pass the selected tmTextUnitIds to source_change.export, edit the returned bundle, and preview with source_change.save. Keep original IDs and baseline fields in that bundle.",
           true,
           true,
           List.of(
@@ -58,7 +58,7 @@ public class SearchTextUnitsMcpTool extends TypedMcpToolHandler<SearchTextUnitsM
                   "offset", "Optional result offset for pagination. Defaults to 0.", false),
               new McpToolParameter(
                   "outputFormat",
-                  "compact (default) returns display matches; batch returns complete TextUnitDTO rows for batch upsert.",
+                  "compact (default) returns display matches; batch returns complete TextUnitDTO rows for translation-only batch imports.",
                   false)));
 
   private final RepositoryRepository repositoryRepository;

@@ -214,6 +214,7 @@ public class TMService {
    * @throws DataIntegrityViolationException If trying to create a {@link TMTextUnit} with same
    *     logical key as an existing one or TM id invalid
    */
+  @Transactional
   public TMTextUnit addTMTextUnit(
       Long tmId, Long assetId, String name, String content, String comment) {
     TM tm = tmRepository.findById(tmId).orElse(null);
@@ -235,6 +236,7 @@ public class TMService {
    * @throws DataIntegrityViolationException If trying to create a {@link TMTextUnit} with same
    *     logical key as an existing one or TM id invalid
    */
+  @Transactional
   public TMTextUnit addTMTextUnit(
       TM tm,
       Asset asset,
@@ -263,6 +265,7 @@ public class TMService {
    * @throws DataIntegrityViolationException If trying to create a {@link TMTextUnit} with same
    *     logical key as an existing one or TM id invalid
    */
+  @Transactional
   public TMTextUnit addTMTextUnit(
       TM tm,
       Asset asset,
@@ -563,10 +566,6 @@ public class TMService {
       boolean includedInLocalizedFile,
       ZonedDateTime createdDate) {
 
-    logger.debug("Check if there is a current TMTextUnitVariant");
-    TMTextUnitCurrentVariant currentTmTextUnitCurrentVariant =
-        tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(localeId, tmTextUnitId);
-
     TMTextUnit tmTextUnit = tmTextUnitRepository.findById(tmTextUnitId).orElse(null);
 
     if (tmTextUnit == null) {
@@ -580,7 +579,7 @@ public class TMService {
 
     User createdBy = auditorAwareImpl.getCurrentAuditor().orElse(null);
     return addTMTextUnitCurrentVariantWithResult(
-        currentTmTextUnitCurrentVariant,
+        null,
         tmTextUnit.getTm().getId(),
         tmTextUnit.getAsset().getId(),
         tmTextUnitId,
@@ -604,10 +603,6 @@ public class TMService {
       ZonedDateTime createdDate,
       User createdBy) {
 
-    logger.debug("Check if there is a current TMTextUnitVariant");
-    TMTextUnitCurrentVariant currentTmTextUnitCurrentVariant =
-        tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(localeId, tmTextUnitId);
-
     TMTextUnit tmTextUnit = tmTextUnitRepository.findById(tmTextUnitId).orElse(null);
 
     if (tmTextUnit == null) {
@@ -620,7 +615,7 @@ public class TMService {
     }
 
     return addTMTextUnitCurrentVariantWithResult(
-        currentTmTextUnitCurrentVariant,
+        null,
         tmTextUnit.getTm().getId(),
         tmTextUnit.getAsset().getId(),
         tmTextUnitId,
@@ -662,7 +657,7 @@ public class TMService {
    * Adds a current {@link TMTextUnitVariant} in a {@link TMTextUnit} for a locale other than the
    * default locale.
    *
-   * <p>Loads the current variant under lock before checking update policy and saving.
+   * <p>Registers its optimistic revision before checking update policy and saving.
    *
    * @param tmTextUnitCurrentVariant retained for compatibility; the current variant is reloaded
    * @param tmId the {@link TM} id in which the translation is added
@@ -751,9 +746,9 @@ public class TMService {
       User createdBy,
       boolean automaticUpdate) {
 
-    // Policy changes and first writes share this lock.
+    // Policy changes and first writes share this per-locale revision.
     TMTextUnitCurrentVariant tmTextUnitCurrentVariant =
-        updatePolicies.lockCurrent(tmTextUnitId, localeId);
+        updatePolicies.readCurrentForWrite(tmTextUnitId, localeId);
     if (automaticUpdate
         && TMTextUnitUpdatePolicyService.blocksAutomaticWrite(tmTextUnitCurrentVariant)) {
       var skipped = new AddTMTextUnitCurrentVariantResult(false, tmTextUnitCurrentVariant);
@@ -887,6 +882,7 @@ public class TMService {
         tmTextUnitId, localeId, content, comment, status, includedInLocalizedFile, null);
   }
 
+  @Transactional
   public TMTextUnitVariant addTMTextUnitVariant(
       Long tmTextUnitId,
       Long localeId,
@@ -927,6 +923,7 @@ public class TMService {
    * @throws DataIntegrityViolationException If tmTextUnitId or localeId are
    * invalid
    */
+  @Transactional
   public TMTextUnitVariant addTMTextUnitVariant(
       Long tmTextUnitId,
       Long localeId,
@@ -940,6 +937,9 @@ public class TMService {
     logger.debug("Add TMTextUnitVariant for tmId: {} locale id: {}", tmTextUnitId, localeId);
 
     Preconditions.checkNotNull(content, "content must not be null when adding a TMTextUnitVariant");
+
+    // Candidate creation also checks historical variants, including rows that are not current.
+    updatePolicies.readCurrentForWrite(tmTextUnitId, localeId);
 
     TMTextUnit tmTextUnit = entityManager.getReference(TMTextUnit.class, tmTextUnitId);
     Locale locale = entityManager.getReference(Locale.class, localeId);
@@ -974,6 +974,7 @@ public class TMService {
    */
   protected TMTextUnitCurrentVariant makeTMTextUnitVariantCurrent(
       Long tmId, Long tmTextUnitId, Long localeId, Long tmTextUnitVariantId, Long assetId) {
+    updatePolicies.readCurrentForWrite(tmTextUnitId, localeId);
     logger.debug(
         "Make the TMTextUnitVariant with id: {} current for locale: {}",
         tmTextUnitVariantId,

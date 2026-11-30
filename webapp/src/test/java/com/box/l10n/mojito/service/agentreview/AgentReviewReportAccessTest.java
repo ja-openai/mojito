@@ -28,6 +28,7 @@ import com.box.l10n.mojito.service.review.ReviewProjectRepository;
 import com.box.l10n.mojito.service.review.ReviewProjectService;
 import com.box.l10n.mojito.service.review.ReviewProjectTextUnitDetail;
 import com.box.l10n.mojito.service.security.user.UserService;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import java.util.List;
@@ -118,7 +119,8 @@ public class AgentReviewReportAccessTest {
             projects,
             users,
             mock(PlatformTransactionManager.class),
-            "TRANSLATION_QUALITY");
+            "TRANSLATION_QUALITY",
+            org.mockito.Mockito.mock(TMTextUnitRevisionService.class));
     ReflectionTestUtils.setField(reports, "entityManager", entityManager);
   }
 

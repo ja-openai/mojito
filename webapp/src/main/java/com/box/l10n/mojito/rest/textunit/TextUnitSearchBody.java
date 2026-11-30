@@ -8,7 +8,7 @@ import com.box.l10n.mojito.service.tm.search.UsedFilter;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 
-class TextUnitSearchBody {
+public class TextUnitSearchBody {
   ArrayList<Long> repositoryIds;
   ArrayList<String> repositoryNames;
   ArrayList<Long> tmTextUnitIds;

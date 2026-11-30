@@ -57,6 +57,7 @@ import {
 import { isRtlLocale } from '../../utils/localeDirection';
 import { canEditLocale as canEditLocaleForUser } from '../../utils/permissions';
 import { buildTextUnitDetailUrl } from '../../utils/textUnitDetailUrl';
+import { SourceChangeBundleDialog } from '../source-change-bundles/SourceChangeBundleDialog';
 import { readWorkbenchDetailContext } from '../workbench/workbench-detail-link';
 import { formatStatus, mapUiStatusToApi } from '../workbench/workbench-helpers';
 import type { WorkbenchReturnState } from '../workbench/workbench-types';
@@ -109,6 +110,7 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
   const [searchParams] = useSearchParams();
   const locationState = (location.state as LocationState | null) ?? null;
   const currentUser = useUser();
+  const [sourceChangeTextUnitId, setSourceChangeTextUnitId] = useState<number | null>(null);
   const aiSettings = useAiReviewPreferences();
   const aiPreset = aiSettings.preset;
   const aiReviewStyle = aiSettings.reviewStyle;
@@ -1583,7 +1585,7 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
     );
   }
 
-  return (
+  const page = (
     <TextUnitDetailPageView
       key={currentUser.username}
       tmTextUnitId={tmTextUnitId}
@@ -1596,6 +1598,11 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
       onSaveAndNext={embedded?.onNext ? () => void saveDraft(undefined, true) : undefined}
       isSearchEnabled={isSearchEnabled}
       onBack={handleBack}
+      onPrepareSourceChange={
+        currentUser.role === 'ROLE_ADMIN' && !embedded && activeTextUnit
+          ? () => setSourceChangeTextUnitId(tmTextUnitId)
+          : undefined
+      }
       backLabel={
         locationState?.from === '/content' || locationState?.from?.startsWith('/content?')
           ? 'Back to content'
@@ -1761,6 +1768,19 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
         navigateBack();
       }}
     />
+  );
+
+  return (
+    <>
+      {page}
+      {sourceChangeTextUnitId !== null && currentUser.role === 'ROLE_ADMIN' && (
+        <SourceChangeBundleDialog
+          key={`${currentUser.username}:${sourceChangeTextUnitId}`}
+          tmTextUnitId={sourceChangeTextUnitId}
+          onClose={() => setSourceChangeTextUnitId(null)}
+        />
+      )}
+    </>
   );
 }
 

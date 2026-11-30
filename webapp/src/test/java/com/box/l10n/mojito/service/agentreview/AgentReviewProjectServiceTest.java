@@ -20,8 +20,8 @@ import com.box.l10n.mojito.service.review.ReviewProjectService;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +33,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 public class AgentReviewProjectServiceTest {
+  private final TMTextUnitRevisionService revisions = mock(TMTextUnitRevisionService.class);
   private final AgentReviewService reviews = mock(AgentReviewService.class);
   private final AgentReviewRunRepository runs = mock(AgentReviewRunRepository.class);
   private final AgentReviewProposalRepository proposals = mock(AgentReviewProposalRepository.class);
@@ -55,6 +56,7 @@ public class AgentReviewProjectServiceTest {
   @Before
   @SuppressWarnings("unchecked")
   public void setup() {
+    when(revisions.watch(any(), any())).thenReturn(true);
     run.setId(1L);
     run.setReviewType("TRANSLATION_QUALITY");
     run.setTeamId(5L);
@@ -112,10 +114,9 @@ public class AgentReviewProjectServiceTest {
     when(proposals.findRoutingTextUnitIds(eq(1L), anyList(), anyBoolean())).thenReturn(List.of(6L));
     when(proposals.findRoutingForUpdate(eq(1L), anyList(), anyBoolean(), anyList()))
         .thenReturn(List.of(proposal));
-    when(entityManager.find(TMTextUnit.class, 6L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unit);
     when(entityManager.find(TMTextUnit.class, 6L)).thenReturn(unit);
     when(entityManager.find(Locale.class, 4L)).thenReturn(locale);
-    when(currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(4L, 6L)).thenReturn(currentRow);
+    when(currentVariants.findByLocale_IdAndTmTextUnit_Id(4L, 6L)).thenReturn(currentRow);
     when(textUnits.findById(6L)).thenReturn(Optional.of(unit));
     when(incidents.findForUpdateByReviewFindingId("finding")).thenReturn(Optional.empty());
     when(incidentIntake.saveOrReuse(any()))
@@ -144,7 +145,8 @@ public class AgentReviewProjectServiceTest {
             mock(ReviewProjectRepository.class),
             mock(UserService.class),
             transactions,
-            "TRANSLATION_QUALITY");
+            "TRANSLATION_QUALITY",
+            revisions);
     ReflectionTestUtils.setField(service, "entityManager", entityManager);
   }
 
@@ -186,7 +188,7 @@ public class AgentReviewProjectServiceTest {
               return null;
             })
         .when(entityManager)
-        .refresh(current, LockModeType.PESSIMISTIC_WRITE);
+        .refresh(current);
     assertStaleWithoutIncident();
   }
 
@@ -198,7 +200,7 @@ public class AgentReviewProjectServiceTest {
 
   @Test
   public void removedCurrentTranslationCreatesNoIncidentOrProject() {
-    when(currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(4L, 6L)).thenReturn(null);
+    when(currentVariants.findByLocale_IdAndTmTextUnit_Id(4L, 6L)).thenReturn(null);
     assertStaleWithoutIncident();
   }
 
@@ -218,20 +220,22 @@ public class AgentReviewProjectServiceTest {
   }
 
   @Test
-  public void freshQueuedFindingCreatesIncidentOnlyAfterRefreshingLockedBaseline() {
+  public void freshQueuedFindingCreatesIncidentOnlyAfterWatchingAndRefreshingBaseline() {
     var result = service.routeRun(1L);
 
     assertThat(result.errors()).isEmpty();
     assertThat(result.projectIds()).isEmpty();
     assertThat(result.skippedCount()).isZero();
     assertThat(proposal.getIncidentId()).isEqualTo(8L);
-    var order = inOrder(entityManager, proposals, currentVariants, incidents, incidentIntake);
-    order.verify(entityManager).find(TMTextUnit.class, 6L, LockModeType.PESSIMISTIC_WRITE);
+    var order =
+        inOrder(revisions, entityManager, proposals, currentVariants, incidents, incidentIntake);
     order.verify(proposals).findRoutingForUpdate(1L, List.of("fr/settings"), true, List.of(6L));
-    order.verify(entityManager).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(currentVariants).findForUpdateByLocaleIdAndTmTextUnitId(4L, 6L);
-    order.verify(entityManager).refresh(currentRow, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(entityManager).refresh(current, LockModeType.PESSIMISTIC_WRITE);
+    order.verify(revisions).watch(6L, 4L);
+    order.verify(entityManager).find(TMTextUnit.class, 6L);
+    order.verify(entityManager).refresh(unit);
+    order.verify(currentVariants).findByLocale_IdAndTmTextUnit_Id(4L, 6L);
+    order.verify(entityManager).refresh(currentRow);
+    order.verify(entityManager).refresh(current);
     order.verify(incidents).findForUpdateByReviewFindingId("finding");
     order.verify(incidentIntake).saveOrReuse(any());
     verifyNoInteractions(reviewProjects);

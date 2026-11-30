@@ -71,6 +71,7 @@ import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitIntegrityCheckService;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
@@ -137,6 +138,8 @@ public class ReviewProjectServiceTest {
   private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository =
       Mockito.mock(TMTextUnitCurrentVariantRepository.class);
   private final TMService tmService = Mockito.mock(TMService.class);
+  private final TMTextUnitRevisionService translationRevisions =
+      Mockito.mock(TMTextUnitRevisionService.class);
   private final TMTextUnitIntegrityCheckService tmTextUnitIntegrityCheckService =
       Mockito.mock(TMTextUnitIntegrityCheckService.class);
   private final WordCountService wordCountService = Mockito.mock(WordCountService.class);
@@ -155,6 +158,8 @@ public class ReviewProjectServiceTest {
       Mockito.mock(ReviewProjectTimeSpentStatService.class);
   private final TeamSlackNotificationService teamSlackNotificationService =
       Mockito.mock(TeamSlackNotificationService.class);
+  private final ReviewProjectNotificationOutboxService notificationOutbox =
+      Mockito.mock(ReviewProjectNotificationOutboxService.class);
   private final QuartzPollableTaskScheduler quartzPollableTaskScheduler =
       Mockito.mock(QuartzPollableTaskScheduler.class);
   private final ReviewFeatureRepository reviewFeatureRepository =
@@ -211,7 +216,9 @@ public class ReviewProjectServiceTest {
                 meterRegistry,
                 Mockito.mock(
                     com.box.l10n.mojito.service.agentreview.AgentReviewDecisionService.class),
-                reviewFeedbackCapture));
+                reviewFeedbackCapture,
+                translationRevisions,
+                notificationOutbox));
     ReflectionTestUtils.setField(reviewProjectService, "entityManager", entityManager);
     doReturn(null).when(reviewProjectService).getProjectDetail(anyLong());
 
@@ -224,6 +231,32 @@ public class ReviewProjectServiceTest {
     when(userService.isCurrentUserPm()).thenReturn(false);
     when(userService.isCurrentUserTranslator()).thenReturn(false);
     when(userRepository.findById(99L)).thenReturn(Optional.of(currentUser));
+  }
+
+  @Test
+  public void currentTargetReadRegistersRevisionAndDoesNotRefreshAgainAfterOwnWrites() {
+    TMTextUnit source = new TMTextUnit();
+    source.setId(321L);
+    TMTextUnitCurrentVariant current = new TMTextUnitCurrentVariant();
+    TMTextUnitVariant variant = new TMTextUnitVariant();
+    current.setTmTextUnitVariant(variant);
+    when(translationRevisions.watch(321L, 14L)).thenReturn(true, false);
+    when(tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(14L, 321L))
+        .thenReturn(current);
+
+    ReflectionTestUtils.invokeMethod(reviewProjectService, "watchCurrentVariant", source, 14L);
+    ReflectionTestUtils.invokeMethod(reviewProjectService, "watchCurrentVariant", source, 14L);
+
+    var order = inOrder(translationRevisions, tmTextUnitCurrentVariantRepository, entityManager);
+    order.verify(translationRevisions).watch(321L, 14L);
+    order.verify(tmTextUnitCurrentVariantRepository).findByLocale_IdAndTmTextUnit_Id(14L, 321L);
+    order.verify(entityManager).refresh(current);
+    order.verify(entityManager).refresh(variant);
+    order.verify(translationRevisions).watch(321L, 14L);
+    order.verify(tmTextUnitCurrentVariantRepository).findByLocale_IdAndTmTextUnit_Id(14L, 321L);
+    verify(entityManager, times(1)).refresh(current);
+    verify(entityManager, times(1)).refresh(variant);
+    verify(entityManager, never()).lock(any(), any());
   }
 
   @Test
@@ -988,6 +1021,8 @@ public class ReviewProjectServiceTest {
     assertEquals(4, result.localeResults().get(0).textUnitCount());
     assertEquals(expectedWordCounts.size(), result.localeResults().get(0).projectCount());
     assertEquals("Manual review", result.requestName());
+    verify(notificationOutbox).enqueue(44L);
+    verifyNoInteractions(teamSlackNotificationService);
     ArgumentCaptor<ReviewProject> projects = ArgumentCaptor.forClass(ReviewProject.class);
     verify(reviewProjectRepository, times(expectedWordCounts.size())).save(projects.capture());
     assertEquals(
@@ -1006,6 +1041,94 @@ public class ReviewProjectServiceTest {
     assertEquals(
         List.of(1001L, 1002L, 1003L, 1004L),
         textUnits.getAllValues().stream().map(unit -> unit.getTmTextUnit().getId()).toList());
+  }
+
+  @Test
+  public void snapshotReviewPersistsExactVariantsWithoutCurrentSearchOrSynchronousNotification() {
+    Locale locale = locale(41L, "fr");
+    TMTextUnit source = new TMTextUnit();
+    source.setId(1001L);
+    source.setContent("Example source");
+    TMTextUnitVariant variant = new TMTextUnitVariant();
+    variant.setId(2001L);
+    variant.setTmTextUnit(source);
+    variant.setLocale(locale);
+    when(entityManager.find(Locale.class, 41L)).thenReturn(locale);
+    when(entityManager.find(TMTextUnitVariant.class, 2001L)).thenReturn(variant);
+    when(entityManager.getReference(TMTextUnit.class, 1001L)).thenReturn(source);
+    when(entityManager.getReference(TMTextUnitVariant.class, 2001L)).thenReturn(variant);
+    when(wordCountService.getEnglishWordCount("Example source")).thenReturn(2);
+    when(reviewProjectRequestRepository.save(any(ReviewProjectRequest.class)))
+        .thenAnswer(
+            invocation -> {
+              ReviewProjectRequest request = invocation.getArgument(0);
+              request.setId(44L);
+              return request;
+            });
+    when(reviewProjectRepository.save(any(ReviewProject.class)))
+        .thenAnswer(
+            invocation -> {
+              ReviewProject project = invocation.getArgument(0);
+              project.setId(12L);
+              return project;
+            });
+
+    var result =
+        inTransaction(
+            () ->
+                reviewProjectService.createSnapshotReviewProject(
+                    "Source refresh",
+                    41L,
+                    null,
+                    ZonedDateTime.parse("2027-01-10T12:00:00Z"),
+                    false,
+                    99L,
+                    List.of(new ReviewProjectService.ReviewSnapshot(1001L, 2001L))));
+
+    assertEquals(Long.valueOf(44L), result.requestId());
+    assertEquals(List.of(12L), result.projectIds());
+    var rows = ArgumentCaptor.forClass(ReviewProjectTextUnit.class);
+    verify(reviewProjectTextUnitRepository).save(rows.capture());
+    assertEquals(Long.valueOf(1001L), rows.getValue().getTmTextUnit().getId());
+    assertEquals(Long.valueOf(2001L), rows.getValue().getTmTextUnitVariant().getId());
+    verifyNoInteractions(
+        textUnitSearcher,
+        tmTextUnitCurrentVariantRepository,
+        teamSlackNotificationService,
+        notificationOutbox);
+  }
+
+  @Test
+  public void snapshotReviewRejectsVariantFromAnotherSourceBeforeCreatingRows() {
+    Locale locale = locale(41L, "fr");
+    TMTextUnit source = new TMTextUnit();
+    source.setId(1002L);
+    TMTextUnitVariant variant = new TMTextUnitVariant();
+    variant.setId(2001L);
+    variant.setTmTextUnit(source);
+    variant.setLocale(locale);
+    when(entityManager.find(Locale.class, 41L)).thenReturn(locale);
+    when(entityManager.find(TMTextUnitVariant.class, 2001L)).thenReturn(variant);
+
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            inTransaction(
+                () ->
+                    reviewProjectService.createSnapshotReviewProject(
+                        "Source refresh",
+                        41L,
+                        null,
+                        ZonedDateTime.parse("2027-01-10T12:00:00Z"),
+                        false,
+                        99L,
+                        List.of(new ReviewProjectService.ReviewSnapshot(1001L, 2001L)))));
+
+    verifyNoInteractions(
+        reviewProjectRequestRepository,
+        reviewProjectRepository,
+        reviewProjectTextUnitRepository,
+        teamSlackNotificationService);
   }
 
   private TextUnitDTO wordCountCandidate(Long id, String source, int wordCount) {
@@ -1073,6 +1196,7 @@ public class ReviewProjectServiceTest {
     verify(textUnitSearcher).search(parametersCaptor.capture());
     assertEquals(StatusFilter.NOT_ACCEPTED, parametersCaptor.getValue().getStatusFilter());
     assertEquals(List.of(1001L, 1002L), parametersCaptor.getValue().getTmTextUnitIds());
+    verifyNoInteractions(notificationOutbox, teamSlackNotificationService);
   }
 
   @Test
@@ -1539,7 +1663,7 @@ public class ReviewProjectServiceTest {
 
     when(reviewProjectTextUnitRepository.findById(55L))
         .thenReturn(Optional.of(reviewProjectTextUnit));
-    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(14L, 321L))
+    when(tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(14L, 321L))
         .thenReturn(current);
     when(reviewProjectTextUnitRepository.findDetailByReviewProjectTextUnitId(55L))
         .thenReturn(Optional.of(reviewProjectTextUnitDetail(55L)));
@@ -1909,7 +2033,7 @@ public class ReviewProjectServiceTest {
 
     when(reviewProjectTextUnitRepository.findById(55L))
         .thenReturn(Optional.of(reviewProjectTextUnit));
-    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(14L, 321L))
+    when(tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(14L, 321L))
         .thenReturn(current);
     when(reviewProjectTextUnitRepository.findDetailByReviewProjectTextUnitId(55L))
         .thenReturn(Optional.of(reviewProjectTextUnitDetail(55L)));

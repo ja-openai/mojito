@@ -12,10 +12,10 @@ import com.box.l10n.mojito.entity.TMTextUnitVariantComment;
 import com.box.l10n.mojito.service.tm.AddTMTextUnitCurrentVariantResult;
 import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantCommentService;
 import com.box.l10n.mojito.test.ThreadBoundTransactionAdvice;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -26,6 +26,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 public class BadTranslationMutationServiceTest {
+  private final TMTextUnitRevisionService revisions = mock(TMTextUnitRevisionService.class);
 
   private final TMService tmService = Mockito.mock(TMService.class);
   private final TMTextUnitVariantCommentService tmTextUnitVariantCommentService =
@@ -39,10 +40,11 @@ public class BadTranslationMutationServiceTest {
 
   private final BadTranslationMutationService service =
       new BadTranslationMutationService(
-          tmService, tmTextUnitVariantCommentService, entities, currents);
+          tmService, tmTextUnitVariantCommentService, entities, currents, revisions);
 
   @Before
   public void setUp() {
+    when(revisions.watch(any(), any())).thenReturn(true);
     var transactions = mock(PlatformTransactionManager.class);
     when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
     transactionAdvice = new ThreadBoundTransactionAdvice(transactions);
@@ -55,8 +57,8 @@ public class BadTranslationMutationServiceTest {
     variant.setStatus(TMTextUnitVariant.Status.APPROVED);
     variant.setIncludedInLocalizedFile(true);
     current.setTmTextUnitVariant(variant);
-    when(entities.find(TMTextUnit.class, 41L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unit);
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(7L, 41L)).thenReturn(current);
+    when(entities.find(TMTextUnit.class, 41L)).thenReturn(unit);
+    when(currents.findByLocale_IdAndTmTextUnit_Id(7L, 41L)).thenReturn(current);
   }
 
   @After
@@ -104,11 +106,12 @@ public class BadTranslationMutationServiceTest {
     assertThat(result.auditCommentId()).isEqualTo(1001L);
     assertThat(result.updatedCurrentVariant()).isTrue();
 
-    var order = inOrder(entities, currents, tmService);
-    order.verify(entities).find(TMTextUnit.class, 41L, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(entities).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(currents).findForUpdateByLocaleIdAndTmTextUnitId(7L, 41L);
-    order.verify(entities).refresh(current, LockModeType.PESSIMISTIC_WRITE);
+    var order = inOrder(revisions, entities, currents, tmService);
+    order.verify(revisions).watch(41L, 7L);
+    order.verify(entities).find(TMTextUnit.class, 41L);
+    order.verify(entities).refresh(unit);
+    order.verify(currents).findByLocale_IdAndTmTextUnit_Id(7L, 41L);
+    order.verify(entities).refresh(current);
     order
         .verify(tmService)
         .addTMTextUnitCurrentVariantWithResult(
@@ -133,7 +136,7 @@ public class BadTranslationMutationServiceTest {
               return null;
             })
         .when(entities)
-        .refresh(current, LockModeType.PESSIMISTIC_WRITE);
+        .refresh(current);
 
     assertStale();
     assertThat(current.getTmTextUnitVariant().getId()).isEqualTo(64L);
@@ -156,7 +159,7 @@ public class BadTranslationMutationServiceTest {
     current.setId(52L);
     current.setTmTextUnitVariant(null);
     assertStale();
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(7L, 41L)).thenReturn(null);
+    when(currents.findByLocale_IdAndTmTextUnit_Id(7L, 41L)).thenReturn(null);
     assertStale();
   }
 

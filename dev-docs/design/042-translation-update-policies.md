@@ -34,9 +34,12 @@ permissions govern changes, including unlocking. A stale expected policy returns
 409. The Details editor loads policy separately from its target draft and offers
 an explicit Apply policy action; saving policy does not save or reset draft text.
 
-Target writes and policy changes use the same text-unit-parent/current-row lock
-order. Policy is read again inside the write transaction, so a policy applied while
-an AI request is running is respected when the candidate is imported. Import and
+Target writes and policy changes register the same source/locale revision before
+reading policy or current translation state. Conditional revision updates at commit
+reject concurrent changes and roll back the stale write, including first creation.
+Unrelated locales do not share a parent-source lock. Policy is read again inside
+the write transaction, so a policy applied while an AI request is running is
+respected when the candidate is imported. Import and
 reuse paths distinguish automatic writes from explicit editor operations. Skipped
 AI/import writes are reported without attaching an imported-candidate receipt to
 the retained target.

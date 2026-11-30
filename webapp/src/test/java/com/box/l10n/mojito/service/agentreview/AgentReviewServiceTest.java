@@ -21,6 +21,7 @@ import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.team.TeamRepository;
 import com.box.l10n.mojito.service.team.TeamService;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantRepository;
 import com.box.l10n.mojito.test.ThreadBoundTransactionAdvice;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -210,7 +211,8 @@ public class AgentReviewServiceTest {
             new AgentReviewArtifactStore(blobs, new ObjectMapper().findAndRegisterModules()),
             new ObjectMapper().findAndRegisterModules(),
             entityManager,
-            adviceTransactions);
+            adviceTransactions,
+            org.mockito.Mockito.mock(TMTextUnitRevisionService.class));
     ReflectionTestUtils.setField(service, "clock", clock);
     run = service.createRun(create("run-1", "v1"));
     RunView claimed = service.claimRun(run.id(), new ClaimRequest("laptop-session", 0L, 300));

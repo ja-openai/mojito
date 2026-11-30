@@ -46,6 +46,17 @@ import org.springframework.data.annotation.CreatedBy;
     attributeNodes = {@NamedAttributeNode("asset")})
 public class TMTextUnit extends SettableAuditableEntity {
 
+  @jakarta.persistence.Version
+  @jakarta.persistence.Column(name = "row_version", nullable = false)
+  @org.hibernate.annotations.ColumnDefault("0")
+  @org.hibernate.envers.NotAudited
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  private long rowVersion;
+
+  public long getRowVersion() {
+    return rowVersion;
+  }
+
   @JsonView(View.IdAndName.class)
   @Column(name = "name", length = Integer.MAX_VALUE)
   private String name;

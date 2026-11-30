@@ -15,6 +15,7 @@ import com.box.l10n.mojito.service.review.ReviewProjectTextUnitRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.team.TeamService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -23,7 +24,7 @@ import org.junit.Test;
 
 public class AgentReviewReReviewServiceTest {
   @Test
-  public void decisionChangedWhileWaitingForTranslationLockRejectsTheOldRequest() {
+  public void decisionChangedWhileWaitingForProposalLockRejectsTheOldRequest() {
     var proposals = mock(AgentReviewProposalRepository.class);
     var rows = mock(ReviewProjectTextUnitRepository.class);
     var projects = mock(ReviewProjectService.class);
@@ -66,7 +67,8 @@ public class AgentReviewReReviewServiceTest {
             mock(UserService.class),
             teams,
             entityManager,
-            new ObjectMapper());
+            new ObjectMapper(),
+            mock(TMTextUnitRevisionService.class));
     var request =
         new AgentReviewReReviewService.Request(
             "retry-key", 2L, null, "Source", null, null, null, null);

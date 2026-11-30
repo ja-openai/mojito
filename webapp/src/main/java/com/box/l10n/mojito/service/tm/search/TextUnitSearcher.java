@@ -137,6 +137,41 @@ public class TextUnitSearcher {
         textUnitWordCount == null ? 0 : textUnitWordCount);
   }
 
+  /** Highest matching immutable source ID, used to bound a paginated source export. */
+  @Transactional(readOnly = true)
+  public Long maxMatchingSourceId(TextUnitSearcherParameters searchParameters) {
+    HibernateCriteriaBuilder cb = criteriaBuilder();
+    JpaCriteriaQuery<Tuple> query = cb.createTupleQuery();
+    SearchContext context = buildSearchContext(cb, query, searchParameters);
+    query.multiselect(cb.max(context.textUnit.<Long>get("id")));
+    return entityManager.createQuery(query).getSingleResult().get(0, Long.class);
+  }
+
+  /** Applies every normal row-search predicate, then deduplicates source identities in SQL. */
+  @Transactional(readOnly = true)
+  public List<Long> searchSourceIds(
+      TextUnitSearcherParameters searchParameters,
+      long afterSourceId,
+      long maximumSourceId,
+      int limit) {
+    if (afterSourceId < 0 || maximumSourceId < 0 || limit < 1 || limit > 101)
+      throw new IllegalArgumentException("Invalid source page bounds");
+    HibernateCriteriaBuilder cb = criteriaBuilder();
+    JpaCriteriaQuery<Tuple> query = cb.createTupleQuery();
+    SearchContext context = buildSearchContext(cb, query, searchParameters);
+    var sourceId = context.textUnit.<Long>get("id");
+    List<Predicate> constraints = new ArrayList<>();
+    if (query.getRestriction() != null) constraints.add(query.getRestriction());
+    constraints.add(cb.greaterThan(sourceId, afterSourceId));
+    constraints.add(cb.lessThanOrEqualTo(sourceId, maximumSourceId));
+    query.where(constraints.toArray(Predicate[]::new));
+    query.multiselect(sourceId).distinct(true);
+    query.orderBy(cb.asc(sourceId));
+    return entityManager.createQuery(query).setMaxResults(limit).getResultList().stream()
+        .map(tuple -> tuple.get(0, Long.class))
+        .toList();
+  }
+
   private HibernateCriteriaBuilder criteriaBuilder() {
     return entityManager.unwrap(Session.class).getCriteriaBuilder();
   }

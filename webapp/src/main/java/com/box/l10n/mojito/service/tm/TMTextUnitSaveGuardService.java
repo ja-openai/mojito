@@ -4,7 +4,6 @@ import com.box.l10n.mojito.entity.TMTextUnit;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
@@ -13,21 +12,26 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Keeps an editor's exact current-target comparison and write under one parent/current lock. */
+/** Keeps an editor's exact current-target comparison and write under one optimistic revision. */
 @Service
 public class TMTextUnitSaveGuardService {
   private final UserService users;
   private final EntityManager entityManager;
   private final TMTextUnitCurrentVariantRepository currents;
+  private final TMTextUnitRevisionService revisions;
 
   public TMTextUnitSaveGuardService(
-      UserService users, EntityManager entityManager, TMTextUnitCurrentVariantRepository currents) {
+      UserService users,
+      EntityManager entityManager,
+      TMTextUnitCurrentVariantRepository currents,
+      TMTextUnitRevisionService revisions) {
     this.users = users;
     this.entityManager = entityManager;
     this.currents = currents;
+    this.revisions = revisions;
   }
 
-  // TextUnitWS supplies READ_COMMITTED, so a waiter sees the preceding writer's committed target.
+  // TextUnitWS supplies READ_COMMITTED; the final revision fence rejects concurrent changes.
   @Transactional(propagation = Propagation.MANDATORY)
   public TextUnitDTO save(
       Long unitId, Long localeId, Long expectedVariantId, Supplier<TextUnitDTO> write) {
@@ -39,15 +43,17 @@ public class TMTextUnitSaveGuardService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid translation baseline");
     }
     users.checkUserCanEditLocale(localeId);
-    // A missing current row cannot be locked. All guarded first saves and generated candidates
-    // therefore lock the text-unit parent first, including before checking an absent baseline.
-    var unit = entityManager.find(TMTextUnit.class, unitId, LockModeType.PESSIMISTIC_WRITE);
+    boolean firstRead = revisions.watch(unitId, localeId);
+    var unit = entityManager.find(TMTextUnit.class, unitId);
     if (unit == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Text unit not found");
     }
-    entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    var current = currents.findForUpdateByLocaleIdAndTmTextUnitId(localeId, unitId);
-    if (current != null) entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
+    var current = currents.findByLocale_IdAndTmTextUnit_Id(localeId, unitId);
+    if (firstRead && current != null) {
+      entityManager.refresh(current);
+      if (current.getTmTextUnitVariant() != null)
+        entityManager.refresh(current.getTmTextUnitVariant());
+    }
     Long currentVariantId =
         current == null || current.getTmTextUnitVariant() == null
             ? null

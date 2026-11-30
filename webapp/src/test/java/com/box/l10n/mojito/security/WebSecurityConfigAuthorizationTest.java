@@ -86,6 +86,20 @@ public class WebSecurityConfigAuthorizationTest {
   }
 
   @Test
+  public void sourceChangeExportAndSaveAreAdministratorOnly() throws Exception {
+    for (String action : List.of("export", "save")) {
+      String path = "/api/source-change-bundles/" + action;
+      mockMvc.perform(post(path).with(user("test").roles("ADMIN"))).andExpect(status().isOk());
+      for (String role : List.of("USER", "TRANSLATOR", "PM")) {
+        mockMvc
+            .perform(post(path).with(user("test").roles(role)))
+            .andExpect(status().isForbidden());
+      }
+      mockMvc.perform(post(path)).andExpect(status().isForbidden());
+    }
+  }
+
+  @Test
   public void integrityConfigurationReadsAndWritesAreAdministratorOnly() throws Exception {
     for (var request :
         List.of(
@@ -416,6 +430,11 @@ public class WebSecurityConfigAuthorizationTest {
 
   @RestController
   static class LinguistTimeSpentStubController {
+
+    @PostMapping({"/api/source-change-bundles/export", "/api/source-change-bundles/save"})
+    String sourceChangeBundle() {
+      return "ok";
+    }
 
     @GetMapping({
       INTEGRITY_CONFIGURATIONS_PATH,

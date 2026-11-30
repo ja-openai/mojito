@@ -5,33 +5,18 @@ import java.util.List;
 
 public class ImportTextUnitsBatch {
 
-  public enum Mode {
-    TRANSLATIONS_ONLY,
-    UPSERT
-  }
-
-  Mode mode = Mode.TRANSLATIONS_ONLY;
-  boolean dryRun = true;
+  String mode = "TRANSLATIONS_ONLY";
 
   boolean integrityCheckSkipped = false;
   boolean integrityCheckKeepStatusIfFailedAndSameTarget = false;
   List<TextUnitDTO> textUnits;
 
-  public Mode getMode() {
+  public String getMode() {
     return mode;
   }
 
-  public void setMode(Mode mode) {
-    this.mode = mode == null ? Mode.TRANSLATIONS_ONLY : mode;
-  }
-
-  /** Applies only to UPSERT; legacy translation imports remain asynchronous. */
-  public boolean isDryRun() {
-    return dryRun;
-  }
-
-  public void setDryRun(Boolean dryRun) {
-    this.dryRun = !Boolean.FALSE.equals(dryRun);
+  public void setMode(String mode) {
+    this.mode = mode == null ? "TRANSLATIONS_ONLY" : mode;
   }
 
   public boolean isIntegrityCheckSkipped() {
