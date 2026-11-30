@@ -120,7 +120,13 @@ Repository settings
   membership remain saved. Unsaved effective exclusions are labeled as a preview. Translation
   membership and AI automation locale exclusions remain separate controls.
 - **Integrity checker configurations** at `/settings/system/integrity-checkers` manages reusable named
-  configurations, each containing exact asset-extension/checker pairs. Repository settings selects
+  configurations, each containing exact asset-extension/checker pairs. The list shows each name,
+  covered extensions, rule count, and repository count. **New configuration** opens `/new`;
+  configuration names link to `/{configurationId}` for direct editing. Creating a configuration
+  replaces the new-page URL with its saved ID. The editor places history in the header, shows
+  repository usage above the form, and uses a compact rules table and the shared Save/Discard
+  footer. Back confirms discarding unsaved edits; other app navigation retains drafts until saved
+  or discarded, and reload/close warns while any draft remains. Repository settings selects
   one configuration or uses its existing repository-specific rules. A selected configuration replaces
   the complete active rule map; unmatched extensions receive no configured checks. Changes apply to
   every linked repository on subsequent checker resolution, without rewriting or revalidating existing
