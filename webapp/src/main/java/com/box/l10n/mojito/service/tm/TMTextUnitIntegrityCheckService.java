@@ -2,7 +2,6 @@ package com.box.l10n.mojito.service.tm;
 
 import static org.slf4j.LoggerFactory.getLogger;
 
-import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.TMTextUnit;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckException;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckerFactory;
@@ -63,11 +62,20 @@ public class TMTextUnitIntegrityCheckService {
     logger.debug("Checking Integrity of the TMTextUnit");
 
     TMTextUnit tmTextUnit = tmTextUnitRepository.findById(tmTextUnitId).orElse(null);
-    Asset asset = tmTextUnit.getAsset();
+    checkProspectiveTranslation(
+        tmTextUnit,
+        contentToCheck,
+        targetLocale,
+        integrityCheckerFactory.getTextUnitCheckers(tmTextUnit.getAsset()));
+  }
 
-    Set<TextUnitIntegrityChecker> textUnitCheckers =
-        integrityCheckerFactory.getTextUnitCheckers(asset);
-
+  /** Checks a target before its replacement source has been persisted. */
+  @Transactional(readOnly = true, noRollbackFor = IntegrityCheckException.class)
+  public void checkProspectiveTranslation(
+      TMTextUnit tmTextUnit,
+      String contentToCheck,
+      String targetLocale,
+      Set<TextUnitIntegrityChecker> textUnitCheckers) {
     if (textUnitCheckers.isEmpty()) {
       logger.debug("No designated checker for this asset.  Nothing to do");
     } else {

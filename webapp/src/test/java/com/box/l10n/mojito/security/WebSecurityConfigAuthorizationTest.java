@@ -66,6 +66,16 @@ public class WebSecurityConfigAuthorizationTest {
   }
 
   @Test
+  public void sourceChangeBundlesRequireAnAdministrator() throws Exception {
+    String path = "/api/source-change-bundles/save";
+    mockMvc.perform(post(path).with(user("test").roles("ADMIN"))).andExpect(status().isOk());
+    for (String role : java.util.List.of("USER", "TRANSLATOR", "PM")) {
+      mockMvc.perform(post(path).with(user("test").roles(role))).andExpect(status().isForbidden());
+    }
+    mockMvc.perform(post(path)).andExpect(status().isForbidden());
+  }
+
+  @Test
   public void onlyAdministratorsCanChangeRepositoryGenerationExclusions() throws Exception {
     mockMvc
         .perform(put(GENERATION_EXCLUSIONS_PATH).with(user("test").roles("ADMIN")))
@@ -293,6 +303,10 @@ public class WebSecurityConfigAuthorizationTest {
 
   @RestController
   static class LinguistTimeSpentStubController {
+    @PostMapping("/api/source-change-bundles/save")
+    String sourceChangeBundle() {
+      return "ok";
+    }
 
     @GetMapping({
       GENERATION_EXCLUSIONS_PATH,
