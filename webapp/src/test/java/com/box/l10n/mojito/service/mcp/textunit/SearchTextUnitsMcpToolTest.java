@@ -59,6 +59,8 @@ public class SearchTextUnitsMcpToolTest {
     dto.setName("ui.src.noticeAndDoNotSell.doNotSellHonoredDescription");
     dto.setSource("source");
     dto.setComment("comment");
+    dto.setPluralForm("one");
+    dto.setPluralFormOther("items");
     dto.setTarget("bad\u0000target");
     dto.setTargetLocale("fr");
     dto.setTargetComment("target comment");
@@ -87,6 +89,7 @@ public class SearchTextUnitsMcpToolTest {
 
     assertThat(parameters.getRepositoryNames()).containsExactly("privacy-transcend");
     assertThat(parameters.getLocaleTags()).containsExactly("fr");
+    assertThat(parameters.isRootLocaleExcluded()).isFalse();
     assertThat(parameters.getLimit()).isEqualTo(25);
     assertThat(parameters.getOffset()).isEqualTo(5);
     assertThat(parameters.getTextSearch()).isNotNull();
@@ -114,6 +117,8 @@ public class SearchTextUnitsMcpToolTest {
                         "ui.src.noticeAndDoNotSell.doNotSellHonoredDescription",
                         "source",
                         "comment",
+                        "one",
+                        "items",
                         "bad\u0000target",
                         "fr",
                         "target comment",

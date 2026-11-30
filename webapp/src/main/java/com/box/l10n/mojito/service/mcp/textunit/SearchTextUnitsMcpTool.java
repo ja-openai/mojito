@@ -97,6 +97,8 @@ public class SearchTextUnitsMcpTool extends TypedMcpToolHandler<SearchTextUnitsM
       String stringId,
       String source,
       String comment,
+      String pluralForm,
+      String pluralFormOther,
       String target,
       String targetLocale,
       String targetComment,
@@ -130,6 +132,7 @@ public class SearchTextUnitsMcpTool extends TypedMcpToolHandler<SearchTextUnitsM
     TextUnitSearcherParameters searchParameters = new TextUnitSearcherParameters();
     searchParameters.setRepositoryNames(List.of(repository.getName()));
     searchParameters.setLocaleTags(List.of(locale.getBcp47Tag()));
+    searchParameters.setRootLocaleExcluded(false);
     searchParameters.setPluralFormsFiltered(false);
     searchParameters.setLimit(limit);
     searchParameters.setOffset(offset);
@@ -256,6 +259,8 @@ public class SearchTextUnitsMcpTool extends TypedMcpToolHandler<SearchTextUnitsM
         textUnitDTO.getName(),
         textUnitDTO.getSource(),
         textUnitDTO.getComment(),
+        textUnitDTO.getPluralForm(),
+        textUnitDTO.getPluralFormOther(),
         textUnitDTO.getTarget(),
         textUnitDTO.getTargetLocale(),
         textUnitDTO.getTargetComment(),
