@@ -1378,9 +1378,9 @@ function FilterControls({
 
 function LoadingState() {
   return (
-    <div className="review-projects-page__state">
+    <div className="review-projects-page__state review-projects-page__state--loading" role="status">
       <div className="spinner spinner--md" aria-hidden />
-      <div>Loading review projects...</div>
+      <div>Loading review projects…</div>
     </div>
   );
 }
