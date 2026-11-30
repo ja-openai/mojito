@@ -88,6 +88,7 @@ type WorkbenchWorksetBarProps = {
   onChangeShowSavedBy: (show: boolean) => void;
   onOpenExportModal: () => void;
   onOpenImportModal: () => void;
+  onPrepareSourceChanges?: () => void;
   onOpenShareModal: () => void;
   collections: WorkbenchCollection[];
   activeCollectionId: string | null;
@@ -140,6 +141,7 @@ export function WorkbenchWorksetBar({
   onChangeShowSavedBy,
   onOpenExportModal,
   onOpenImportModal,
+  onPrepareSourceChanges,
   onOpenShareModal,
   collections,
   activeCollectionId,
@@ -218,15 +220,17 @@ export function WorkbenchWorksetBar({
     );
   }
 
-  if (hasSearched && !sourceOnly && bulkActionRowCount > 0) {
+  if (hasSearched && (bulkActionRowCount > 0 || (isAdmin && onPrepareSourceChanges))) {
     parts.push(
       <BulkActionsDropdown
+        sourceOnly={sourceOnly}
         key="bulk"
         disabled={disabled}
         isSearchLoading={isSearchLoading}
         isApplyingBulkAction={isApplyingBulkAction}
         bulkActionRowCount={bulkActionRowCount}
         canDeleteTranslations={canManageTranslations}
+        onPrepareSourceChanges={isAdmin ? onPrepareSourceChanges : undefined}
         onRequestDeleteAll={onRequestDeleteAll}
         onRequestBulkStatusChange={onRequestBulkStatusChange}
       />,
@@ -437,26 +441,32 @@ function DisplayDropdown({
 }
 
 function BulkActionsDropdown({
+  sourceOnly = false,
   disabled,
   isSearchLoading,
   isApplyingBulkAction,
   bulkActionRowCount,
   canDeleteTranslations,
+  onPrepareSourceChanges,
   onRequestDeleteAll,
   onRequestBulkStatusChange,
 }: {
+  sourceOnly?: boolean;
   disabled: boolean;
   isSearchLoading: boolean;
   isApplyingBulkAction: boolean;
   bulkActionRowCount: number;
   canDeleteTranslations: boolean;
+  onPrepareSourceChanges?: () => void;
   onRequestDeleteAll: () => void;
   onRequestBulkStatusChange: (status: string) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const canOpen = !disabled && !isSearchLoading && !isApplyingBulkAction && bulkActionRowCount > 0;
+  const canAct = !disabled && !isSearchLoading && !isApplyingBulkAction;
+  const canChangeTranslations = canAct && bulkActionRowCount > 0;
+  const canOpen = canAct && (bulkActionRowCount > 0 || Boolean(onPrepareSourceChanges));
 
   useEffect(() => {
     if (!isOpen) {
@@ -473,6 +483,7 @@ function BulkActionsDropdown({
   }, [isOpen]);
 
   const requestStatusChange = (status: string) => {
+    if (!canChangeTranslations) return;
     setIsStatusMenuOpen(false);
     setIsOpen(false);
     onRequestBulkStatusChange(status);
@@ -491,66 +502,86 @@ function BulkActionsDropdown({
         aria-expanded={isOpen}
         disabled={!canOpen}
       >
-        <span>{`Bulk: ${bulkActionRowCount}`}</span>
+        <span>{sourceOnly ? 'Bulk' : `Bulk: ${bulkActionRowCount}`}</span>
         <span className="chip-dropdown__chevron" aria-hidden="true" />
       </button>
       {isOpen ? (
         <div className="chip-dropdown__panel workbench-worksetbar__panel" role="menu">
-          <div className="workbench-searchmode__section">
-            <div className="workbench-searchmode__label">Bulk actions</div>
-            <button
-              type="button"
-              className="workbench-worksetbar__button"
-              onClick={() => setIsStatusMenuOpen((previous) => !previous)}
-            >
-              <span>Change status</span>
-              <span className="chip-dropdown__chevron" aria-hidden="true" />
-            </button>
-            {isStatusMenuOpen ? (
-              <div className="workbench-searchmode__section">
-                <button
-                  type="button"
-                  className="workbench-worksetbar__button"
-                  onClick={() => requestStatusChange('Accepted')}
-                >
-                  Accepted
-                </button>
-                <button
-                  type="button"
-                  className="workbench-worksetbar__button"
-                  onClick={() => requestStatusChange('To review')}
-                >
-                  To review
-                </button>
-                <button
-                  type="button"
-                  className="workbench-worksetbar__button"
-                  onClick={() => requestStatusChange('To translate')}
-                >
-                  To translate
-                </button>
-                <button
-                  type="button"
-                  className="workbench-worksetbar__button"
-                  onClick={() => requestStatusChange('Rejected')}
-                >
-                  Rejected
-                </button>
-              </div>
-            ) : null}
-            {canDeleteTranslations ? (
+          {!sourceOnly && (
+            <div className="workbench-searchmode__section">
+              <div className="workbench-searchmode__label">Loaded translations</div>
               <button
                 type="button"
                 className="workbench-worksetbar__button"
+                onClick={() => setIsStatusMenuOpen((previous) => !previous)}
+                disabled={!canChangeTranslations}
+              >
+                <span>Change status</span>
+                <span className="chip-dropdown__chevron" aria-hidden="true" />
+              </button>
+              {isStatusMenuOpen ? (
+                <div className="workbench-searchmode__section">
+                  <button
+                    type="button"
+                    className="workbench-worksetbar__button"
+                    onClick={() => requestStatusChange('Accepted')}
+                  >
+                    Accepted
+                  </button>
+                  <button
+                    type="button"
+                    className="workbench-worksetbar__button"
+                    onClick={() => requestStatusChange('To review')}
+                  >
+                    To review
+                  </button>
+                  <button
+                    type="button"
+                    className="workbench-worksetbar__button"
+                    onClick={() => requestStatusChange('To translate')}
+                  >
+                    To translate
+                  </button>
+                  <button
+                    type="button"
+                    className="workbench-worksetbar__button"
+                    onClick={() => requestStatusChange('Rejected')}
+                  >
+                    Rejected
+                  </button>
+                </div>
+              ) : null}
+              {canDeleteTranslations ? (
+                <button
+                  type="button"
+                  className="workbench-worksetbar__button"
+                  onClick={() => {
+                    setIsOpen(false);
+                    onRequestDeleteAll();
+                  }}
+                  disabled={!canChangeTranslations}
+                >
+                  Delete loaded translations
+                </button>
+              ) : null}
+            </div>
+          )}
+          {onPrepareSourceChanges ? (
+            <div className="workbench-searchmode__section">
+              <div className="workbench-searchmode__label">All matching sources</div>
+              <button
+                type="button"
+                className="workbench-worksetbar__button"
+                disabled={!canAct}
                 onClick={() => {
                   setIsOpen(false);
-                  onRequestDeleteAll();
+                  onPrepareSourceChanges();
                 }}
               >
-                Delete loaded translations
+                Prepare source changes
               </button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

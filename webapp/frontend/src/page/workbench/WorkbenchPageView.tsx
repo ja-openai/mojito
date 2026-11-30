@@ -15,6 +15,7 @@ import { useVisibleTextEditorEnabled } from '../../hooks/useVisibleTextEditorEna
 import type { GlossaryWorkbenchContext } from '../../utils/glossaryWorkbench';
 import type { LocaleSelectionOption } from '../../utils/localeSelection';
 import type { RepositorySelectionOption } from '../../utils/repositorySelection';
+import { SourceChangeBatchDialog } from '../source-change-bundles/SourceChangeBatchDialog';
 import type {
   GlossaryStatusFilterValue,
   StatusFilterValue,
@@ -352,6 +353,7 @@ export function WorkbenchPageView({
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [sourceChangeSearch, setSourceChangeSearch] = useState<TextUnitSearchRequest | null>(null);
   const isVisibleTextEditorEnabled = useVisibleTextEditorEnabled();
   const [translationMarksMode, setTranslationMarksMode] = useState<VisibleTextMarksMode>('auto');
   const [showProtectedTokens, setShowProtectedTokens] = useState(true);
@@ -450,6 +452,11 @@ export function WorkbenchPageView({
         onChangeShowSavedBy={setShowSavedBy}
         onOpenExportModal={() => setIsExportModalOpen(true)}
         onOpenImportModal={() => setIsImportModalOpen(true)}
+        onPrepareSourceChanges={
+          isAdmin && activeSearchRequest
+            ? () => setSourceChangeSearch(structuredClone(activeSearchRequest))
+            : undefined
+        }
         collections={collections}
         activeCollectionId={activeCollectionId}
         activeCollectionName={activeCollectionName}
@@ -591,6 +598,13 @@ export function WorkbenchPageView({
           repositories={repositories}
         />
       ) : null}
+      {sourceChangeSearch && isAdmin && (
+        <SourceChangeBatchDialog
+          search={sourceChangeSearch}
+          repositories={repositories}
+          onClose={() => setSourceChangeSearch(null)}
+        />
+      )}
       <WorkbenchImportModal
         open={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}

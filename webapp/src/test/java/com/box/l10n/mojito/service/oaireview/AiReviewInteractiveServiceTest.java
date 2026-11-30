@@ -450,6 +450,43 @@ public class AiReviewInteractiveServiceTest {
   }
 
   @Test
+  public void sourceChangeAdaptationRecordsItsSurfaceWithTheExplicitDraftContext() {
+    authenticate(17L, UserPreferences.defaults());
+    AiReviewChatRequest request =
+        new AiReviewChatRequest(
+            "Open Atlas",
+            "Ouvrir Compass",
+            "fr",
+            "Product launch button",
+            null,
+            List.of(
+                new AiReviewChatMessage("user", "Adapt the target from old source: Open Compass")),
+            null,
+            "manual",
+            "source_change_batch",
+            null,
+            null,
+            "corrections_only",
+            null);
+
+    Prepared prepared = service.prepare(request);
+    service.start(prepared, 81L);
+
+    assertEquals(request, prepared.request());
+    verify(usage)
+        .start(
+            argThat(
+                input ->
+                    "source_change_batch".equals(input.surface())
+                        && "manual".equals(input.requestType())
+                        && input.tmTextUnitId() == null
+                        && "balanced".equals(input.profileId())
+                        && request.equals(
+                            objectMapper.readValueUnchecked(
+                                input.requestJson(), AiReviewChatRequest.class))));
+  }
+
+  @Test
   public void defaultsMissingRequestMetadataToLegacyAndUnknown() {
     authenticate(17L, UserPreferences.defaults());
     Prepared prepared = service.prepare(request(null, null, null));

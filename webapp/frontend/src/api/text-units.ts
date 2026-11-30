@@ -72,6 +72,7 @@ const MAX_POLL_INTERVAL_MS = 8000;
 
 export type TextUnitSearchRequest = {
   sourceOnly?: boolean;
+  pluralFormFiltered?: boolean;
   repositoryIds: number[];
   localeTags: string[];
   tmTextUnitIds?: number[];
@@ -275,11 +276,15 @@ type TextUnitSearchBody = {
   offset: number;
 };
 
-export async function searchTextUnits(request: TextUnitSearchRequest): Promise<ApiTextUnit[]> {
+export async function searchTextUnits(
+  request: TextUnitSearchRequest,
+  signal?: AbortSignal,
+): Promise<ApiTextUnit[]> {
   const body = buildSearchBody(request);
   const response = await postJson<SearchTextUnitsHybridResponse>(
     '/api/textunits/search-hybrid',
     body,
+    signal,
   );
 
   if (response?.results) {
@@ -291,7 +296,7 @@ export async function searchTextUnits(request: TextUnitSearchRequest): Promise<A
   }
 
   if (response?.pollingToken) {
-    return pollForHybridResults(response.pollingToken);
+    return pollForHybridResults(response.pollingToken, signal);
   }
 
   throw new Error('Unexpected search response');
@@ -507,7 +512,7 @@ function getExactTmTextUnitIdFilter(
   return Array.from(new Set([...explicitTmTextUnitIds, ...exactTextSearchTmTextUnitIds]));
 }
 
-function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchBody {
+export function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchBody {
   const limit = request.limit ?? DEFAULT_SEARCH_LIMIT;
   const offset = request.offset ?? 0;
   const textSearch = getCanonicalTextSearch(request);
@@ -516,7 +521,7 @@ function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchBody {
   const body: TextUnitSearchBody = {
     repositoryIds: request.repositoryIds,
     localeTags: request.localeTags,
-    pluralFormFiltered: !request.sourceOnly,
+    pluralFormFiltered: request.pluralFormFiltered ?? !request.sourceOnly,
     pluralFormExcluded: false,
     limit,
     offset,
@@ -572,16 +577,20 @@ function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchBody {
   return body;
 }
 
-async function pollForHybridResults(pollingToken: {
-  requestId: string;
-  recommendedPollingDurationMillis?: number;
-}): Promise<ApiTextUnit[]> {
+async function pollForHybridResults(
+  pollingToken: {
+    requestId: string;
+    recommendedPollingDurationMillis?: number;
+  },
+  signal?: AbortSignal,
+): Promise<ApiTextUnit[]> {
   const timeout = getPollingTimeoutMs(pollingToken.recommendedPollingDurationMillis);
 
   const results = await poll<ApiTextUnit[] | null>(
     async () => {
       const response = await getJson<SearchTextUnitsHybridResponse>(
         `/api/textunits/search-hybrid/results/${pollingToken.requestId}`,
+        signal,
       );
 
       if (response?.results) {
@@ -607,7 +616,11 @@ async function pollForHybridResults(pollingToken: {
   return results ?? [];
 }
 
-async function postJson<TResponse>(url: string, body: unknown): Promise<TResponse> {
+async function postJson<TResponse>(
+  url: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<TResponse> {
   const response = await fetch(url, {
     method: 'POST',
     credentials: 'same-origin',
@@ -616,6 +629,7 @@ async function postJson<TResponse>(url: string, body: unknown): Promise<TRespons
       Accept: 'application/json',
     },
     body: JSON.stringify(body),
+    signal,
   });
 
   const text = await response.text();
@@ -629,10 +643,11 @@ async function postJson<TResponse>(url: string, body: unknown): Promise<TRespons
   return text ? (JSON.parse(text) as TResponse) : (undefined as TResponse);
 }
 
-async function getJson<TResponse>(url: string): Promise<TResponse> {
+async function getJson<TResponse>(url: string, signal?: AbortSignal): Promise<TResponse> {
   const response = await fetch(url, {
     method: 'GET',
     credentials: 'same-origin',
+    signal,
     headers: {
       Accept: 'application/json',
     },

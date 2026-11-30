@@ -289,6 +289,26 @@ describe('TextUnitDetailPage', () => {
     });
   });
 
+  it.each(['ROLE_TRANSLATOR', 'ROLE_PM'])('does not offer source changes for %s', async (role) => {
+    currentUserRole.role = role;
+    editorPreference.enabled = false;
+    renderTextUnitDetailPage();
+    await screen.findByDisplayValue('Pagar {price} agora');
+    expect(screen.queryByRole('button', { name: 'Prepare source change' })).not.toBeInTheDocument();
+  });
+
+  it('offers source changes to administrators after existing translation edits are resolved', async () => {
+    currentUserRole.role = 'ROLE_ADMIN';
+    editorPreference.enabled = false;
+    renderTextUnitDetailPage();
+    const editor = await screen.findByDisplayValue('Pagar {price} agora');
+    expect(editor).toHaveAccessibleName('Translation');
+    expect(editor).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Prepare source change' })).toBeEnabled();
+    fireEvent.change(editor, { target: { value: 'Novo valor {price}' } });
+    expect(screen.getByRole('button', { name: 'Prepare source change' })).toBeDisabled();
+  });
+
   it('edits compactly, keeps drafts through details and Escape, and focuses without scrolling', async () => {
     editorPreference.enabled = false;
     const onShowDetails = vi.fn();

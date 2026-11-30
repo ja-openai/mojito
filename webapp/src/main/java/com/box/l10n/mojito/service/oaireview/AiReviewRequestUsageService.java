@@ -25,7 +25,7 @@ public class AiReviewRequestUsageService {
       String requestJson) {}
 
   private static final Set<String> SURFACES =
-      Set.of("review_project", "text_unit_detail", "unknown");
+      Set.of("review_project", "text_unit_detail", "source_change_batch", "unknown");
   private static final Set<String> REQUEST_TYPES =
       Set.of("automatic", "manual", "follow_up", "retry", "legacy");
   private static final Set<String> PROFILES =

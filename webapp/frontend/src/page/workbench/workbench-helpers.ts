@@ -21,12 +21,11 @@ export function sourceLocalesForSearch(
   }));
 }
 
-export async function loadWorkbenchRows(
-  request: TextUnitSearchRequest & { limit: number },
+export function workbenchSearchScopes(
+  request: TextUnitSearchRequest,
   sourceLocales: ReturnType<typeof sourceLocalesForSearch>,
-  load: (request: TextUnitSearchRequest & { limit: number }) => Promise<ApiTextUnit[]>,
 ) {
-  if (!sourceLocales) return load(request);
+  if (!sourceLocales) return [request];
   const byLocale = new Map<string, number[]>();
   for (const { id, tag } of sourceLocales) {
     if (!tag) throw new Error(`Source locale unavailable for repository ${id}.`);
@@ -34,19 +33,24 @@ export async function loadWorkbenchRows(
     if (ids) ids.push(id);
     else byLocale.set(tag, [id]);
   }
+  return Array.from(byLocale, ([tag, repositoryIds]) => ({
+    ...request,
+    repositoryIds,
+    localeTags: [tag],
+  }));
+}
+
+export async function loadWorkbenchRows(
+  request: TextUnitSearchRequest & { limit: number },
+  sourceLocales: ReturnType<typeof sourceLocalesForSearch>,
+  load: (request: TextUnitSearchRequest & { limit: number }) => Promise<ApiTextUnit[]>,
+) {
+  const scopes = workbenchSearchScopes(request, sourceLocales);
+  if (scopes.length === 1) return load({ ...scopes[0], limit: request.limit });
   const offset = request.offset ?? 0;
   const pages = await Promise.all(
-    Array.from(byLocale, ([tag, repositoryIds]) =>
-      load({
-        ...request,
-        repositoryIds,
-        localeTags: [tag],
-        offset: byLocale.size === 1 ? offset : 0,
-        limit: byLocale.size === 1 ? request.limit : offset + request.limit,
-      }),
-    ),
+    scopes.map((scope) => load({ ...scope, offset: 0, limit: offset + request.limit })),
   );
-  if (pages.length === 1) return pages[0];
   return pages
     .flat()
     .sort((a, b) => a.tmTextUnitId - b.tmTextUnitId)

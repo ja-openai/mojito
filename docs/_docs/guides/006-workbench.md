@@ -10,6 +10,8 @@ Workbench in {{ site.mojito_green }} is a place where you can search and edit al
 
 Use Workbench to fix bugs, communicate context to translation teams and manage global terminology changes. Translators and reviewers can also work directly in Workbench.
 
+Administrators can prepare translations for a replacement source before its next extraction. [Preparing source changes]({{ site.baseurl }}/docs/guides/source-change-bundles/)
+
 ##  Searching
 
 ![Workbench Search](./images/WorkbenchSearch.png)
