@@ -7,6 +7,7 @@ import com.box.l10n.mojito.entity.agentreview.*;
 import com.box.l10n.mojito.entity.review.*;
 import com.box.l10n.mojito.service.DBUtils;
 import com.box.l10n.mojito.service.WordCountService;
+import com.box.l10n.mojito.service.badtranslation.TranslationIncidentRepository;
 import com.box.l10n.mojito.service.review.ReviewFeatureRepository;
 import com.box.l10n.mojito.service.review.ReviewProjectService;
 import com.box.l10n.mojito.service.security.user.UserService;
@@ -14,11 +15,14 @@ import com.box.l10n.mojito.service.team.TeamService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.ZonedDateTime;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -207,6 +211,7 @@ public class IncidentReviewBatchService {
   private final DBUtils dbUtils;
   private final JdbcTemplate jdbcTemplate;
   private final IncidentReviewAssignmentService incidentReviewAssignmentService;
+  private final TranslationIncidentRepository translationIncidentRepository;
 
   public IncidentReviewBatchService(
       EntityManager entityManager,
@@ -223,7 +228,8 @@ public class IncidentReviewBatchService {
       IncidentReviewBatchCursorRepository incidentReviewBatchCursorRepository,
       DBUtils dbUtils,
       JdbcTemplate jdbcTemplate,
-      IncidentReviewAssignmentService incidentReviewAssignmentService) {
+      IncidentReviewAssignmentService incidentReviewAssignmentService,
+      TranslationIncidentRepository translationIncidentRepository) {
     this.entityManager = entityManager;
     this.userService = userService;
     this.teamService = teamService;
@@ -239,6 +245,7 @@ public class IncidentReviewBatchService {
     this.dbUtils = dbUtils;
     this.jdbcTemplate = jdbcTemplate;
     this.incidentReviewAssignmentService = incidentReviewAssignmentService;
+    this.translationIncidentRepository = translationIncidentRepository;
   }
 
   @Transactional(readOnly = true)
@@ -307,7 +314,6 @@ public class IncidentReviewBatchService {
     return page;
   }
 
-  /** Recheck one explicitly planned project, keeping the normal global entity lock order. */
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Result createManualProject(Request request, Long requestedByUserId) {
     Scope scope = validate(request, requestedByUserId);
@@ -434,7 +440,50 @@ public class IncidentReviewBatchService {
       }
       projectIds.addAll(created);
     }
+    verifyProjectSnapshots(staged);
     return result(selection, projectIds.size(), projectIds, new ArrayList<>(requestIds));
+  }
+
+  private record ProjectSnapshot(
+      Long proposalId,
+      String source,
+      String comment,
+      Long variantId,
+      String target,
+      TMTextUnitVariant.Status status,
+      Boolean included) {
+    boolean differsFrom(AgentReviewProposal proposal) {
+      return AgentReviewDecisionService.stale(proposal, source, comment, variantId, target)
+          || (variantId != null
+              && (!Objects.equals(proposal.getBaselineStatus(), status.name())
+                  || !Objects.equals(proposal.getBaselineIncludedInLocalizedFile(), included)));
+    }
+  }
+
+  private void verifyProjectSnapshots(List<Candidate> staged) {
+    Map<Long, AgentReviewProposal> proposals = new HashMap<>();
+    for (Candidate candidate : staged)
+      proposals.put(candidate.proposal().getId(), candidate.proposal());
+    var snapshots =
+        entityManager
+            .createQuery(
+                """
+                select p.id, t.content, t.comment, v.id, v.content, v.status, v.includedInLocalizedFile
+                from AgentReviewProposal p join TMTextUnit t on t.id = p.tmTextUnitId
+                join t.asset a join a.repository r
+                left join TMTextUnitCurrentVariant c on c.tmTextUnit = t and c.locale.id = p.localeId
+                left join c.tmTextUnitVariant v
+                where p.id in :ids and r.id = p.repositoryId and a.deleted = false and r.deleted = false
+                """,
+                ProjectSnapshot.class)
+            .setParameter("ids", proposals.keySet())
+            .getResultList();
+    if (snapshots.size() != proposals.size()
+        || snapshots.stream()
+            .anyMatch(snapshot -> snapshot.differsFrom(proposals.get(snapshot.proposalId())))) {
+      throw new OptimisticLockingFailureException(
+          "A reviewed string changed during project creation. Retry the batch.");
+    }
   }
 
   /** Validate the actor and request shape without scanning incidents or resolving locale scope. */
@@ -622,7 +671,6 @@ public class IncidentReviewBatchService {
                 + " t.asset.repository.id in :repositories) or i.repositoryName in (select r.name"
                 + " from Repository r where r.id in :repositories))";
 
-    // Read scalar routing references first. Entity state is loaded only after its locks are held.
     var scopeQuery =
         entityManager
             .createQuery(
@@ -678,28 +726,6 @@ public class IncidentReviewBatchService {
       if (lock) runQuery.setLockMode(LockModeType.PESSIMISTIC_WRITE);
       for (AgentReviewRun run : runQuery.getResultList()) runById.put(run.getId(), run);
     }
-    // Match routing/decision lock order: run, parent string, current row, proposal, incident.
-    // Parent locks cover the absence of a current target as well.
-    Map<Long, TMTextUnit> units = new HashMap<>();
-    if (!unitIds.isEmpty()) {
-      var unitQuery =
-          entityManager
-              .createQuery(
-                  "select t from TMTextUnit t join fetch t.asset a"
-                      + " join fetch a.repository where t.id in :ids order by t.id",
-                  TMTextUnit.class)
-              .setParameter("ids", unitIds);
-      if (lock) unitQuery.setLockMode(LockModeType.PESSIMISTIC_WRITE);
-      for (TMTextUnit unit : unitQuery.getResultList()) units.put(unit.getId(), unit);
-    }
-    Map<Long, Locale> locales = new HashMap<>();
-    if (!localeIds.isEmpty())
-      for (Locale locale :
-          entityManager
-              .createQuery("select l from Locale l where l.id in :ids", Locale.class)
-              .setParameter("ids", localeIds)
-              .getResultList()) locales.put(locale.getId(), locale);
-    Map<CurrentKey, TMTextUnitVariant> current = loadCurrent(unitsByLocale, lock);
     Map<String, AgentReviewProposal> latest = new HashMap<>();
     if (!findings.isEmpty()) {
       var proposalQuery =
@@ -712,15 +738,31 @@ public class IncidentReviewBatchService {
       for (AgentReviewProposal proposal : proposalQuery.getResultList())
         latest.put(proposal.getFindingId(), proposal);
     }
-    var incidentQuery =
-        entityManager
-            .createQuery(
-                "select i from TranslationIncident i where i.id in :ids order by i.id",
-                TranslationIncident.class)
-            .setParameter("ids", matchingIds);
-    if (lock) incidentQuery.setLockMode(LockModeType.PESSIMISTIC_WRITE);
+    List<TranslationIncident> selectedIncidents =
+        lock && !dbUtils.isHsql()
+            ? translationIncidentRepository.claimAvailableByIds(matchingIds)
+            : translationIncidentRepository.findAllByIdInOrderByIdAsc(matchingIds);
+    Map<Long, TMTextUnit> units = new HashMap<>();
+    if (!unitIds.isEmpty()) {
+      var unitQuery =
+          entityManager
+              .createQuery(
+                  "select t from TMTextUnit t join fetch t.asset a"
+                      + " join fetch a.repository where t.id in :ids",
+                  TMTextUnit.class)
+              .setParameter("ids", unitIds);
+      for (TMTextUnit unit : unitQuery.getResultList()) units.put(unit.getId(), unit);
+    }
+    Map<Long, Locale> locales = new HashMap<>();
+    if (!localeIds.isEmpty())
+      for (Locale locale :
+          entityManager
+              .createQuery("select l from Locale l where l.id in :ids", Locale.class)
+              .setParameter("ids", localeIds)
+              .getResultList()) locales.put(locale.getId(), locale);
+    Map<CurrentKey, TMTextUnitVariant> current = loadCurrent(unitsByLocale);
     List<Candidate> scanned =
-        incidentQuery.getResultList().stream()
+        selectedIncidents.stream()
             .map(
                 i ->
                     new Candidate(
@@ -762,7 +804,9 @@ public class IncidentReviewBatchService {
     for (Long id : ids) {
       Candidate candidate = byId.get(id);
       if (candidate == null) {
-        // Advance over other scopes without returning their incident IDs or contents.
+        if (lock && matchingIds.contains(id)) {
+          skipped.add(new Skipped(id, "Incident is busy or no longer available"));
+        }
         lastId = id;
         examined++;
         continue;
@@ -815,30 +859,21 @@ public class IncidentReviewBatchService {
         parameters.toArray());
   }
 
-  private Map<CurrentKey, TMTextUnitVariant> loadCurrent(
-      Map<Long, Set<Long>> unitsByLocale, boolean lock) {
+  private Map<CurrentKey, TMTextUnitVariant> loadCurrent(Map<Long, Set<Long>> unitsByLocale) {
     Map<CurrentKey, TMTextUnitVariant> result = new HashMap<>();
     if (unitsByLocale.isEmpty()) return result;
-    List<String> conditions = new ArrayList<>();
-    int n = 0;
-    for (Long ignored : unitsByLocale.keySet()) {
-      conditions.add("(c.locale.id = :locale" + n + " and c.tmTextUnit.id in :units" + n + ")");
-      n++;
-    }
-    var query =
-        entityManager.createQuery(
-            "select c from TMTextUnitCurrentVariant c left join fetch"
-                + " c.tmTextUnitVariant where "
-                + String.join(" or ", conditions)
-                + " order by c.tmTextUnit.id, c.locale.id",
-            TMTextUnitCurrentVariant.class);
-    n = 0;
+    var cb = entityManager.getCriteriaBuilder();
+    var query = cb.createQuery(TMTextUnitCurrentVariant.class);
+    var current = query.from(TMTextUnitCurrentVariant.class);
+    current.fetch(TMTextUnitCurrentVariant_.tmTextUnitVariant, JoinType.LEFT);
+    var localeId = current.get(TMTextUnitCurrentVariant_.locale).get(Locale_.id);
+    var unitId = current.get(TMTextUnitCurrentVariant_.tmTextUnit).get(TMTextUnit_.id);
+    List<Predicate> conditions = new ArrayList<>();
     for (var entry : unitsByLocale.entrySet()) {
-      query.setParameter("locale" + n, entry.getKey()).setParameter("units" + n, entry.getValue());
-      n++;
+      conditions.add(cb.and(cb.equal(localeId, entry.getKey()), unitId.in(entry.getValue())));
     }
-    if (lock) query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
-    for (TMTextUnitCurrentVariant row : query.getResultList())
+    query.select(current).where(cb.or(conditions.toArray(Predicate[]::new)));
+    for (TMTextUnitCurrentVariant row : entityManager.createQuery(query).getResultList())
       result.put(
           new CurrentKey(row.getTmTextUnit().getId(), row.getLocale().getId()),
           row.getTmTextUnitVariant());

@@ -2,6 +2,7 @@ package com.box.l10n.mojito.service.agentreview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.Assume.assumeTrue;
 
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.Repository;
@@ -26,9 +27,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.junit.Rule;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** Manual planning spans internal read pages and creates only the explicitly planned incidents. */
@@ -45,6 +51,7 @@ public class IncidentReviewManualBatchDbTest extends ServiceTestBase {
   @Autowired private IncidentReviewBatchCursorRepository cursors;
   @Autowired private IncidentReviewBatchService batches;
   @Autowired private ManualIncidentReviewService manual;
+  @Autowired private DataSource dataSource;
 
   @Test
   public void completeManualSelectionSpansMoreThanFiveHundredIncidentsAndSixtyFourLocales()
@@ -294,6 +301,51 @@ public class IncidentReviewManualBatchDbTest extends ServiceTestBase {
         .isNull();
     assertThat(manual.create(withIds(request, plannedIds(preview)), actor()).projectIds())
         .isEmpty();
+  }
+
+  @Test
+  public void manualSelectionAssignsAvailableIncidentWhileAnotherIsLocked() throws Exception {
+    try (var worker = Executors.newSingleThreadExecutor();
+        var holder = dataSource.getConnection()) {
+      assumeTrue(
+          "Requires row-level SKIP LOCKED",
+          List.of("MySQL", "PostgreSQL").contains(holder.getMetaData().getDatabaseProductName()));
+      Fixture f = fixture("", 1, 2);
+      var busy = incidents.saveAndFlush(incident(f, 0)).getId();
+      var ready = incidents.saveAndFlush(incident(f, 1)).getId();
+      var selection = request(f, null, null, List.of(busy, ready));
+      var requester = actor();
+
+      holder.setAutoCommit(false);
+      try (var statement =
+          holder.prepareStatement("select id from translation_incident where id = ? for update")) {
+        statement.setLong(1, busy);
+        try (var locked = statement.executeQuery()) {
+          assertThat(locked.next()).isTrue();
+        }
+        var created =
+            CompletableFuture.supplyAsync(
+                    () -> manual.create(selection, requester),
+                    new DelegatingSecurityContextExecutor(worker))
+                .get(10, TimeUnit.SECONDS);
+        assertThat(created.projectIds()).hasSize(1);
+        assertThat(created.skipped())
+            .containsExactly(
+                new IncidentReviewBatchService.Skipped(
+                    busy, "Incident is busy or no longer available"));
+        assertThat(created.skippedIncidentCount()).isEqualTo(1);
+        assertThat(incidents.findById(ready).orElseThrow().getResolutionReviewProjectId())
+            .isEqualTo(created.projectIds().getFirst());
+      } finally {
+        holder.rollback();
+      }
+
+      var retried = manual.create(withIds(selection, List.of(busy)), requester);
+      assertThat(retried.projectIds()).hasSize(1);
+      assertThat(retried.skipped()).isEmpty();
+      assertThat(incidents.findById(busy).orElseThrow().getResolutionReviewProjectId())
+          .isEqualTo(retried.projectIds().getFirst());
+    }
   }
 
   @Test

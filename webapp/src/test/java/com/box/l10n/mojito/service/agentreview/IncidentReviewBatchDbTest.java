@@ -2,6 +2,9 @@ package com.box.l10n.mojito.service.agentreview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.doAnswer;
 
 import com.box.l10n.mojito.entity.*;
 import com.box.l10n.mojito.entity.agentreview.*;
@@ -16,6 +19,7 @@ import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
 import com.box.l10n.mojito.service.repository.RepositoryService;
 import com.box.l10n.mojito.service.review.ReviewFeatureRepository;
+import com.box.l10n.mojito.service.review.ReviewProjectRepository;
 import com.box.l10n.mojito.service.review.ReviewProjectService;
 import com.box.l10n.mojito.service.team.TeamService;
 import com.box.l10n.mojito.service.tm.TMService;
@@ -27,9 +31,15 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.TimeUnit;
 import org.junit.Rule;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutor;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 public class IncidentReviewBatchDbTest extends ServiceTestBase {
   @Rule public TestIdWatcher testIdWatcher = new TestIdWatcher();
@@ -44,10 +54,12 @@ public class IncidentReviewBatchDbTest extends ServiceTestBase {
   @Autowired private AgentReviewProposalRepository proposals;
   @Autowired private AgentReviewRunRepository runs;
   @Autowired private IncidentReviewBatchService batches;
+  @MockitoSpyBean private AgentReviewArtifactStore agentReviewArtifactStore;
   @Autowired private AgentReviewService reviews;
   @Autowired private StructuredBlobStorage blobs;
   @Autowired private AgentReviewProjectService routing;
   @Autowired private ReviewProjectService projects;
+  @Autowired private ReviewProjectRepository reviewProjectRepository;
   @Autowired private ReviewFeatureRepository features;
   @Autowired private com.box.l10n.mojito.rest.review.ReviewProjectWS reviewWS;
   @Autowired private IncidentReviewBatchCursorRepository cursors;
@@ -123,6 +135,38 @@ public class IncidentReviewBatchDbTest extends ServiceTestBase {
             base.screenshotImageIds());
     assertThat(batches.create(byFeature, teams.getCurrentUserIdOrThrow()).projectIds()).isEmpty();
     assertThat(current(f).getId()).isEqualTo(f.variantId());
+  }
+
+  @Test
+  public void translatorEditDuringProjectCreationRollsBackTheAssignment() throws Exception {
+    Fixture f = fixture();
+    var incident = incident(f, "Translation to review");
+    var actor = teams.getCurrentUserIdOrThrow();
+    String correction = "Sauvegarder les modifications";
+    var translator = new DelegatingSecurityContextExecutor(ForkJoinPool.commonPool());
+    doAnswer(
+            invocation -> {
+              CompletableFuture.runAsync(
+                      () -> tm.addCurrentTMTextUnitVariant(f.unitId(), f.localeId(), correction),
+                      translator)
+                  .get(10, TimeUnit.SECONDS);
+              return invocation.callRealMethod();
+            })
+        .when(agentReviewArtifactStore)
+        .putJson(anyLong(), isA(String.class));
+
+    assertThatThrownBy(() -> batches.create(request(f), actor))
+        .isInstanceOf(OptimisticLockingFailureException.class)
+        .hasMessageContaining("changed during project creation");
+    assertThat(current(f).getContent()).isEqualTo(correction);
+    assertThat(reviewProjectRepository.existsByTeam_Id(f.teamId())).isFalse();
+    var saved = incidents.findById(incident.getId()).orElseThrow();
+    assertThat(saved.getResolutionReviewProjectId()).isNull();
+    assertThat(saved.getReviewFindingId()).isNull();
+    assertThat(batches.create(request(f), actor).skipped())
+        .containsExactly(
+            new IncidentReviewBatchService.Skipped(
+                incident.getId(), "Current string changed since the incident"));
   }
 
   @Test

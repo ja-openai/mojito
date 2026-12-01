@@ -48,7 +48,7 @@ public class IncidentReviewAssignmentService {
       Set<Long> decidedRows,
       boolean locked) {}
 
-  /** Call after the existing run, string, current, proposal and incident locks on create. */
+  /** Call after locking the run, proposals and incidents for assignment. */
   @Transactional(propagation = Propagation.MANDATORY)
   public Snapshot load(
       Collection<TranslationIncident> incidents,

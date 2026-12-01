@@ -179,15 +179,16 @@ Both share eligibility and routing in `IncidentReviewBatchService`; manual plann
 - Manual Preview and Create use the existing Quartz pollable-task mechanism. Both return HTTP
   202 with a task ID before scanning; the client polls task progress and stored output. Preview
   is optional. Create plans the current finite selection and processes every planned project in
-  the background, using one atomic transaction per project. Creation loads and locks that
-  project's rows together; transaction size scales with the project, while scanning remains
-  paged. Navigating away does not cancel server work; the task URL can reconnect to it without
+  the background, using one atomic transaction per project. On MySQL and PostgreSQL, creation
+  claims incident rows with `SKIP LOCKED`. A busy incident is reported as skipped
+  and the batch can assign the other incidents. Assignment rows keep their existing locks.
+  Navigating away does not cancel server work; the task URL can reconnect to it without
   submitting another creation job.
 - Preview remains read-only and returns `incidentBatches` for the displayed counts. Create makes
   its own fresh plan, so eligibility and counts can change after a preview. It rechecks access,
-  scope, exact current state, assignment eligibility and word/group boundaries under the existing
-  lock order for every project. Changed or handled incidents can be skipped; creation does not
-  add incidents beyond the job's finite plan.
+  scope, exact current state, assignment eligibility and word/group boundaries for every project.
+  Changed or handled incidents can be skipped; creation does not add incidents beyond the job's
+  finite plan.
 - Both jobs run as the requesting user and recheck current authorization. Task status, input,
   output and inspection are readable only by that owner while they retain PM/admin access.
   Scheduled automation keeps its existing independent behavior.
@@ -205,8 +206,8 @@ Both share eligibility and routing in `IncidentReviewBatchService`; manual plann
   most 25 projects, with `hasMore` indicating another slice. Assignment, name, deadline and word
   limits do not reset its progress. Creation commits progress and assignment together; a fixed
   upper ID makes the sweep finite. A completed sweep wraps for later arrivals and newly eligible
-  incidents. Same-scope callers serialize on the cursor; overlapping scopes lock and recheck the
-  underlying finding before assigning it.
+  incidents, including ones skipped during an earlier claim. Same-scope callers serialize on
+  the cursor. Overlapping scopes recheck the underlying finding before assigning it.
 - Selection seeks by incident ID using open-incident indexes, then bulk-loads a bounded set of
   current translations, proposals and assignment state. Linked incidents remain candidates so
   closed, undecided assignments can be reconsidered; open assignments are skipped after inspection.
@@ -217,8 +218,10 @@ Both share eligibility and routing in `IncidentReviewBatchService`; manual plann
   deleted to keep review batching bounded.
 - Historical agent findings and incidents may remain stored. Ordinary immediate routing and
   manual/scheduled batches only include a finding whose source, context, current variant, target,
-  status and export inclusion still match. Recheck that snapshot under the string/current locks
-  before creating review work, even when the new current translation has no human-review receipt.
+  status and export inclusion still match. Batch creation reads those fields again after building
+  the projects. A mismatch rolls back the projects, incident assignments and cursor progress
+  together. Translators can continue editing. The review decision checks its baseline again
+  before applying a correction.
   A historical report does not mark its old variant as approved. Reviewing any variant or past
   incidents would require a separate explicit historical scope; this is not currently exposed.
 - Both generic incident intake and agent submissions use indexed, unique active finding keys:
