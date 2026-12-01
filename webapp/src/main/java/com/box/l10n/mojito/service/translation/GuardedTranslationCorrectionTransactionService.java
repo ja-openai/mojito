@@ -125,15 +125,15 @@ public class GuardedTranslationCorrectionTransactionService {
           "REVIEW_PROJECT_TEXT_UNIT_NOT_FOUND",
           "Review Project text unit is missing");
     }
-    // Retain the existing non-TM identity locks: project type, locale, and membership authorize
-    // this correction. Source metadata and translation state instead use optimistic guards;
-    // no locking fetch join may pull the TM parent/current rows into these identity locks.
+    // Lock only the project and its membership, which authorize this correction. The project's
+    // locale association is covered by its row lock; Locale itself is an immutable natural-id
+    // catalog entry. Reading that shared row must not serialize unrelated projects in one language.
+    // Source metadata and translation state use their separate optimistic guards.
     entityManager.refresh(reviewProjectTextUnit, LockModeType.PESSIMISTIC_WRITE);
     reviewProject = reviewProjectTextUnit.getReviewProject();
     if (reviewProject != null) {
       entityManager.refresh(reviewProject, LockModeType.PESSIMISTIC_WRITE);
-      if (reviewProject.getLocale() != null)
-        entityManager.refresh(reviewProject.getLocale(), LockModeType.PESSIMISTIC_WRITE);
+      if (reviewProject.getLocale() != null) entityManager.refresh(reviewProject.getLocale());
     }
     tmTextUnit = reviewProjectTextUnit.getTmTextUnit();
     if (tmTextUnit != null) {

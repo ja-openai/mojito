@@ -227,6 +227,9 @@ Both share eligibility and routing in `IncidentReviewBatchService`; manual plann
   their identity; different concerns remain separate. Cross-run submission aliases retain exact
   retry behavior after the reused finding resolves. Closing/superseding releases the active key
   while keeping the historical key and records.
+- Unresolved incident reports do not reserve the shared Locale row. Their exact active fingerprint
+  arbitrates concurrent creation: one report commits, a conflicting request rolls back and can
+  retry to reuse it. Different concerns in the same locale proceed independently.
 - Generic incident creation accepts optional `teamId`, `reviewType` and `concernKey`. A report with
   no team is unscoped: it cannot be suppressed by another team's human decision. New keyed records
   support indexed reuse; legacy matching considers only the most recent 100 open incidents or 100

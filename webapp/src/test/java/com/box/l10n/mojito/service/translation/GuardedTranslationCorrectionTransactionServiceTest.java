@@ -80,7 +80,9 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
     verify(fixture.entityManager)
         .refresh(fixture.reviewProjectTextUnit, LockModeType.PESSIMISTIC_WRITE);
     verify(fixture.entityManager).refresh(fixture.reviewProject, LockModeType.PESSIMISTIC_WRITE);
-    verify(fixture.entityManager).refresh(fixture.locale, LockModeType.PESSIMISTIC_WRITE);
+    verify(fixture.entityManager).refresh(fixture.locale);
+    verify(fixture.entityManager, never())
+        .refresh(eq(fixture.locale), Mockito.any(LockModeType.class));
     verify(fixture.entityManager, never())
         .refresh(eq(fixture.textUnit), Mockito.any(LockModeType.class));
     verify(fixture.entityManager, never())

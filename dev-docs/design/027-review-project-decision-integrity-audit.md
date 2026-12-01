@@ -129,8 +129,10 @@ name, locale, TM text-unit id, expected current variant id, exact expected old t
 replacement. The application registers the source/locale optimistic revision before reloading
 current translation state and revalidating every guard, the expected variant, and the byte-for-byte
 old target. Source, asset, and repository metadata use versioned conditional writes at commit.
-The existing Review Project, project text-unit, and locale identity locks remain scoped to those
-non-TM rows; they do not lock the parent source or current translation. A missing or
+The Review Project and project text-unit locks protect project eligibility, locale assignment, and
+membership. The locale catalog uses an immutable natural-id tag and is read without a lock, so
+corrections in unrelated projects do not reserve a shared language row. These identity locks do
+not lock the parent source or current translation. A missing or
 changed guard is an ordered `CONFLICT` result and never a write. The expected old target is not
 normalized; only the replacement follows Mojito's normal NFC storage semantics. Only target-locale
 translation Review Projects are eligible: `EMERGENCY`, `NORMAL`, `BUG_FIXES`, and

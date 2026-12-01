@@ -55,8 +55,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// HSQL's default table locks would block repository reads through the retained locale identity
-// lock. Isolate these races in MVCC so metadata changes can commit between validation and fencing.
+// Isolate these races in MVCC so independent project writes and metadata changes can commit
+// between correction validation and fencing rather than taking HSQL's default table locks.
 @TestPropertySource(
     properties =
         "spring.datasource.url=jdbc:hsqldb:mem:guarded-correction-concurrency;hsqldb.tx=mvcc")
@@ -231,6 +231,157 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
     } finally {
       releaseWriter.countDown();
       if (writerFuture != null) writerFuture.cancel(true);
+      if (correctionFuture != null) correctionFuture.cancel(true);
+      executor.shutdownNow();
+      assertThat(executor.awaitTermination(5, SECONDS)).isTrue();
+    }
+  }
+
+  @Test
+  public void independentProjectsInTheSameLocaleDoNotWaitForEachOthersCorrections()
+      throws Exception {
+    Fixture first = createFixture(false, ReviewProjectType.NORMAL, "first-repository");
+    Fixture second = createFixture(false, ReviewProjectType.NORMAL, "second-repository");
+    assertThat(first.localeId()).isEqualTo(second.localeId());
+    CountDownLatch firstIdentityRead = new CountDownLatch(1);
+    CountDownLatch releaseFirst = new CountDownLatch(1);
+    SourceChangeMetadataGuard observedMetadata =
+        mock(SourceChangeMetadataGuard.class, delegatesTo(metadata));
+    doAnswer(
+            invocation -> {
+              metadata.watch(invocation.getArgument(0, Repository.class));
+              firstIdentityRead.countDown();
+              await(releaseFirst);
+              return null;
+            })
+        .when(observedMetadata)
+        .watch(any(Repository.class));
+    var firstService =
+        new GuardedTranslationCorrectionTransactionService(
+            reviewProjectTextUnitRepository,
+            currentVariantRepository,
+            userRepository,
+            tmService,
+            integrityChecks,
+            entityManager,
+            revisions,
+            observedMetadata);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    Future<ItemResult> firstFuture = null;
+    Future<ItemResult> secondFuture = null;
+    try {
+      firstFuture =
+          executor.submit(
+              () ->
+                  requiresNewTransaction()
+                      .execute(
+                          ignored ->
+                              firstService.apply(0, first.correction(), first.operatorUserId())));
+      assertThat(firstIdentityRead.await(5, SECONDS)).isTrue();
+      secondFuture =
+          executor.submit(
+              () -> transactionService.apply(0, second.correction(), second.operatorUserId()));
+
+      // The second transaction must commit while the first still holds its project identity.
+      assertThat(secondFuture.get(5, SECONDS).outcome()).isEqualTo(Outcome.APPLIED);
+      assertThat(firstFuture.isDone()).isFalse();
+      releaseFirst.countDown();
+      assertThat(firstFuture.get(5, SECONDS).outcome()).isEqualTo(Outcome.APPLIED);
+      for (Fixture fixture : List.of(first, second)) {
+        assertThat(
+                currentVariantRepository
+                    .findByLocale_IdAndTmTextUnit_Id(fixture.localeId(), fixture.tmTextUnitId())
+                    .getTmTextUnitVariant()
+                    .getContent())
+            .isEqualTo(CORRECTION_TARGET);
+      }
+    } finally {
+      releaseFirst.countDown();
+      if (firstFuture != null) firstFuture.cancel(true);
+      if (secondFuture != null) secondFuture.cancel(true);
+      executor.shutdownNow();
+      assertThat(executor.awaitTermination(5, SECONDS)).isTrue();
+    }
+  }
+
+  @Test
+  public void concurrentProjectTypeChangeIsRevalidatedBeforeTranslationWrite() throws Exception {
+    assertProjectChangeIsRejected(false);
+  }
+
+  @Test
+  public void concurrentProjectLocaleChangeIsRevalidatedBeforeTranslationWrite() throws Exception {
+    assertProjectChangeIsRejected(true);
+  }
+
+  private void assertProjectChangeIsRejected(boolean changeLocale) throws Exception {
+    Fixture fixture = createFixture();
+    Locale replacementLocale = localeService.findByBcp47Tag("de-DE");
+    CountDownLatch revisionRead = new CountDownLatch(1);
+    CountDownLatch releaseCorrection = new CountDownLatch(1);
+    TMTextUnitRevisionService observedRevisions =
+        mock(TMTextUnitRevisionService.class, delegatesTo(revisions));
+    doAnswer(
+            invocation -> {
+              boolean registered =
+                  revisions.watch(invocation.getArgument(0), invocation.getArgument(1));
+              revisionRead.countDown();
+              await(releaseCorrection);
+              return registered;
+            })
+        .when(observedRevisions)
+        .watch(any(), any());
+    var correctionService =
+        new GuardedTranslationCorrectionTransactionService(
+            reviewProjectTextUnitRepository,
+            currentVariantRepository,
+            userRepository,
+            tmService,
+            integrityChecks,
+            entityManager,
+            observedRevisions,
+            metadata);
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    Future<ItemResult> correctionFuture = null;
+    try {
+      correctionFuture =
+          executor.submit(
+              () ->
+                  requiresNewTransaction()
+                      .execute(
+                          ignored ->
+                              correctionService.apply(
+                                  0, fixture.correction(), fixture.operatorUserId())));
+      assertThat(revisionRead.await(5, SECONDS)).isTrue();
+      requiresNewTransaction()
+          .executeWithoutResult(
+              ignored -> {
+                ReviewProject project =
+                    reviewProjectRepository
+                        .findById(fixture.correction().reviewProjectId())
+                        .orElseThrow();
+                if (changeLocale) project.setLocale(replacementLocale);
+                else project.setType(ReviewProjectType.TERMINOLOGY);
+                reviewProjectRepository.saveAndFlush(project);
+              });
+      releaseCorrection.countDown();
+      ItemResult result = correctionFuture.get(5, SECONDS);
+      assertThat(result.outcome()).isEqualTo(Outcome.CONFLICT);
+      assertThat(result.code())
+          .isEqualTo(changeLocale ? "LOCALE_MISMATCH" : "UNSUPPORTED_REVIEW_PROJECT_TYPE");
+      assertThat(
+              currentVariantRepository
+                  .findByLocale_IdAndTmTextUnit_Id(fixture.localeId(), fixture.tmTextUnitId())
+                  .getTmTextUnitVariant()
+                  .getId())
+          .isEqualTo(fixture.correction().expectedCurrentVariantId());
+      assertThat(
+              variantRepository.findAllByTmTextUnit_IdAndLocale_IdOrderByCreatedDateDesc(
+                  fixture.tmTextUnitId(), fixture.localeId()))
+          .extracting(TMTextUnitVariant::getContent)
+          .doesNotContain(CORRECTION_TARGET);
+    } finally {
+      releaseCorrection.countDown();
       if (correctionFuture != null) correctionFuture.cancel(true);
       executor.shutdownNow();
       assertThat(executor.awaitTermination(5, SECONDS)).isTrue();

@@ -1,6 +1,5 @@
 package com.box.l10n.mojito.service.badtranslation;
 
-import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.TMTextUnit;
 import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import com.box.l10n.mojito.entity.TranslationIncident;
@@ -9,8 +8,8 @@ import com.box.l10n.mojito.service.agentreview.AgentReviewStateService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.Objects;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -102,9 +101,8 @@ public class TranslationIncidentIntakeService {
               concernKey,
               incident.getReason()));
     } else {
-      // No string parent exists yet. Serialize unresolved reports for the resolved locale instead.
-      entityManager.find(
-          Locale.class, incident.getResolvedLocaleId(), LockModeType.PESSIMISTIC_WRITE);
+      // Unresolved reports share no mutable string snapshot. Their exact active fingerprint is
+      // protected by the unique constraint, without reserving unrelated reports in this locale.
       String unresolved =
           AgentReviewStateFingerprint.of(
               null,
@@ -154,22 +152,47 @@ public class TranslationIncidentIntakeService {
   }
 
   /**
-   * Caller watches the translation revision. The unique nullable key is a second database guard.
+   * Matched callers watch the translation revision; the unique active key also covers absent rows.
    */
   @Transactional(propagation = Propagation.MANDATORY)
   public TranslationIncident saveOrReuse(TranslationIncident incident) {
-    if (incident.getActiveIntakeFingerprint() != null) {
-      TranslationIncident existing =
-          incidents
-              .findByActiveIntakeFingerprint(incident.getActiveIntakeFingerprint())
-              .orElse(null);
-      if (existing != null) return existing;
-      if (incident.getSelectedTmTextUnitId() != null) {
-        TranslationIncident legacy = findLegacyPending(incident);
-        if (legacy != null) return legacy;
+    try {
+      if (incident.getActiveIntakeFingerprint() != null) {
+        TranslationIncident existing =
+            incidents
+                .findByActiveIntakeFingerprint(incident.getActiveIntakeFingerprint())
+                .orElse(null);
+        if (existing != null) return existing;
+        if (incident.getSelectedTmTextUnitId() != null) {
+          TranslationIncident legacy = findLegacyPending(incident);
+          if (legacy != null) return legacy;
+        }
       }
+      return incidents.saveAndFlush(incident);
+    } catch (RuntimeException failure) {
+      if (!activeIntakeConflict(failure)) throw failure;
+      // A constraint failure aborts this transaction. A fresh request can reuse the committed
+      // winner; querying again here would use the failed persistence context.
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT,
+          "A matching incident is already pending. Refresh and reuse that incident.",
+          failure);
     }
-    return incidents.saveAndFlush(incident);
+  }
+
+  private boolean activeIntakeConflict(Throwable failure) {
+    for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+      if (cause instanceof ConstraintViolationException violation) {
+        String constraint = violation.getConstraintName();
+        if (constraint != null) {
+          constraint = constraint.replace("`", "").replace("\"", "").replace("'", "");
+          constraint = constraint.substring(constraint.lastIndexOf('.') + 1);
+          if (constraint.equalsIgnoreCase("UK__TRANSLATION_INCIDENT__ACTIVE_INTAKE")) return true;
+        }
+      }
+      if (cause.getCause() == cause) break;
+    }
+    return false;
   }
 
   public static String state(TranslationIncident incident) {
