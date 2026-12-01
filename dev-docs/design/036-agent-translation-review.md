@@ -179,15 +179,16 @@ Both share eligibility and routing in `IncidentReviewBatchService`; manual plann
 - Manual Preview and Create use the existing Quartz pollable-task mechanism. Both return HTTP
   202 with a task ID before scanning; the client polls task progress and stored output. Preview
   is optional. Create plans the current finite selection and processes every planned project in
-  the background, using one atomic transaction per project. Creation loads and locks that
-  project's rows together; transaction size scales with the project, while scanning remains
-  paged. Navigating away does not cancel server work; the task URL can reconnect to it without
-  submitting another creation job.
+  the background, using one atomic transaction per project. Creation coordinates assignment rows
+  and checks source/translation snapshots optimistically; transaction size scales with the project,
+  while scanning remains paged. Navigating away does not cancel server work; the task URL can
+  reconnect to it without submitting another creation job.
 - Preview remains read-only and returns `incidentBatches` for the displayed counts. Create makes
   its own fresh plan, so eligibility and counts can change after a preview. It rechecks access,
-  scope, exact current state, assignment eligibility and word/group boundaries under the existing
-  lock order for every project. Changed or handled incidents can be skipped; creation does not
-  add incidents beyond the job's finite plan.
+  scope, exact current state, assignment eligibility and word/group boundaries for every project.
+  Run, proposal, incident, cursor and existing-project locks retain their coordination order.
+  Changed or handled incidents can be skipped; creation does not add incidents beyond the job's
+  finite plan.
 - Both jobs run as the requesting user and recheck current authorization. Task status, input,
   output and inspection are readable only by that owner while they retain PM/admin access.
   Scheduled automation keeps its existing independent behavior.
@@ -217,8 +218,13 @@ Both share eligibility and routing in `IncidentReviewBatchService`; manual plann
   deleted to keep review batching bounded.
 - Historical agent findings and incidents may remain stored. Ordinary immediate routing and
   manual/scheduled batches only include a finding whose source, context, current variant, target,
-  status and export inclusion still match. Recheck that snapshot under the string/current locks
-  before creating review work, even when the new current translation has no human-review receipt.
+  status and export inclusion still match. Batch creation captures the per-source/locale revision
+  before reading current translations, including absent targets, and source/asset/repository
+  versions from refreshed metadata. Conditional writes at commit reject concurrent target, policy
+  or metadata changes and roll back projects, assignments, notification intents and cursor progress
+  together. Batch creation no longer takes explicit source/current pessimistic reads; ordinary
+  edits in another locale remain independent. Database foreign-key and write locks still apply.
+  Immediate routing retains its existing state coordination.
   A historical report does not mark its old variant as approved. Reviewing any variant or past
   incidents would require a separate explicit historical scope; this is not currently exposed.
 - Both generic incident intake and agent submissions use indexed, unique active finding keys:
@@ -432,6 +438,15 @@ runs retain the original team and review type.
   Codex transcript database, cross-machine agent scheduler, arbitration service, or voting UI.
 
 ## Validation and rollout
+
+December 1 concurrency cleanup: `IncidentReviewBatchConcurrencyTest` covers target and policy
+changes, absent targets, metadata changes, cached state, independent locale writes, and competing
+batches. All seven cases pass on local MySQL 8.0.43 with `-Dmojito.test.localMysql=true`, applying
+the existing Flyway migrations to disposable schemas. Six optimistic cases also run on HSQL MVCC;
+its locking reads do not provide the retained cursor coordination, so the same-scope case requires
+MySQL. The fixture uses real batch selection, assignment, revisions and database writes with
+synthetic project persistence; `IncidentReviewBatchDbTest` separately covers the full Spring
+project flow and overlapping scopes. These checks do not establish production contention rates.
 
 September 14 scalability validation: 121 focused backend tests pass without automatic retries,
 including cross-run intake races, receipt team/type isolation, 10,002-row sweeps, overlapping

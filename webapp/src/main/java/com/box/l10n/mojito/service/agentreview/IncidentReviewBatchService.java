@@ -11,6 +11,8 @@ import com.box.l10n.mojito.service.review.ReviewFeatureRepository;
 import com.box.l10n.mojito.service.review.ReviewProjectService;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.team.TeamService;
+import com.box.l10n.mojito.service.tm.TMTextUnitRevisionService;
+import com.box.l10n.mojito.service.translation.sourcechange.SourceChangeMetadataGuard;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -207,6 +209,8 @@ public class IncidentReviewBatchService {
   private final DBUtils dbUtils;
   private final JdbcTemplate jdbc;
   private final IncidentReviewAssignmentService assignments;
+  private final TMTextUnitRevisionService revisions;
+  private final SourceChangeMetadataGuard metadata;
 
   public IncidentReviewBatchService(
       EntityManager em,
@@ -223,7 +227,9 @@ public class IncidentReviewBatchService {
       IncidentReviewBatchCursorRepository cursors,
       DBUtils dbUtils,
       JdbcTemplate jdbc,
-      IncidentReviewAssignmentService assignments) {
+      IncidentReviewAssignmentService assignments,
+      TMTextUnitRevisionService revisions,
+      SourceChangeMetadataGuard metadata) {
     this.em = em;
     this.users = users;
     this.teams = teams;
@@ -239,6 +245,8 @@ public class IncidentReviewBatchService {
     this.dbUtils = dbUtils;
     this.jdbc = jdbc;
     this.assignments = assignments;
+    this.revisions = revisions;
+    this.metadata = metadata;
   }
 
   @Transactional(readOnly = true)
@@ -306,7 +314,7 @@ public class IncidentReviewBatchService {
     return page;
   }
 
-  /** Recheck one explicitly planned project, keeping the normal global entity lock order. */
+  /** Recheck one planned project with assignment coordination and optimistic translation guards. */
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Result createManualProject(Request request, Long requestedByUserId) {
     Scope scope = validate(request, requestedByUserId);
@@ -616,7 +624,8 @@ public class IncidentReviewBatchService {
                 + " t.asset.repository.id in :repositories) or i.repositoryName in (select r.name"
                 + " from Repository r where r.id in :repositories))";
 
-    // Read scalar routing references first. Entity state is loaded only after its locks are held.
+    // Read routing references first; assignment state remains coordinated below, while source and
+    // current translations are checked optimistically through commit.
     var scopeQuery =
         em.createQuery(
                 "select i.selectedTmTextUnitId, i.resolvedLocaleId, i.reviewFindingId,"
@@ -669,26 +678,6 @@ public class IncidentReviewBatchService {
       if (lock) runQuery.setLockMode(LockModeType.PESSIMISTIC_WRITE);
       for (AgentReviewRun run : runQuery.getResultList()) runById.put(run.getId(), run);
     }
-    // Match routing/decision lock order: run, parent string, current row, proposal, incident.
-    // Parent locks cover the absence of a current target as well.
-    Map<Long, TMTextUnit> units = new HashMap<>();
-    if (!unitIds.isEmpty()) {
-      var unitQuery =
-          em.createQuery(
-                  "select t from TMTextUnit t join fetch t.asset a"
-                      + " join fetch a.repository where t.id in :ids order by t.id",
-                  TMTextUnit.class)
-              .setParameter("ids", unitIds);
-      if (lock) unitQuery.setLockMode(LockModeType.PESSIMISTIC_WRITE);
-      for (TMTextUnit unit : unitQuery.getResultList()) units.put(unit.getId(), unit);
-    }
-    Map<Long, Locale> locales = new HashMap<>();
-    if (!localeIds.isEmpty())
-      for (Locale locale :
-          em.createQuery("select l from Locale l where l.id in :ids", Locale.class)
-              .setParameter("ids", localeIds)
-              .getResultList()) locales.put(locale.getId(), locale);
-    Map<CurrentKey, TMTextUnitVariant> current = loadCurrent(unitsByLocale, lock);
     Map<String, AgentReviewProposal> latest = new HashMap<>();
     if (!findings.isEmpty()) {
       var proposalQuery =
@@ -706,8 +695,46 @@ public class IncidentReviewBatchService {
                 TranslationIncident.class)
             .setParameter("ids", matchingIds);
     if (lock) incidentQuery.setLockMode(LockModeType.PESSIMISTIC_WRITE);
+    List<TranslationIncident> selectedIncidents = incidentQuery.getResultList();
+    // Snapshot after assignment coordination: an overlapping batch may have committed while we
+    // waited for an incident. Capture its latest revisions rather than fencing an obsolete read.
+    // Project creation no longer takes explicit source/current locking reads.
+    Map<Long, TMTextUnit> units = new HashMap<>();
+    if (!unitIds.isEmpty()) {
+      var unitQuery =
+          em.createQuery(
+                  "select t from TMTextUnit t join fetch t.asset a"
+                      + " join fetch a.repository where t.id in :ids order by t.id",
+                  TMTextUnit.class)
+              .setParameter("ids", unitIds);
+      Set<Long> refreshedAssets = new HashSet<>(), refreshedRepositories = new HashSet<>();
+      for (TMTextUnit unit : unitQuery.getResultList()) {
+        if (lock) {
+          em.refresh(unit);
+          metadata.watch(unit);
+          Asset asset = unit.getAsset();
+          if (refreshedAssets.add(asset.getId())) {
+            em.refresh(asset);
+            metadata.watch(asset);
+          }
+          Repository repository = asset.getRepository();
+          if (refreshedRepositories.add(repository.getId())) {
+            em.refresh(repository);
+            metadata.watch(repository);
+          }
+        }
+        units.put(unit.getId(), unit);
+      }
+    }
+    Map<Long, Locale> locales = new HashMap<>();
+    if (!localeIds.isEmpty())
+      for (Locale locale :
+          em.createQuery("select l from Locale l where l.id in :ids", Locale.class)
+              .setParameter("ids", localeIds)
+              .getResultList()) locales.put(locale.getId(), locale);
+    Map<CurrentKey, TMTextUnitVariant> current = loadCurrent(unitsByLocale, lock);
     List<Candidate> scanned =
-        incidentQuery.getResultList().stream()
+        selectedIncidents.stream()
             .map(
                 i ->
                     new Candidate(
@@ -823,11 +850,26 @@ public class IncidentReviewBatchService {
       query.setParameter("locale" + n, entry.getKey()).setParameter("units" + n, entry.getValue());
       n++;
     }
-    if (lock) query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
-    for (TMTextUnitCurrentVariant row : query.getResultList())
+    Set<CurrentKey> refresh = new HashSet<>();
+    if (lock)
+      unitsByLocale.entrySet().stream()
+          .flatMap(entry -> entry.getValue().stream().map(id -> new CurrentKey(id, entry.getKey())))
+          .sorted(Comparator.comparing(CurrentKey::unitId).thenComparing(CurrentKey::localeId))
+          .forEach(
+              key -> {
+                // Register before reading targets, including pairs with no current row. Ordinary
+                // translation and policy writers use this same per-locale revision protocol.
+                if (revisions.watch(key.unitId(), key.localeId())) refresh.add(key);
+              });
+    for (TMTextUnitCurrentVariant row : query.getResultList()) {
+      if (refresh.contains(new CurrentKey(row.getTmTextUnit().getId(), row.getLocale().getId()))) {
+        em.refresh(row);
+        if (row.getTmTextUnitVariant() != null) em.refresh(row.getTmTextUnitVariant());
+      }
       result.put(
           new CurrentKey(row.getTmTextUnit().getId(), row.getLocale().getId()),
           row.getTmTextUnitVariant());
+    }
     return result;
   }
 

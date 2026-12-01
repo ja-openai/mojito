@@ -18,7 +18,7 @@ public class IncidentReviewBatchServiceTest {
   private final IncidentReviewBatchService service =
       new IncidentReviewBatchService(
           null, users, teams, null, null, null, null, null, null, null, null, null, null, null,
-          null);
+          null, null, null);
 
   @Test
   public void terminologyLabelCanCreateIncidentTranslationReview() {

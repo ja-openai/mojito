@@ -93,7 +93,7 @@ public class IncidentReviewJobServiceTest {
     var validation =
         new IncidentReviewBatchService(
             null, users, teams, null, null, null, null, null, null, null, null, null, null, null,
-            null);
+            null, null, null);
     when(users.isCurrentUserAdminOrPm()).thenReturn(true);
     validation.validateRequest(request, 7L);
     verify(teams).assertCurrentUserCanAccessTeam(request.teamId());
