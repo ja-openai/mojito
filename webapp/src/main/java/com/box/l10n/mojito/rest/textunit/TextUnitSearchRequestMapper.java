@@ -45,6 +45,16 @@ public final class TextUnitSearchRequestMapper {
     textUnitSearcherParameters.setOffset(textUnitSearchBody.getOffset());
     textUnitSearcherParameters.setOrderByTextUnitID(textUnitSearchBody.isOrderedByTextUnitId());
 
+    if (textUnitSearchBody.isSourceOnly()) {
+      // Resolve each repository's own source locale, including repositories without targets.
+      textUnitSearcherParameters.setSourceOnly(true);
+      textUnitSearcherParameters.setForRootLocale(true);
+      textUnitSearcherParameters.setLocaleTags(null);
+      textUnitSearcherParameters.setPluralFormsFiltered(false);
+      textUnitSearcherParameters.setStatusFilter(null);
+      textUnitSearcherParameters.setTmTextUnitVariantCreatedBefore(null);
+      textUnitSearcherParameters.setTmTextUnitVariantCreatedAfter(null);
+    }
     return textUnitSearcherParameters;
   }
 

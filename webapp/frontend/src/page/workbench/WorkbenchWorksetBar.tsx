@@ -55,6 +55,7 @@ const savedByOptions = [
 ];
 
 type WorkbenchWorksetBarProps = {
+  sourceOnly?: boolean;
   disabled: boolean;
   isAdmin: boolean;
   canManageTranslations: boolean;
@@ -106,6 +107,7 @@ type WorkbenchWorksetBarProps = {
 };
 
 export function WorkbenchWorksetBar({
+  sourceOnly = false,
   disabled,
   isAdmin,
   canManageTranslations,
@@ -179,6 +181,7 @@ export function WorkbenchWorksetBar({
   if (hasSearched) {
     parts.push(
       <SortControls
+        sourceOnly={sourceOnly}
         key="sort"
         disabled={disabled}
         resultSortField={resultSortField}
@@ -218,6 +221,7 @@ export function WorkbenchWorksetBar({
   if (hasSearched && (bulkActionRowCount > 0 || (isAdmin && onPrepareSourceChanges))) {
     parts.push(
       <BulkActionsDropdown
+        sourceOnly={sourceOnly}
         key="bulk"
         disabled={disabled}
         isSearchLoading={isSearchLoading}
@@ -234,6 +238,7 @@ export function WorkbenchWorksetBar({
   if (hasSearched) {
     parts.push(
       <DisplayDropdown
+        sourceOnly={sourceOnly}
         key="display"
         disabled={disabled}
         showEditorOptions={showEditorDisplayOptions}
@@ -340,6 +345,7 @@ export function WorkbenchWorksetBar({
 }
 
 function DisplayDropdown({
+  sourceOnly = false,
   disabled,
   showEditorOptions,
   marksMode,
@@ -351,6 +357,7 @@ function DisplayDropdown({
   showSavedBy,
   onChangeShowSavedBy,
 }: {
+  sourceOnly?: boolean;
   disabled: boolean;
   showEditorOptions: boolean;
   marksMode: VisibleTextMarksMode;
@@ -385,20 +392,22 @@ function DisplayDropdown({
     );
   }
 
-  sections.push({
-    kind: 'radio',
-    label: 'Dates',
-    options: dateMetadataOptions,
-    value: dateMetadataValue,
-    onChange: (value) => onChangeShowDateMetadata(value === 'on'),
-  });
-  sections.push({
-    kind: 'radio',
-    label: 'Saved by',
-    options: savedByOptions,
-    value: showSavedBy ? 'on' : 'off',
-    onChange: (value) => onChangeShowSavedBy(value === 'on'),
-  });
+  if (!sourceOnly)
+    sections.push({
+      kind: 'radio',
+      label: 'Dates',
+      options: dateMetadataOptions,
+      value: dateMetadataValue,
+      onChange: (value) => onChangeShowDateMetadata(value === 'on'),
+    });
+  if (!sourceOnly)
+    sections.push({
+      kind: 'radio',
+      label: 'Saved by',
+      options: savedByOptions,
+      value: showSavedBy ? 'on' : 'off',
+      onChange: (value) => onChangeShowSavedBy(value === 'on'),
+    });
 
   return (
     <MultiSectionFilterChip
@@ -418,6 +427,7 @@ function DisplayDropdown({
 }
 
 function BulkActionsDropdown({
+  sourceOnly = false,
   disabled,
   isSearchLoading,
   isApplyingBulkAction,
@@ -427,6 +437,7 @@ function BulkActionsDropdown({
   onRequestDeleteAll,
   onRequestBulkStatusChange,
 }: {
+  sourceOnly?: boolean;
   disabled: boolean;
   isSearchLoading: boolean;
   isApplyingBulkAction: boolean;
@@ -477,68 +488,70 @@ function BulkActionsDropdown({
         aria-expanded={isOpen}
         disabled={!canOpen}
       >
-        <span>{`Bulk: ${bulkActionRowCount}`}</span>
+        <span>{sourceOnly ? 'Bulk' : `Bulk: ${bulkActionRowCount}`}</span>
         <span className="chip-dropdown__chevron" aria-hidden="true" />
       </button>
       {isOpen ? (
         <div className="chip-dropdown__panel workbench-worksetbar__panel" role="menu">
-          <div className="workbench-searchmode__section">
-            <div className="workbench-searchmode__label">Loaded translations</div>
-            <button
-              type="button"
-              className="workbench-worksetbar__button"
-              onClick={() => setIsStatusMenuOpen((previous) => !previous)}
-              disabled={!canChangeTranslations}
-            >
-              <span>Change status</span>
-              <span className="chip-dropdown__chevron" aria-hidden="true" />
-            </button>
-            {isStatusMenuOpen ? (
-              <div className="workbench-searchmode__section">
-                <button
-                  type="button"
-                  className="workbench-worksetbar__button"
-                  onClick={() => requestStatusChange('Accepted')}
-                >
-                  Accepted
-                </button>
-                <button
-                  type="button"
-                  className="workbench-worksetbar__button"
-                  onClick={() => requestStatusChange('To review')}
-                >
-                  To review
-                </button>
-                <button
-                  type="button"
-                  className="workbench-worksetbar__button"
-                  onClick={() => requestStatusChange('To translate')}
-                >
-                  To translate
-                </button>
-                <button
-                  type="button"
-                  className="workbench-worksetbar__button"
-                  onClick={() => requestStatusChange('Rejected')}
-                >
-                  Rejected
-                </button>
-              </div>
-            ) : null}
-            {canDeleteTranslations ? (
+          {!sourceOnly && (
+            <div className="workbench-searchmode__section">
+              <div className="workbench-searchmode__label">Loaded translations</div>
               <button
                 type="button"
                 className="workbench-worksetbar__button"
-                onClick={() => {
-                  setIsOpen(false);
-                  onRequestDeleteAll();
-                }}
+                onClick={() => setIsStatusMenuOpen((previous) => !previous)}
                 disabled={!canChangeTranslations}
               >
-                Delete loaded translations
+                <span>Change status</span>
+                <span className="chip-dropdown__chevron" aria-hidden="true" />
               </button>
-            ) : null}
-          </div>
+              {isStatusMenuOpen ? (
+                <div className="workbench-searchmode__section">
+                  <button
+                    type="button"
+                    className="workbench-worksetbar__button"
+                    onClick={() => requestStatusChange('Accepted')}
+                  >
+                    Accepted
+                  </button>
+                  <button
+                    type="button"
+                    className="workbench-worksetbar__button"
+                    onClick={() => requestStatusChange('To review')}
+                  >
+                    To review
+                  </button>
+                  <button
+                    type="button"
+                    className="workbench-worksetbar__button"
+                    onClick={() => requestStatusChange('To translate')}
+                  >
+                    To translate
+                  </button>
+                  <button
+                    type="button"
+                    className="workbench-worksetbar__button"
+                    onClick={() => requestStatusChange('Rejected')}
+                  >
+                    Rejected
+                  </button>
+                </div>
+              ) : null}
+              {canDeleteTranslations ? (
+                <button
+                  type="button"
+                  className="workbench-worksetbar__button"
+                  onClick={() => {
+                    setIsOpen(false);
+                    onRequestDeleteAll();
+                  }}
+                  disabled={!canChangeTranslations}
+                >
+                  Delete loaded translations
+                </button>
+              ) : null}
+            </div>
+          )}
           {onPrepareSourceChanges ? (
             <div className="workbench-searchmode__section">
               <div className="workbench-searchmode__label">All matching sources</div>
@@ -562,12 +575,14 @@ function BulkActionsDropdown({
 }
 
 function SortControls({
+  sourceOnly = false,
   disabled,
   resultSortField,
   onChangeResultSortField,
   resultSortDirection,
   onChangeResultSortDirection,
 }: {
+  sourceOnly?: boolean;
   disabled: boolean;
   resultSortField: WorkbenchResultSortField;
   onChangeResultSortField: (value: WorkbenchResultSortField) => void;
@@ -595,7 +610,12 @@ function SortControls({
         {
           kind: 'radio',
           label: 'Sort by',
-          options: resultSortFieldOptions,
+          options: sourceOnly
+            ? resultSortFieldOptions.filter(
+                (option) =>
+                  option.value !== 'translation' && option.value !== 'translationCreatedDate',
+              )
+            : resultSortFieldOptions,
           value: resultSortField,
           onChange: (value) => onChangeResultSortField(value as WorkbenchResultSortField),
         },

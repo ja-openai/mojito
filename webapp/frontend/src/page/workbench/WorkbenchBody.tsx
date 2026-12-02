@@ -38,6 +38,7 @@ import { saveWorkbenchSessionSearch, WORKBENCH_SESSION_QUERY_KEY } from './workb
 import type { WorkbenchDiffModalData, WorkbenchRow } from './workbench-types';
 
 type WorkbenchBodyProps = {
+  sourceOnly?: boolean;
   rows: WorkbenchRow[];
   editingRowId: string | null;
   editingValue: string;
@@ -95,6 +96,7 @@ const normalizeWorkbenchToken = (value: string | null | undefined) =>
   (value ?? '').trim().toLowerCase();
 
 export function WorkbenchBody({
+  sourceOnly = false,
   rows,
   editingRowId,
   editingValue,
@@ -338,6 +340,7 @@ export function WorkbenchBody({
       }
 
       const request: TextUnitSearchRequest = {
+        sourceOnly,
         repositoryIds: [scope.repoId],
         localeTags: scope.localeTags,
         searchAttribute: 'asset',
@@ -351,7 +354,7 @@ export function WorkbenchBody({
       params.set(WORKBENCH_SESSION_QUERY_KEY, sessionKey);
       void navigate(`/workbench?${params.toString()}`);
     },
-    [getRepositoryScope, navigate],
+    [getRepositoryScope, navigate, sourceOnly],
   );
 
   const openGlossaryTerm = useCallback(
@@ -469,21 +472,27 @@ export function WorkbenchBody({
   });
 
   return (
-    <div className="workbench-page__body">
+    <div className={`workbench-page__body${sourceOnly ? ' workbench-page__body--source' : ''}`}>
       <div className="workbench-page__table-header">
         <div className="workbench-page__table-header-cell">Text unit (id, asset, repository)</div>
         <div className="workbench-page__table-header-cell workbench-page__table-header-cell--source">
           Source &amp; comment
         </div>
-        <div className="workbench-page__table-header-cell workbench-page__table-header-cell--translation">
-          Translation
-        </div>
-        <div className="workbench-page__table-header-cell workbench-page__table-header-cell--locale">
-          Locale
-        </div>
-        <div className="workbench-page__table-header-cell workbench-page__table-header-cell--status">
-          Status
-        </div>
+        {sourceOnly ? (
+          <div className="workbench-page__table-header-cell">Properties</div>
+        ) : (
+          <>
+            <div className="workbench-page__table-header-cell workbench-page__table-header-cell--translation">
+              Translation
+            </div>
+            <div className="workbench-page__table-header-cell workbench-page__table-header-cell--locale">
+              Locale
+            </div>
+            <div className="workbench-page__table-header-cell workbench-page__table-header-cell--status">
+              Status
+            </div>
+          </>
+        )}
       </div>
       <div
         className="workbench-page__rows-frame"
@@ -549,6 +558,8 @@ export function WorkbenchBody({
                   'No results. Try a different search term, broaden your filters, or switch repositories/locales.'
                 ) : canSearch ? (
                   'Searching…'
+                ) : sourceOnly ? (
+                  'Select a repository to search sources.'
                 ) : (
                   'Select repositories & locales. Pick at least one of each to get started.'
                 )}
@@ -713,8 +724,8 @@ export function WorkbenchBody({
                           </span>
                         ) : null}
                       </div>
-                      {showDateMetadata ? <WorkbenchDateMetadata row={row} /> : null}
-                      {showSavedBy && row.translation !== null ? (
+                      {!sourceOnly && showDateMetadata ? <WorkbenchDateMetadata row={row} /> : null}
+                      {!sourceOnly && showSavedBy && row.translation !== null ? (
                         <div className="workbench-page__saved-by">
                           <span className="workbench-page__saved-by-label">Saved by</span>
                           <span className="workbench-page__saved-by-value">
@@ -748,228 +759,261 @@ export function WorkbenchBody({
                         {row.comment ?? ''}
                       </div>
                     </div>
-                    <div
-                      className={`workbench-page__cell workbench-page__cell--translation${
-                        useMf2TranslationEditor ? ' workbench-page__cell--translation-mf2' : ''
-                      }`}
-                      data-editing={isEditing ? 'true' : undefined}
-                    >
-                      {useMf2TranslationEditor ? (
-                        <Mf2TranslationEditor
-                          className="workbench-page__mf2-editor"
-                          documentKey={mf2DocumentKey}
-                          locale={row.locale}
-                          marksMode={editingMarksMode}
-                          onChange={handleMf2Snapshot}
-                          onChangeMarksMode={setEditingMarksMode}
-                          onSubmit={() => {
-                            if (canSaveRowEditing && !isSaving) {
-                              onSaveEditing();
-                            }
-                          }}
-                          onTargetChange={onChangeEditingValue}
-                          readOnly={!row.canEdit || isSaving}
-                          ref={setTranslationInputRef}
-                          showArgumentInputs={false}
-                          showLocaleSelector={false}
-                          showPreview={false}
-                          showRuntimePreview
-                          showSource={false}
-                          source={row.source}
-                          submitLabel="accept"
-                          target={translationValue}
-                        />
-                      ) : useAssistedMf2 ? (
-                        <WorkbenchMf2Preview
-                          ariaLabel="MF2 translation editor"
-                          disabled={!row.canEdit || isSaving}
-                          emptyLabel=""
-                          lang={translationLocale}
-                          marksMode={translationMarksMode}
-                          onFocus={
-                            row.canEdit && !isSaving
-                              ? () => onStartEditing(row.id, row.translation)
-                              : undefined
-                          }
-                          value={translationValue}
-                        />
-                      ) : useAssistedTranslationPreview ? (
-                        <VisibleTextRenderer
-                          ariaLabel="Text editor"
-                          className="workbench-page__translation-input"
-                          value={translationValue}
-                          disabled={!row.canEdit || isSaving}
-                          lang={translationLocale}
-                          dir={translationDirection}
-                          marksMode={translationMarksMode}
-                          showProtectedTokens={showProtectedTokens}
-                          onFocus={
-                            row.canEdit && !isSaving
-                              ? () => onStartEditing(row.id, row.translation)
-                              : undefined
-                          }
-                          spellCheck={true}
-                          tokenMode="icu-html"
-                        />
-                      ) : (
-                        <TranslationTextEditor
-                          assisted={useAssistedTranslationEditor}
-                          className="workbench-page__translation-input"
-                          source={row.source}
-                          value={translationValue}
-                          onFocus={() => {
-                            if (!isEditing && row.canEdit) {
-                              onStartEditing(row.id, row.translation);
-                            }
-                          }}
-                          onChange={(nextValue) => {
-                            if (isEditing) {
-                              onChangeEditingValue(nextValue);
-                            }
-                          }}
-                          onKeyDown={isEditing ? handleTranslationKeyDown : undefined}
-                          controlBar={
-                            isEditing
-                              ? {
-                                  marksMode: editingMarksMode,
-                                  onChangeMarksMode: setEditingMarksMode,
-                                  protectedTokenCount: translationProtectedTokens.length,
-                                }
-                              : undefined
-                          }
-                          disabled={!row.canEdit || isSaving}
-                          readOnly={!isEditing || !row.canEdit || isSaving}
-                          ref={isEditing ? setTranslationInputRef : undefined}
-                          marksMode={isEditing ? editingMarksMode : translationMarksMode}
-                          protectedDiagnostics={translationProtectedDiagnostics}
-                          protectedTokens={translationProtectedTokens}
-                          spellCheck={true}
-                          lang={translationLocale}
-                          dir={translationDirection}
-                          validateNextValue={validateTranslationValue}
-                        />
-                      )}
-                      {isEditing && feedbackWidget ? (
-                        <ReviewEditFeedback
-                          {...feedbackWidget}
-                          disabled={feedbackWidget.disabled || isSaving || !row.canEdit}
-                        />
-                      ) : null}
-                      <div className="workbench-page__translation-footer">
-                        {isEdited ? (
-                          <button
-                            type="button"
-                            className="workbench-page__edited-indicator"
-                            onClick={() => onShowDiff(row.id)}
-                          >
-                            <span className="workbench-page__edited-dot" aria-hidden="true" />
-                            <span className="workbench-page__edited-text">Edited</span>
-                          </button>
+                    {sourceOnly ? (
+                      <div className="workbench-page__cell workbench-page__source-properties">
+                        <div>
+                          {row.isUsed ? 'Used' : 'Unused'}
+                          {row.doNotTranslate ? ' · Do not translate' : ''}
+                        </div>
+                        {row.messageFormat ? <div>Format: {row.messageFormat}</div> : null}
+                        {row.pluralForm ? <div>Plural form: {row.pluralForm}</div> : null}
+                        {row.sourceCreatedDate ? (
+                          <div title={getLocalAndUtcDateTimeTooltip(row.sourceCreatedDate)}>
+                            Created: {formatLocalDateTime(row.sourceCreatedDate)}
+                          </div>
                         ) : null}
                         <div className="workbench-page__translation-actions">
-                          {isEditing ? (
-                            <>
-                              <button
-                                type="button"
-                                className="workbench-page__translation-button workbench-page__translation-button--primary"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  onSaveEditing();
-                                }}
-                                disabled={!canSaveRowEditing || isSaving}
-                                title={
-                                  !canSaveRowEditing
-                                    ? mf2HasErrors
-                                      ? 'Fix the MF2 errors before accepting.'
-                                      : 'Already accepted. Edit the translation to save again.'
-                                    : undefined
-                                }
-                              >
-                                <span>Accept</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="workbench-page__translation-button"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  onCancelEditing();
-                                }}
-                                disabled={isSaving}
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : null}
-                          <a
-                            href={buildTextUnitDetailPath(row) + detailLinkHash}
-                            data-workbench-details
+                          <button
+                            type="button"
                             className="workbench-page__translation-button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              if (
-                                event.button !== 0 ||
-                                event.metaKey ||
-                                event.ctrlKey ||
-                                event.shiftKey ||
-                                event.altKey
-                              ) {
-                                return;
-                              }
-                              event.preventDefault();
-                              const scroller = scrollElementRef.current;
-                              const rowElement =
-                                event.currentTarget.closest('[data-workbench-row-id]');
-                              const rowOffset =
-                                scroller && rowElement
-                                  ? rowElement.getBoundingClientRect().top -
-                                    scroller.getBoundingClientRect().top
-                                  : 0;
-                              onOpenDetails(row, scroller?.scrollTop ?? 0, rowOffset);
-                            }}
+                            onClick={() => openTextUnitLink(row)}
+                          >
+                            View translations
+                          </button>
+                          <a
+                            className="workbench-page__translation-button"
+                            href={`/text-units/${row.tmTextUnitId}${detailLinkHash}`}
                           >
                             Details
                           </a>
                         </div>
                       </div>
-                    </div>
-                    <div className="workbench-page__cell workbench-page__cell--locale">
-                      <LocalePill bcp47Tag={row.locale} labelMode="tag" />
-                    </div>
-                    <div className="workbench-page__cell workbench-page__cell--status">
-                      <div className="workbench-page__status-stack">
-                        {row.translation === null ? (
-                          <span className="workbench-page__status-empty">—</span>
-                        ) : (
-                          <PillDropdown
-                            value={row.status}
-                            options={statusOptions.map((status) => ({
-                              value: status,
-                              label: status,
-                            }))}
-                            onChange={(next) => onChangeStatus(row.id, next)}
-                            disabled={Boolean(editingRowId) || isStatusSaving || !row.canEdit}
-                            aria-label="Translation status"
-                            isOpen={isStatusOpen}
-                            onOpenChange={(nextOpen) => {
-                              setOpenStatusRowId((current) => {
-                                if (nextOpen) {
-                                  return row.id;
+                    ) : (
+                      <>
+                        <div
+                          className={`workbench-page__cell workbench-page__cell--translation${
+                            useMf2TranslationEditor ? ' workbench-page__cell--translation-mf2' : ''
+                          }`}
+                          data-editing={isEditing ? 'true' : undefined}
+                        >
+                          {useMf2TranslationEditor ? (
+                            <Mf2TranslationEditor
+                              className="workbench-page__mf2-editor"
+                              documentKey={mf2DocumentKey}
+                              locale={row.locale}
+                              marksMode={editingMarksMode}
+                              onChange={handleMf2Snapshot}
+                              onChangeMarksMode={setEditingMarksMode}
+                              onSubmit={() => {
+                                if (canSaveRowEditing && !isSaving) {
+                                  onSaveEditing();
                                 }
-                                return current === row.id ? null : current;
-                              });
-                            }}
-                          />
-                        )}
-                        {isUnused ? (
-                          <span
-                            className="workbench-page__unused-pill"
-                            aria-label="Unused text unit"
-                          >
-                            Unused
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
+                              }}
+                              onTargetChange={onChangeEditingValue}
+                              readOnly={!row.canEdit || isSaving}
+                              ref={setTranslationInputRef}
+                              showArgumentInputs={false}
+                              showLocaleSelector={false}
+                              showPreview={false}
+                              showRuntimePreview
+                              showSource={false}
+                              source={row.source}
+                              submitLabel="accept"
+                              target={translationValue}
+                            />
+                          ) : useAssistedMf2 ? (
+                            <WorkbenchMf2Preview
+                              ariaLabel="MF2 translation editor"
+                              disabled={!row.canEdit || isSaving}
+                              emptyLabel=""
+                              lang={translationLocale}
+                              marksMode={translationMarksMode}
+                              onFocus={
+                                row.canEdit && !isSaving
+                                  ? () => onStartEditing(row.id, row.translation)
+                                  : undefined
+                              }
+                              value={translationValue}
+                            />
+                          ) : useAssistedTranslationPreview ? (
+                            <VisibleTextRenderer
+                              ariaLabel="Text editor"
+                              className="workbench-page__translation-input"
+                              value={translationValue}
+                              disabled={!row.canEdit || isSaving}
+                              lang={translationLocale}
+                              dir={translationDirection}
+                              marksMode={translationMarksMode}
+                              showProtectedTokens={showProtectedTokens}
+                              onFocus={
+                                row.canEdit && !isSaving
+                                  ? () => onStartEditing(row.id, row.translation)
+                                  : undefined
+                              }
+                              spellCheck={true}
+                              tokenMode="icu-html"
+                            />
+                          ) : (
+                            <TranslationTextEditor
+                              assisted={useAssistedTranslationEditor}
+                              className="workbench-page__translation-input"
+                              source={row.source}
+                              value={translationValue}
+                              onFocus={() => {
+                                if (!isEditing && row.canEdit) {
+                                  onStartEditing(row.id, row.translation);
+                                }
+                              }}
+                              onChange={(nextValue) => {
+                                if (isEditing) {
+                                  onChangeEditingValue(nextValue);
+                                }
+                              }}
+                              onKeyDown={isEditing ? handleTranslationKeyDown : undefined}
+                              controlBar={
+                                isEditing
+                                  ? {
+                                      marksMode: editingMarksMode,
+                                      onChangeMarksMode: setEditingMarksMode,
+                                      protectedTokenCount: translationProtectedTokens.length,
+                                    }
+                                  : undefined
+                              }
+                              disabled={!row.canEdit || isSaving}
+                              readOnly={!isEditing || !row.canEdit || isSaving}
+                              ref={isEditing ? setTranslationInputRef : undefined}
+                              marksMode={isEditing ? editingMarksMode : translationMarksMode}
+                              protectedDiagnostics={translationProtectedDiagnostics}
+                              protectedTokens={translationProtectedTokens}
+                              spellCheck={true}
+                              lang={translationLocale}
+                              dir={translationDirection}
+                              validateNextValue={validateTranslationValue}
+                            />
+                          )}
+                          {isEditing && feedbackWidget ? (
+                            <ReviewEditFeedback
+                              {...feedbackWidget}
+                              disabled={feedbackWidget.disabled || isSaving || !row.canEdit}
+                            />
+                          ) : null}
+                          <div className="workbench-page__translation-footer">
+                            {isEdited ? (
+                              <button
+                                type="button"
+                                className="workbench-page__edited-indicator"
+                                onClick={() => onShowDiff(row.id)}
+                              >
+                                <span className="workbench-page__edited-dot" aria-hidden="true" />
+                                <span className="workbench-page__edited-text">Edited</span>
+                              </button>
+                            ) : null}
+                            <div className="workbench-page__translation-actions">
+                              {isEditing ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="workbench-page__translation-button workbench-page__translation-button--primary"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      onSaveEditing();
+                                    }}
+                                    disabled={!canSaveRowEditing || isSaving}
+                                    title={
+                                      !canSaveRowEditing
+                                        ? mf2HasErrors
+                                          ? 'Fix the MF2 errors before accepting.'
+                                          : 'Already accepted. Edit the translation to save again.'
+                                        : undefined
+                                    }
+                                  >
+                                    <span>Accept</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="workbench-page__translation-button"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      onCancelEditing();
+                                    }}
+                                    disabled={isSaving}
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              ) : null}
+                              <a
+                                href={buildTextUnitDetailPath(row) + detailLinkHash}
+                                data-workbench-details
+                                className="workbench-page__translation-button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  if (
+                                    event.button !== 0 ||
+                                    event.metaKey ||
+                                    event.ctrlKey ||
+                                    event.shiftKey ||
+                                    event.altKey
+                                  ) {
+                                    return;
+                                  }
+                                  event.preventDefault();
+                                  const scroller = scrollElementRef.current;
+                                  const rowElement =
+                                    event.currentTarget.closest('[data-workbench-row-id]');
+                                  const rowOffset =
+                                    scroller && rowElement
+                                      ? rowElement.getBoundingClientRect().top -
+                                        scroller.getBoundingClientRect().top
+                                      : 0;
+                                  onOpenDetails(row, scroller?.scrollTop ?? 0, rowOffset);
+                                }}
+                              >
+                                Details
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="workbench-page__cell workbench-page__cell--locale">
+                          <LocalePill bcp47Tag={row.locale} labelMode="tag" />
+                        </div>
+                        <div className="workbench-page__cell workbench-page__cell--status">
+                          <div className="workbench-page__status-stack">
+                            {row.translation === null ? (
+                              <span className="workbench-page__status-empty">—</span>
+                            ) : (
+                              <PillDropdown
+                                value={row.status}
+                                options={statusOptions.map((status) => ({
+                                  value: status,
+                                  label: status,
+                                }))}
+                                onChange={(next) => onChangeStatus(row.id, next)}
+                                disabled={Boolean(editingRowId) || isStatusSaving || !row.canEdit}
+                                aria-label="Translation status"
+                                isOpen={isStatusOpen}
+                                onOpenChange={(nextOpen) => {
+                                  setOpenStatusRowId((current) => {
+                                    if (nextOpen) {
+                                      return row.id;
+                                    }
+                                    return current === row.id ? null : current;
+                                  });
+                                }}
+                              />
+                            )}
+                            {isUnused ? (
+                              <span
+                                className="workbench-page__unused-pill"
+                                aria-label="Unused text unit"
+                              >
+                                Unused
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </>
                 ),
               };

@@ -55,6 +55,8 @@ vi.mock('../../api/text-units', async (importActual) => ({
 vi.mock('./WorkbenchPageView', () => ({
   WorkbenchPageView: (props: ViewProps) => (
     <>
+      <button onClick={props.onSelectSource}>Source view</button>
+      <button onClick={() => props.onChangeLocaleSelection(['de'])}>German translations</button>
       <output data-testid="workbench-view">
         {JSON.stringify({
           searchRequest: props.activeSearchRequest,
@@ -298,6 +300,58 @@ describe('Workbench Details navigation', () => {
   afterEach(() => {
     queryClients.splice(0).forEach((queryClient) => queryClient.clear());
     window.sessionStorage.clear();
+  });
+
+  it('switches to source search without target filters and restores translation filters on locale selection', async () => {
+    renderWorkbench({
+      ...originalSearch,
+      textSearch: undefined,
+      searchAttribute: 'target',
+      searchText: 'Ready',
+      searchType: 'contains',
+    });
+    await waitFor(() => expect(searchTextUnitsMock).toHaveBeenCalled());
+    fireEvent.click(screen.getByText('Source view'));
+    await waitFor(() =>
+      expect(readView().searchRequest).toMatchObject({
+        sourceOnly: true,
+        localeTags: [],
+        textSearch: { predicates: [{ field: 'source', value: 'Ready' }] },
+      }),
+    );
+    expect(readView().searchRequest).not.toHaveProperty('statusFilter');
+    expect(readView().searchRequest).not.toHaveProperty('tmTextUnitVariantCreatedBefore');
+    fireEvent.click(screen.getByText('German translations'));
+    await waitFor(() =>
+      expect(readView().searchRequest).toMatchObject({
+        localeTags: ['de'],
+        statusFilter: 'REVIEW_NEEDED',
+      }),
+    );
+    expect(readView().searchRequest).not.toHaveProperty('sourceOnly');
+  });
+
+  it('hydrates a source-only search with no locale and restores it after Details', async () => {
+    renderWorkbench({
+      repositoryIds: [22],
+      localeTags: [],
+      sourceOnly: true,
+      usedFilter: 'USED',
+      limit: 10,
+    });
+    await waitFor(() =>
+      expect(searchTextUnitsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceOnly: true, localeTags: [] }),
+      ),
+    );
+    expect(readView().textSearchConditions).toEqual([
+      { field: 'source', searchType: 'contains', value: '' },
+    ]);
+    const link = await screen.findByText('Native Details link');
+    expect(
+      readWorkbenchDetailContext(new URL(link.getAttribute('href')!, 'https://example.com').hash)
+        ?.searchRequest.sourceOnly,
+    ).toBe(true);
   });
 
   it('keeps fresh Workbench defaults when there is no saved search', async () => {

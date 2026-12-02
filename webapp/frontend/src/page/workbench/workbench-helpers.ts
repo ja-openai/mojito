@@ -50,6 +50,7 @@ export function serializeSearchRequest(request: TextUnitSearchRequest): string {
 
   // Keep only the fields that affect search semantics and results.
   const stable = {
+    sourceOnly: normalized.sourceOnly ?? false,
     repositoryIds: normalized.repositoryIds,
     localeTags: normalized.localeTags,
     textSearch: canonicalTextSearch,
@@ -103,6 +104,8 @@ export function mapApiTextUnitToRow(
     tmTextUnitVariantId: textUnit.tmTextUnitVariantId ?? null,
     tmTextUnitCurrentVariantId: textUnit.tmTextUnitCurrentVariantId ?? null,
     isUsed: textUnit.used,
+    doNotTranslate: textUnit.doNotTranslate,
+    pluralForm: textUnit.pluralForm,
     canEdit: canEditLocale ? Boolean(canEditLocale(textUnit.targetLocale)) : true,
   };
 }

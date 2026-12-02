@@ -205,3 +205,24 @@ describe('importTextUnitsBatch', () => {
     await importExpectation;
   });
 });
+
+it('serializes a source-only search independently of target locales, statuses, and dates', async () => {
+  const fetchMock = mockSearchResponse();
+  await searchTextUnits({
+    repositoryIds: [7],
+    localeTags: ['fr'],
+    sourceOnly: true,
+    statusFilter: 'UNTRANSLATED',
+    tmTextUnitVariantCreatedAfter: '2026-01-01T00:00:00Z',
+    usedFilter: 'USED',
+  });
+  const body = getPostedBody(fetchMock);
+  expect(body).toMatchObject({
+    sourceOnly: true,
+    localeTags: [],
+    pluralFormFiltered: false,
+    usedFilter: 'USED',
+  });
+  expect(body).not.toHaveProperty('statusFilter');
+  expect(body).not.toHaveProperty('tmTextUnitVariantCreatedAfter');
+});

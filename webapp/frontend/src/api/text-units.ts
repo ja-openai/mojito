@@ -80,6 +80,7 @@ const DEFAULT_POLL_INTERVAL_MS = 1000;
 const MAX_POLL_INTERVAL_MS = 8000;
 
 export type TextUnitSearchRequest = {
+  sourceOnly?: boolean;
   repositoryIds: number[];
   localeTags: string[];
   tmTextUnitIds?: number[];
@@ -250,6 +251,7 @@ type SearchTextUnitsHybridResponse = {
 };
 
 type TextUnitSearchBody = {
+  sourceOnly?: boolean;
   repositoryIds: number[];
   localeTags: string[];
   textSearch?: {
@@ -552,6 +554,12 @@ export function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchB
     offset,
   };
 
+  if (request.sourceOnly) {
+    body.sourceOnly = true;
+    body.localeTags = [];
+    body.pluralFormFiltered = false;
+  }
+
   if (request.orderedByTextUnitId) {
     body.orderedByTextUnitId = true;
   }
@@ -560,7 +568,7 @@ export function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchB
     body.tmTextUnitIds = tmTextUnitIds;
   }
 
-  if (request.statusFilter) {
+  if (!request.sourceOnly && request.statusFilter) {
     body.statusFilter = request.statusFilter;
   }
 
@@ -584,11 +592,11 @@ export function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchB
     body.tmTextUnitCreatedAfter = request.tmTextUnitCreatedAfter;
   }
 
-  if (request.tmTextUnitVariantCreatedBefore) {
+  if (!request.sourceOnly && request.tmTextUnitVariantCreatedBefore) {
     body.tmTextUnitVariantCreatedBefore = request.tmTextUnitVariantCreatedBefore;
   }
 
-  if (request.tmTextUnitVariantCreatedAfter) {
+  if (!request.sourceOnly && request.tmTextUnitVariantCreatedAfter) {
     body.tmTextUnitVariantCreatedAfter = request.tmTextUnitVariantCreatedAfter;
   }
 

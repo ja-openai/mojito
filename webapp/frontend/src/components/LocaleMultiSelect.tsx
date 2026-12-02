@@ -8,6 +8,8 @@ export type LocaleOption = {
 };
 
 type Props = {
+  sourceOnly?: boolean;
+  onSelectSource?: () => void;
   label?: string;
   options: LocaleOption[];
   selectedTags: string[];
@@ -26,6 +28,8 @@ type Props = {
 };
 
 export function LocaleMultiSelect({
+  sourceOnly = false,
+  onSelectSource,
   label = 'Locales',
   options,
   selectedTags,
@@ -79,7 +83,7 @@ export function LocaleMultiSelect({
           label: 'All',
           onClick: () => onChange(allLocaleTags),
           disabled: allLocaleTags.length === 0,
-          active: isAllLocaleSelectionActive,
+          active: !sourceOnly && isAllLocaleSelectionActive,
           ariaLabel: 'Select all locales',
         },
         ...(myLocaleSelections.length > 0
@@ -87,7 +91,7 @@ export function LocaleMultiSelect({
               {
                 label: myLocalesLabel,
                 onClick: () => onChange(myLocaleSelections),
-                active: isMyLocaleSelectionActive,
+                active: !sourceOnly && isMyLocaleSelectionActive,
                 ariaLabel: myLocalesAriaLabel,
               },
             ]
@@ -95,9 +99,20 @@ export function LocaleMultiSelect({
         {
           label: 'None',
           onClick: () => onChange([]),
-          active: selectedTags.length === 0,
+          active: !sourceOnly && selectedTags.length === 0,
           ariaLabel: 'Clear locale selection',
         },
+        ...(onSelectSource
+          ? [
+              {
+                label: 'Source',
+                ariaLabel: 'Show sources only',
+                onClick: onSelectSource,
+                active: sourceOnly,
+                closeOnClick: true,
+              },
+            ]
+          : []),
       ]
     : undefined;
 
@@ -105,7 +120,7 @@ export function LocaleMultiSelect({
     <MultiSelectChip
       label={label}
       options={multiOptions}
-      selectedValues={selectedTags}
+      selectedValues={sourceOnly ? [] : selectedTags}
       onChange={onChange}
       selectionMode={selectionMode}
       placeholder={label}
@@ -116,7 +131,9 @@ export function LocaleMultiSelect({
       buttonAriaLabel={buttonAriaLabel ?? label}
       customActions={mergedCustomActions.length > 0 ? mergedCustomActions : undefined}
       quickActions={quickActions}
+      summaryIsPlaceholder={sourceOnly ? false : undefined}
       summaryFormatter={({ options: opts, selectedValues }) => {
+        if (sourceOnly) return 'Source';
         if (!opts.length) {
           return label ?? 'Locales';
         }

@@ -50,6 +50,7 @@ const searchTypeOptions: SearchTypeOption[] = [
 ];
 
 type TextUnitSearchControlProps = {
+  sourceOnly?: boolean;
   disabled: boolean;
   operator: TextSearchOperator;
   conditions: TextSearchCondition[];
@@ -137,12 +138,14 @@ function getSearchConditionSummary(condition: Pick<TextSearchCondition, 'field' 
 }
 
 function SearchConditionOptionsChip({
+  sourceOnly = false,
   disabled,
   condition,
   onChangeField,
   onChangeSearchType,
 }: {
   disabled: boolean;
+  sourceOnly?: boolean;
   condition: Pick<TextSearchCondition, 'field' | 'searchType'>;
   onChangeField: (value: SearchAttribute) => void;
   onChangeSearchType: (value: SearchType) => void;
@@ -167,7 +170,9 @@ function SearchConditionOptionsChip({
         {
           kind: 'radio',
           label: 'Search attribute',
-          options: searchAttributeOptions,
+          options: sourceOnly
+            ? searchAttributeOptions.filter((option) => option.value !== 'target')
+            : searchAttributeOptions,
           value: condition.field,
           onChange: (value) => onChangeField(value as SearchAttribute),
         },
@@ -184,6 +189,7 @@ function SearchConditionOptionsChip({
 }
 
 function CompoundTextSearchBuilder({
+  sourceOnly,
   disabled,
   operator,
   conditions,
@@ -237,6 +243,7 @@ function CompoundTextSearchBuilder({
               onSubmitSearch={onSubmitSearch}
               leading={
                 <SearchConditionOptionsChip
+                  sourceOnly={sourceOnly}
                   disabled={disabled}
                   condition={condition}
                   onChangeField={(value) => onChangeCondition(condition.id, { field: value })}
@@ -287,6 +294,7 @@ export function TextUnitSearchControl(props: TextUnitSearchControlProps) {
           onSubmitSearch={onSubmitSearch}
           leading={
             <SearchConditionOptionsChip
+              sourceOnly={props.sourceOnly}
               disabled={disabled}
               condition={primaryCondition}
               onChangeField={(field) => onChangeCondition(primaryCondition.id, { field })}

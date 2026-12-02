@@ -1096,3 +1096,19 @@ describe('Workbench inline feedback', () => {
     expect(screen.queryByText('Diff saved on Accept')).not.toBeInTheDocument();
   });
 });
+
+it('shows source properties without translation editors, locales, or translation statuses', () => {
+  renderWorkbenchBody({
+    sourceOnly: true,
+    editingRowId: null,
+    rows: [{ ...editingRow, doNotTranslate: true, pluralForm: 'one' }],
+  });
+  expect(screen.getByText('Properties')).toBeInTheDocument();
+  expect(screen.getByText('Used · Do not translate')).toBeInTheDocument();
+  expect(screen.getByText('Plural form: one')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'View translations' })).toBeInTheDocument();
+  expect(screen.queryByLabelText('Translation status')).not.toBeInTheDocument();
+  expect(screen.queryByText('Translation', { exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByText('Locale', { exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Text editor')).not.toBeInTheDocument();
+});

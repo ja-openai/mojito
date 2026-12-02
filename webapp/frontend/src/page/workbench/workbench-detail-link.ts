@@ -62,7 +62,7 @@ function isSearchRequest(value: unknown): value is TextUnitSearchRequest {
       'tmTextUnitVariantCreatedBefore',
       'tmTextUnitVariantCreatedAfter',
     ].some((field) => value[field] !== undefined && typeof value[field] !== 'string') ||
-    ['doNotTranslateFilter', 'orderedByTextUnitId'].some(
+    ['sourceOnly', 'doNotTranslateFilter', 'orderedByTextUnitId'].some(
       (field) => value[field] !== undefined && typeof value[field] !== 'boolean',
     ) ||
     (value.limit !== undefined &&

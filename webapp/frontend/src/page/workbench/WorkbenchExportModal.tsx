@@ -123,7 +123,7 @@ export function WorkbenchExportModal({ open, onClose, activeSearchRequest, repos
 
         for (const locale of selectedLocales) {
           const rows = await fetchAllTextUnitsForExport(
-            { ...activeSearchRequest, localeTags: [locale] },
+            { ...activeSearchRequest, sourceOnly: false, localeTags: [locale] },
             parsedLimit,
           );
           if (rows.length === 0) {

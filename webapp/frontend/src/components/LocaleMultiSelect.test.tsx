@@ -4,6 +4,42 @@ import { describe, expect, it, vi } from 'vitest';
 import { LocaleMultiSelect } from './LocaleMultiSelect';
 
 describe('LocaleMultiSelect', () => {
+  it('selects Source from the preset strip, closes it, and allows returning to a locale', () => {
+    const onSelectSource = vi.fn();
+    const onChange = vi.fn();
+    const props = {
+      options: [
+        { tag: 'fr', label: 'French' },
+        { tag: 'de', label: 'German' },
+      ],
+      selectedTags: ['fr'],
+      onChange,
+      onSelectSource,
+      showSelectionPresets: true,
+    };
+    const view = render(<LocaleMultiSelect {...props} />);
+    const trigger = screen.getByRole('button', { name: 'Locales' });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Show sources only' }));
+    expect(onSelectSource).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    view.rerender(<LocaleMultiSelect {...props} sourceOnly />);
+    expect(trigger).toHaveTextContent('Source');
+    fireEvent.click(trigger);
+    expect(screen.getByRole('button', { name: 'Show sources only' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Clear locale selection' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.getByRole('checkbox', { name: /French/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: /German/ }));
+    expect(onChange).toHaveBeenCalledWith(['de']);
+  });
+
   it('uses the locale name and code for a single selection without locale presets', () => {
     render(
       <LocaleMultiSelect

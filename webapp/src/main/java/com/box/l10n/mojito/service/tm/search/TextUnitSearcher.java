@@ -27,6 +27,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -100,20 +101,45 @@ public class TextUnitSearcher {
     SearchContext context = buildSearchContext(cb, query, searchParameters);
     boolean usesAssetTextUnitUsages = usesAssetTextUnitUsages(searchParameters);
 
+    if (searchParameters.isSourceOnly()) {
+      // Page distinct identities before projecting extraction metadata, which may have many
+      // mappings.
+      var sourceId = context.textUnit.<Long>get("id");
+      query.multiselect(sourceId).distinct(true).orderBy(cb.asc(sourceId));
+      var idQuery = entityManager.createQuery(query);
+      if (searchParameters.getOffset() != null)
+        idQuery.setFirstResult(searchParameters.getOffset());
+      if (searchParameters.getLimit() != null) idQuery.setMaxResults(searchParameters.getLimit());
+      var ids = idQuery.getResultList().stream().map(tuple -> tuple.get(0, Long.class)).toList();
+      if (ids.isEmpty()) return List.of();
+      query = cb.createTupleQuery();
+      context = buildSearchContext(cb, query, searchParameters);
+      query.where(
+          cb.and(
+              query.getRestriction() == null ? cb.conjunction() : query.getRestriction(),
+              context.textUnit.get("id").in(ids)));
+    }
     addSearchProjection(query, cb, context, usesAssetTextUnitUsages);
     addOrdering(query, cb, context, searchParameters);
 
     TypedQuery<Tuple> typedQuery = entityManager.createQuery(query);
-    if (searchParameters.getOffset() != null) {
+    if (!searchParameters.isSourceOnly() && searchParameters.getOffset() != null) {
       typedQuery.setFirstResult(searchParameters.getOffset());
     }
-    if (searchParameters.getLimit() != null) {
+    if (!searchParameters.isSourceOnly() && searchParameters.getLimit() != null) {
       typedQuery.setMaxResults(searchParameters.getLimit());
     }
 
-    return typedQuery.getResultList().stream()
-        .map(tuple -> toTextUnitDTO(tuple, searchParameters.getAssetTextUnitUsages() != null))
-        .collect(Collectors.toList());
+    var results =
+        typedQuery.getResultList().stream()
+            .map(tuple -> toTextUnitDTO(tuple, searchParameters.getAssetTextUnitUsages() != null))
+            .collect(Collectors.toList());
+    if (searchParameters.isSourceOnly()) {
+      var bySource = new LinkedHashMap<Long, TextUnitDTO>();
+      results.forEach(row -> bySource.putIfAbsent(row.getTmTextUnitId(), row));
+      return new ArrayList<>(bySource.values());
+    }
+    return results;
   }
 
   @Retryable(backoff = @Backoff(delay = 500, multiplier = 2))
@@ -659,7 +685,7 @@ public class TextUnitSearcher {
       SearchContext context,
       TextUnitSearcherParameters searchParameters) {
     List<Order> orders = new ArrayList<>();
-    if (searchParameters.isOrderedByTextUnitID()) {
+    if (searchParameters.isOrderedByTextUnitID() || searchParameters.isSourceOnly()) {
       orders.add(cb.asc(context.textUnit.get("id")));
       orders.add(cb.asc(context.locale.get("id")));
       orders.add(cb.asc(context.assetTextUnit.get("id")));

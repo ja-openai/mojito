@@ -28,6 +28,7 @@ export type MultiSelectCustomAction = {
   disabled?: boolean;
   active?: boolean;
   ariaLabel?: string;
+  closeOnClick?: boolean;
 };
 
 type SummaryFormatter<T extends string | number> = (args: {
@@ -54,6 +55,7 @@ export type MultiSelectChipProps<T extends string | number> = {
   clearAllLabel?: string;
   onlyLabel?: string;
   summaryFormatter?: SummaryFormatter<T>;
+  summaryIsPlaceholder?: boolean;
   customActions?: MultiSelectCustomAction[];
   quickActions?: MultiSelectCustomAction[];
 };
@@ -76,6 +78,7 @@ export function MultiSelectChip<T extends string | number>({
   clearAllLabel,
   onlyLabel,
   summaryFormatter,
+  summaryIsPlaceholder,
   customActions,
   quickActions,
 }: MultiSelectChipProps<T>) {
@@ -207,7 +210,7 @@ export function MultiSelectChip<T extends string | number>({
         return `${selectedValues.length} selected`;
       })();
 
-  const isPlaceholder = options.length > 0 && selectedValues.length === 0;
+  const isPlaceholder = summaryIsPlaceholder ?? (options.length > 0 && selectedValues.length === 0);
 
   const toggleValue = (value: T) => {
     if (singleSelection) {
@@ -272,7 +275,13 @@ export function MultiSelectChip<T extends string | number>({
           className={`multi-select-chip__action-button multi-select-chip__action-button--strip${
             action.active ? ' is-active' : ''
           }`}
-          onClick={action.onClick}
+          onClick={() => {
+            action.onClick();
+            if (action.closeOnClick) {
+              setIsOpen(false);
+              buttonRef.current?.focus();
+            }
+          }}
           disabled={Boolean(action.disabled)}
           aria-label={action.ariaLabel ?? action.label}
           aria-pressed={Boolean(action.active)}

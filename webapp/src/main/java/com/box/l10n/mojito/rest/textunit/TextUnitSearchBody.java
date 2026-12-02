@@ -19,6 +19,7 @@ public class TextUnitSearchBody {
   String assetTextUnitUsages;
   String pluralFormOther;
   TextUnitTextSearch textSearch;
+  boolean sourceOnly = false;
   boolean pluralFormFiltered = true;
   boolean pluralFormExcluded = false;
   SearchType searchType = SearchType.EXACT;
@@ -35,6 +36,14 @@ public class TextUnitSearchBody {
   Integer limit = 10;
   Integer offset = 0;
   boolean orderedByTextUnitId = false;
+
+  public boolean isSourceOnly() {
+    return sourceOnly;
+  }
+
+  public void setSourceOnly(boolean sourceOnly) {
+    this.sourceOnly = sourceOnly;
+  }
 
   public ArrayList<Long> getRepositoryIds() {
     return repositoryIds;

@@ -204,6 +204,44 @@ public class TextUnitSourceSearchQueriesTest {
     assertMatchesRows(filter("{\"localeTags\":[\"en\"]}"), 1L);
   }
 
+  @Test
+  public void sourceOnlySearchPagesDistinctSourcesWithoutTranslationsOrLocalePluralFiltering() {
+    source(1, 1, null);
+    source(2, 1, 1L);
+    source(3, 1, 2L);
+    mapping(1, 1, 7, false);
+    mapping(2, 1, 8, false);
+    var parameters =
+        filter(
+            """
+        {"sourceOnly":true,"localeTags":["fr"],"statusFilter":"TRANSLATED",
+        "tmTextUnitVariantCreatedAfter":"2030-01-01T00:00:00Z"}
+        """);
+    parameters.setLimit(2);
+    var first = searcher.search(parameters);
+    assertThat(first).extracting(TextUnitDTO::getTmTextUnitId).containsExactly(1L, 2L);
+    assertThat(first).extracting(TextUnitDTO::getTargetLocale).containsOnly("en");
+    parameters.setOffset(2);
+    assertThat(searcher.search(parameters))
+        .extracting(TextUnitDTO::getTmTextUnitId)
+        .containsExactly(3L);
+    // A different repository may have a different source locale and no target locales.
+    jdbc.update("insert into repository values (30,'source-project')");
+    jdbc.update("insert into repository_locale values (6,30,3,null)");
+    jdbc.update("insert into asset values (4,30,'source.json',false,4)");
+    try {
+      source(4, 4, null);
+      var all = filter("{\"sourceOnly\":true,\"repositoryIds\":[10,30]}");
+      assertThat(searcher.search(all))
+          .extracting(TextUnitDTO::getTmTextUnitId)
+          .containsExactly(1L, 2L, 3L, 4L);
+      assertThat(searcher.search(all).getLast().getTargetLocale()).isEqualTo("de");
+    } finally {
+      jdbc.update("delete from repository_locale where id=6");
+      jdbc.update("delete from repository where id=30");
+    }
+  }
+
   private TextUnitSearcherParameters filter(String json) {
     ObjectMapper mapper = new ObjectMapper();
     var body = mapper.convertValue(mapper.readTreeUnchecked(json), TextUnitSearchBody.class);

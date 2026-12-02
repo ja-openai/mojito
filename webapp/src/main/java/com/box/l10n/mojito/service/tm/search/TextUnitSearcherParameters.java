@@ -35,6 +35,7 @@ public class TextUnitSearcherParameters {
   Long assetId;
   Long tmId;
   String md5;
+  boolean sourceOnly = false;
   boolean forRootLocale = false;
   boolean rootLocaleExcluded = true;
   Boolean toBeFullyTranslatedFilter;
@@ -187,6 +188,14 @@ public class TextUnitSearcherParameters {
 
   public void setRootLocaleExcluded(boolean rootLocaleExcluded) {
     this.rootLocaleExcluded = rootLocaleExcluded;
+  }
+
+  public boolean isSourceOnly() {
+    return sourceOnly;
+  }
+
+  public void setSourceOnly(boolean sourceOnly) {
+    this.sourceOnly = sourceOnly;
   }
 
   public boolean isForRootLocale() {
