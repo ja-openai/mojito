@@ -236,8 +236,11 @@ public class GlossaryService {
       GlossaryTrie glossaryTrie, Glossary glossary, String repositoryName, String bcp47Locale) {
     Asset canonicalAsset =
         glossary == null ? null : glossaryStorageService.ensureCanonicalAsset(glossary);
-    Locale sourceLocale =
-        glossary == null ? null : glossary.getBackingRepository().getSourceLocale();
+    com.box.l10n.mojito.entity.Repository sourceRepository =
+        glossary == null
+            ? repositoryRepository.findByName(repositoryName)
+            : glossary.getBackingRepository();
+    Locale sourceLocale = sourceRepository == null ? null : sourceRepository.getSourceLocale();
     List<TextUnitDTO> textUnitDTOForGlossary =
         getTextUnitDTOForGlossary(canonicalAsset, sourceLocale, repositoryName, bcp47Locale);
     Map<String, TextUnitDTO> localizedTextUnitByTermKey =
@@ -295,7 +298,8 @@ public class GlossaryService {
               targetComment,
               doNotTranslate,
               caseSensitive,
-              evidenceByTmTextUnitId.getOrDefault(textUnitDTO.getTmTextUnitId(), List.of())));
+              evidenceByTmTextUnitId.getOrDefault(textUnitDTO.getTmTextUnitId(), List.of())),
+          sourceLocale == null ? null : sourceLocale.getBcp47Tag());
     }
 
     return glossaryTrie;
@@ -507,6 +511,7 @@ public class GlossaryService {
   public enum MatchType {
     EXACT,
     CASE_INSENSITIVE,
+    PLURAL_CANDIDATE,
     FUZZY,
     SEMANTIC
   }
@@ -522,13 +527,22 @@ public class GlossaryService {
     CharTrie<GlossaryTerm> glossaryTrieSensitive = new CharTrie<>(true);
     CharTrie<GlossaryTerm> glossaryTrieInsensitive = new CharTrie<>(false);
     Set<Long> loadedTermIds = new HashSet<>();
+    Set<Long> englishTermIds = new HashSet<>();
 
     public boolean addTerm(GlossaryTerm term) {
+      return addTerm(term, null);
+    }
+
+    public boolean addTerm(GlossaryTerm term, String sourceLocale) {
       if (!loadedTermIds.add(term.tmTextUnitId())) {
         return false;
       }
 
       glossaryTrieSensitive.addTerm(term);
+      if (sourceLocale != null
+          && java.util.Locale.forLanguageTag(sourceLocale).getLanguage().equals("en")) {
+        englishTermIds.add(term.tmTextUnitId());
+      }
 
       if (!term.caseSensitive()) {
         glossaryTrieInsensitive.addTerm(term);
@@ -549,7 +563,8 @@ public class GlossaryService {
       Map<MatchKey, MatchedGlossaryTerm> matchesByKey = new LinkedHashMap<>();
 
       for (CharTrie.Match<GlossaryTerm> match :
-          glossaryTrieSensitive.findMatches(matchText.text())) {
+          glossaryTrieSensitive.findMatches(
+              matchText.text(), term -> englishTermIds.contains(term.tmTextUnitId()))) {
         int startIndex = matchText.sourceStartIndex(match.startIndex());
         int endIndex = matchText.sourceEndIndex(match.endIndex());
         MatchKey key = new MatchKey(match.term(), startIndex, endIndex);
@@ -557,14 +572,17 @@ public class GlossaryService {
             key,
             new MatchedGlossaryTerm(
                 match.term(),
-                MatchType.EXACT,
+                match.endIndex() - match.startIndex() > match.term().text().length()
+                    ? MatchType.PLURAL_CANDIDATE
+                    : MatchType.EXACT,
                 startIndex,
                 endIndex,
                 text.substring(startIndex, endIndex)));
       }
 
       for (CharTrie.Match<GlossaryTerm> match :
-          glossaryTrieInsensitive.findMatches(matchText.text())) {
+          glossaryTrieInsensitive.findMatches(
+              matchText.text(), term -> englishTermIds.contains(term.tmTextUnitId()))) {
         int startIndex = matchText.sourceStartIndex(match.startIndex());
         int endIndex = matchText.sourceEndIndex(match.endIndex());
         MatchKey key = new MatchKey(match.term(), startIndex, endIndex);
@@ -572,13 +590,25 @@ public class GlossaryService {
             key,
             new MatchedGlossaryTerm(
                 match.term(),
-                MatchType.CASE_INSENSITIVE,
+                match.endIndex() - match.startIndex() > match.term().text().length()
+                    ? MatchType.PLURAL_CANDIDATE
+                    : MatchType.CASE_INSENSITIVE,
                 startIndex,
                 endIndex,
                 text.substring(startIndex, endIndex)));
       }
 
       List<MatchedGlossaryTerm> matches = new ArrayList<>(matchesByKey.values());
+      Set<MatchSpan> exactSpans = new HashSet<>();
+      for (MatchedGlossaryTerm match : matches) {
+        if (match.matchType() != MatchType.PLURAL_CANDIDATE) {
+          exactSpans.add(new MatchSpan(match.startIndex(), match.endIndex()));
+        }
+      }
+      matches.removeIf(
+          match ->
+              match.matchType() == MatchType.PLURAL_CANDIDATE
+                  && exactSpans.contains(new MatchSpan(match.startIndex(), match.endIndex())));
       matches.sort(
           Comparator.comparingInt(MatchedGlossaryTerm::startIndex)
               .thenComparingInt(MatchedGlossaryTerm::endIndex)
@@ -587,5 +617,7 @@ public class GlossaryService {
     }
 
     private record MatchKey(GlossaryTerm glossaryTerm, int startIndex, int endIndex) {}
+
+    private record MatchSpan(int startIndex, int endIndex) {}
   }
 }

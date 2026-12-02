@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 public class CharTrie<T extends CharTrie.Term> {
 
@@ -38,6 +39,10 @@ public class CharTrie<T extends CharTrie.Term> {
   }
 
   public List<Match<T>> findMatches(String text) {
+    return findMatches(text, term -> false);
+  }
+
+  List<Match<T>> findMatches(String text, Predicate<T> allowEnglishPlural) {
     List<Match<T>> matches = new ArrayList<>();
     String originalText = text;
     if (!caseSensitive) {
@@ -50,17 +55,44 @@ public class CharTrie<T extends CharTrie.Term> {
         cur = cur.child().get(text.charAt(j));
         if (cur == null) break;
         if (!cur.terms().isEmpty()) {
-          if (!isBoundaryMatch(originalText, i, j + 1)) {
+          boolean exact = isBoundaryMatch(originalText, i, j + 1);
+          boolean plural = !exact && isEnglishPluralMatch(originalText, i, j + 1);
+          if (!exact && !plural) {
             continue;
           }
-          String matchedText = originalText.substring(i, j + 1);
+          int endIndex = j + (plural ? 2 : 1);
+          String matchedText = originalText.substring(i, endIndex);
           for (T term : cur.terms()) {
-            matches.add(new Match<>(term, i, j + 1, matchedText));
+            if (exact || allowEnglishPlural.test(term)) {
+              matches.add(new Match<>(term, i, endIndex, matchedText));
+            }
           }
         }
       }
     }
     return matches;
+  }
+
+  private boolean isEnglishPluralMatch(String text, int startIndex, int endIndex) {
+    if (endIndex >= text.length()
+        || (text.charAt(endIndex) != 's' && text.charAt(endIndex) != 'S')
+        || !isBoundaryMatch(text, startIndex, endIndex + 1)) {
+      return false;
+    }
+    // Deliberately oversimplified quick win: pretend a final English "s" is a plural.
+    // Skip ss/us/is, but this is not morphology: e.g. news can still match new.
+    char last = Character.toLowerCase(text.charAt(endIndex - 1));
+    if (last == 's' || last == 'u' || last == 'i') {
+      return false;
+    }
+    int wordStart = endIndex;
+    while (wordStart > startIndex && Character.isLetterOrDigit(text.charAt(wordStart - 1))) {
+      char c = text.charAt(--wordStart);
+      if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z')) {
+        return false;
+      }
+    }
+    return endIndex - wordStart >= 2;
   }
 
   private boolean isBoundaryMatch(String text, int startIndex, int endIndex) {

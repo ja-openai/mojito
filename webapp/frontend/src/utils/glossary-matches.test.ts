@@ -31,6 +31,25 @@ const baseMatch: ApiMatchedGlossaryTerm = {
 };
 
 describe('buildGlossaryContextMessage', () => {
+  it('includes the canonical term, full plural span, and heuristic qualification', () => {
+    const message = buildGlossaryContextMessage([
+      {
+        ...baseMatch,
+        source: 'widget',
+        matchedText: 'widgets',
+        startIndex: 0,
+        endIndex: 7,
+        matchType: 'PLURAL_CANDIDATE',
+      },
+    ]);
+
+    expect(message?.content).toContain('widgets [0-7]');
+    expect(message?.content).toContain('source term: widget');
+    expect(message?.content).toContain('match: plural candidate');
+    expect(message?.content).toContain('confirm relevance in context');
+    expect(message?.content).toContain('required action: DO NOT TRANSLATE');
+  });
+
   it.each([null, '', ' \t '])(
     'keeps a missing target (%j) as context without inventing required wording',
     (target) => {

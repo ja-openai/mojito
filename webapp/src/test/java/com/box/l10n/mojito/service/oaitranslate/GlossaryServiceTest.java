@@ -74,6 +74,115 @@ public class GlossaryServiceTest {
   }
 
   @Test
+  public void findMatches_englishPluralPreservesCanonicalTermAndFullSpan() {
+    GlossaryTrie trie = new GlossaryTrie();
+    GlossaryTerm widget = term(1, "widget", false);
+    trie.addTerm(widget, "en-US");
+    trie.addTerm(term(2, "account", false), "en");
+
+    List<MatchedGlossaryTerm> matches = trie.findMatches("Widgets and accounts");
+
+    assertEquals(2, matches.size());
+    assertEquals(
+        new MatchedGlossaryTerm(widget, MatchType.PLURAL_CANDIDATE, 0, 7, "Widgets"),
+        matches.get(0));
+    assertEquals("accounts", matches.get(1).matchedText());
+    assertEquals(MatchType.PLURAL_CANDIDATE, matches.get(1).matchType());
+    assertEquals(Set.of(widget), trie.findTerms("WIDGETS"));
+    assertEquals(MatchType.EXACT, trie.findMatches("widget").get(0).matchType());
+  }
+
+  @Test
+  public void findMatches_pluralFallbackRespectsBoundariesCasingAndExcludedEndings() {
+    GlossaryTrie trie = new GlossaryTrie();
+    trie.addTerm(term(1, "Widget", true), "en");
+    trie.addTerm(term(2, "category", false), "en");
+    trie.addTerm(term(3, "child", false), "en");
+    trie.addTerm(term(4, "clas", false), "en");
+    trie.addTerm(term(5, "bu", false), "en");
+    trie.addTerm(term(6, "axi", false), "en");
+    trie.addTerm(term(7, "éclair", false), "en");
+
+    assertMatches(trie, "Widgets");
+    assertNoMatch(trie, "widgets WIDGETS SuperWidgets Widgetsmith");
+    assertNoMatch(trie, "categories children class bus axis éclairs");
+  }
+
+  @Test
+  public void findMatches_pluralFallbackRequiresEnglishSourceLocale() {
+    GlossaryTrie trie = new GlossaryTrie();
+    trie.addTerm(term(1, "widget", false), "en-GB");
+    trie.addTerm(term(2, "compte", false), "fr");
+    trie.addTerm(term(3, "account", false));
+
+    assertMatches(trie, "widgets");
+    assertNoMatch(trie, "comptes accounts");
+    assertEquals(2, trie.findMatches("compte account").size());
+  }
+
+  @Test
+  public void findMatches_literalPluralWinsOverSingularFallback() {
+    GlossaryTrie trie = new GlossaryTrie();
+    trie.addTerm(term(1, "widget", false), "en");
+    GlossaryTerm widgets = term(2, "widgets", false);
+    trie.addTerm(widgets, "en");
+
+    assertEquals(
+        List.of(new MatchedGlossaryTerm(widgets, MatchType.CASE_INSENSITIVE, 0, 7, "WIDGETS")),
+        trie.findMatches("WIDGETS"));
+  }
+
+  @Test
+  public void findMatches_pluralPhraseAcrossInlineTagsKeepsOriginalOffsets() {
+    GlossaryTrie trie = new GlossaryTrie();
+    GlossaryTerm term = term(1, "service account", false);
+    trie.addTerm(term, "en");
+    String source = "Use service <b>accounts</b> now";
+
+    assertEquals(
+        List.of(
+            new MatchedGlossaryTerm(
+                term,
+                MatchType.PLURAL_CANDIDATE,
+                4,
+                source.indexOf("</b>"),
+                "service <b>accounts")),
+        trie.findMatches(source));
+    assertNoMatch(trie, "service<br/>accounts <span title=\"service accounts\">none</span>");
+  }
+
+  @Test
+  public void loadedGlossaryUsesSourceLocaleForPluralFallbackRegardlessOfTargetLocale() {
+    TextUnitSearcher searcher = mock(TextUnitSearcher.class);
+    GlossaryRepository repository = mock(GlossaryRepository.class);
+    GlossaryStorageService storage = mock(GlossaryStorageService.class);
+    GlossaryService service =
+        glossaryService(searcher, repository, storage, new SimpleMeterRegistry());
+    Glossary glossary = glossary(201L, "Terms", "terms-glossary");
+    com.box.l10n.mojito.entity.Locale sourceLocale = new com.box.l10n.mojito.entity.Locale();
+    sourceLocale.setBcp47Tag("en");
+    glossary.getBackingRepository().setSourceLocale(sourceLocale);
+    when(repository.findEnabledByRepositoryId(77L)).thenReturn(List.of(glossary));
+    when(storage.ensureCanonicalAsset(glossary)).thenReturn(asset(301L));
+    when(searcher.search(any(TextUnitSearcherParameters.class)))
+        .thenReturn(List.of(textUnitDTO(11L, "widget")));
+
+    assertEquals(
+        MatchType.PLURAL_CANDIDATE,
+        service
+            .findMatchesForRepositoryAndLocale(77L, null, null, "fr", "widgets", null)
+            .get(0)
+            .matchType());
+
+    sourceLocale.setBcp47Tag("fr");
+    // Use a different target locale to compile a fresh matcher for the non-English source.
+    assertTrue(
+        service
+            .findMatchesForRepositoryAndLocale(77L, null, null, "en", "widgets", null)
+            .isEmpty());
+  }
+
+  @Test
   public void matchInsensitiveTerm_anyCasing() {
     GlossaryTrie trie = new GlossaryTrie();
     trie.addTerm(term(1, "Settings", false));

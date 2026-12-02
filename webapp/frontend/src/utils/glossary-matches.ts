@@ -160,6 +160,12 @@ export function buildGlossaryContextMessage(
       parts.push(`source term: ${match.source}`);
     }
 
+    if (ranges.some((range) => range.matchType === 'PLURAL_CANDIDATE')) {
+      parts.push(
+        'match: plural candidate (simple English trailing-s heuristic; confirm relevance in context and allow grammatical inflection where appropriate)',
+      );
+    }
+
     if (match.doNotTranslate) {
       parts.push('required action: DO NOT TRANSLATE');
     } else if (match.target?.trim()) {
