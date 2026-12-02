@@ -2,7 +2,7 @@ package com.box.l10n.mojito.okapi;
 
 import static org.junit.Assert.*;
 
-import com.box.l10n.mojito.okapi.filters.AndroidAutoDetectAnchorTagsAnnotation;
+import com.box.l10n.mojito.okapi.filters.AndroidSourceMarkupAnnotation;
 import net.sf.okapi.common.resource.Code;
 import net.sf.okapi.common.resource.TextContainer;
 import net.sf.okapi.common.resource.TextFragment;
@@ -34,7 +34,7 @@ public class TextUnitUtilsTest {
     TextUnitUtils textUnitUtils = new TextUnitUtils();
     TextUnit textUnit = textUnitWithAnchorCodes();
     textUnit.setAnnotation(
-        AndroidAutoDetectAnchorTagsAnnotation.from(textUnit.getSource().getFirstContent()));
+        AndroidSourceMarkupAnnotation.from(textUnit.getSource().getFirstContent(), true));
 
     TextContainer target =
         textUnitUtils.createTargetTextContainer(
@@ -50,7 +50,7 @@ public class TextUnitUtilsTest {
     TextUnitUtils textUnitUtils = new TextUnitUtils();
     TextUnit textUnit = textUnitWithAnchorCodes();
     textUnit.setAnnotation(
-        AndroidAutoDetectAnchorTagsAnnotation.from(textUnit.getSource().getFirstContent()));
+        AndroidSourceMarkupAnnotation.from(textUnit.getSource().getFirstContent(), true));
 
     TextContainer target =
         textUnitUtils.createTargetTextContainer(
@@ -65,7 +65,7 @@ public class TextUnitUtilsTest {
     TextUnitUtils textUnitUtils = new TextUnitUtils();
     TextUnit textUnit = textUnitWithAnchorCodes();
     textUnit.setAnnotation(
-        AndroidAutoDetectAnchorTagsAnnotation.from(textUnit.getSource().getFirstContent()));
+        AndroidSourceMarkupAnnotation.from(textUnit.getSource().getFirstContent(), true));
 
     TextContainer target =
         textUnitUtils.createTargetTextContainer(

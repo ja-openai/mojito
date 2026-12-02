@@ -10,21 +10,27 @@ import net.sf.okapi.common.annotation.IAnnotation;
 import net.sf.okapi.common.resource.Code;
 import net.sf.okapi.common.resource.TextFragment;
 
-/** Preserves real source anchor elements so auto mode can distinguish them from escaped text. */
-public class AndroidAutoDetectAnchorTagsAnnotation implements IAnnotation {
+/** Preserves native source markup without treating escaped HTML text as Android spans. */
+public class AndroidSourceMarkupAnnotation implements IAnnotation {
 
   private static final AndroidXMLEncoder ANDROID_XML_ENCODER = new AndroidXMLEncoder(false);
 
-  private final List<Code> anchorCodes;
+  private final List<Code> sourceCodes;
 
-  private AndroidAutoDetectAnchorTagsAnnotation(List<Code> anchorCodes) {
-    this.anchorCodes = anchorCodes;
+  private AndroidSourceMarkupAnnotation(List<Code> sourceCodes) {
+    this.sourceCodes = sourceCodes;
   }
 
-  public static AndroidAutoDetectAnchorTagsAnnotation from(TextFragment source) {
-    List<Code> anchorCodes =
+  public static AndroidSourceMarkupAnnotation from(TextFragment source, boolean includeAnchors) {
+    List<Code> sourceCodes =
         source.getCodes().stream()
-            .filter(code -> "a".equals(code.getType()))
+            .filter(
+                code ->
+                    switch (code.getType()) {
+                      case "b", "i", "u", "annotation" -> true;
+                      case "a" -> includeAnchors;
+                      case null, default -> false;
+                    })
             .filter(
                 code ->
                     code.getTagType() == TextFragment.TagType.OPENING
@@ -32,13 +38,13 @@ public class AndroidAutoDetectAnchorTagsAnnotation implements IAnnotation {
             .map(Code::clone)
             .toList();
 
-    return anchorCodes.isEmpty() ? null : new AndroidAutoDetectAnchorTagsAnnotation(anchorCodes);
+    return sourceCodes.isEmpty() ? null : new AndroidSourceMarkupAnnotation(sourceCodes);
   }
 
-  public TextFragment restoreAnchorCodes(String translation) {
+  public TextFragment restoreCodes(String translation) {
     Map<String, Deque<Code>> openingCodesByData = new LinkedHashMap<>();
     Map<Integer, Code> closingCodesById = new LinkedHashMap<>();
-    for (Code code : anchorCodes) {
+    for (Code code : sourceCodes) {
       if (code.getTagType() == TextFragment.TagType.OPENING) {
         openingCodesByData.computeIfAbsent(code.getData(), ignored -> new ArrayDeque<>()).add(code);
       } else {

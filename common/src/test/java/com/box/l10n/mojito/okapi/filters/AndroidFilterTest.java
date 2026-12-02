@@ -10,6 +10,8 @@ import static org.junit.Assert.assertTrue;
 import com.box.l10n.mojito.fileformat.LocalizationParseException;
 import com.box.l10n.mojito.okapi.RawDocument;
 import com.box.l10n.mojito.okapi.TextUnitUtils;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import net.sf.okapi.common.Event;
 import net.sf.okapi.common.EventType;
@@ -28,6 +30,68 @@ import org.slf4j.LoggerFactory;
 public class AndroidFilterTest {
 
   static Logger logger = LoggerFactory.getLogger(AndroidFilterTest.class);
+
+  @Test
+  public void preservesNativeAnnotationsAndFormattedBoldInLocalizedXml() {
+    String source =
+        "<resources><string name=\"review\">"
+            + "<annotation tag=\"details\">Review details</annotation> or <b>remove %1$s</b>."
+            + "</string></resources>";
+    String target =
+        "<b>Supprimer %1$s</b> ou <annotation tag=\"details\">consulter les détails</annotation>.";
+
+    assertEquals(
+        "<resources><string name=\"review\">" + target + "</string></resources>",
+        localizeMarkup(source, target));
+  }
+
+  @Test
+  public void preservesNativeBoldWithoutAnnotations() {
+    assertEquals(
+        "<resources><string name=\"item\"><b>Supprimer %1$s</b></string></resources>",
+        localizeMarkup(
+            "<resources><string name=\"item\"><b>Remove %1$s</b></string></resources>",
+            "<b>Supprimer %1$s</b>"));
+  }
+
+  @Test
+  public void keepsIntentionallyEscapedFormattedHtmlAsText() {
+    assertEquals(
+        "<resources><string name=\"item\">&lt;b>Supprimer %1$s&lt;/b></string></resources>",
+        localizeMarkup(
+            "<resources><string name=\"item\">&lt;b>Remove %1$s&lt;/b></string></resources>",
+            "<b>Supprimer %1$s</b>"));
+  }
+
+  private String localizeMarkup(String source, String target) {
+    AndroidFilter filter = new AndroidFilter();
+    filter.textUnitUtils = new TextUnitUtils();
+    filter.unescapeUtils = new UnescapeUtils();
+    filter
+        .getParameters()
+        .load(
+            AndroidFilter.class.getResource(AndroidFilter.ANDROIDSTRINGS_CONFIG_FILE_NAME), false);
+    RawDocument document = new RawDocument(source, LocaleId.ENGLISH);
+    document.setTargetLocale(LocaleId.FRENCH);
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    try (filter;
+        var writer = filter.createFilterWriter()) {
+      writer.setOptions(LocaleId.FRENCH, "UTF-8");
+      writer.setOutput(output);
+      filter.open(document);
+      filter.androidXMLEncoder.unescapeUtils = filter.unescapeUtils;
+      while (filter.hasNext()) {
+        Event event = filter.next();
+        if (event.isTextUnit()) {
+          var textUnit = event.getTextUnit();
+          textUnit.setTarget(
+              LocaleId.FRENCH, filter.textUnitUtils.createTargetTextContainer(textUnit, target));
+        }
+        writer.handleEvent(event);
+      }
+    }
+    return output.toString(StandardCharsets.UTF_8);
+  }
 
   @Test
   public void testUnescapeAnchorTagsOptionUpdatesExistingEncoder() {
@@ -119,8 +183,8 @@ public class AndroidFilterTest {
     escapedAnchor.setSkeleton(new GenericSkeleton());
     filter.processTextUnit(new Event(EventType.TEXT_UNIT, escapedAnchor));
 
-    assertNotNull(realAnchor.getAnnotation(AndroidAutoDetectAnchorTagsAnnotation.class));
-    assertNull(escapedAnchor.getAnnotation(AndroidAutoDetectAnchorTagsAnnotation.class));
+    assertNotNull(realAnchor.getAnnotation(AndroidSourceMarkupAnnotation.class));
+    assertNull(escapedAnchor.getAnnotation(AndroidSourceMarkupAnnotation.class));
   }
 
   @Test

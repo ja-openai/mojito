@@ -248,12 +248,11 @@ public class AndroidFilter extends XMLFilter {
     if (event != null && event.isTextUnit()) {
 
       TextUnit textUnit = (TextUnit) event.getTextUnit();
-      if (autoDetectAnchorTags) {
-        AndroidAutoDetectAnchorTagsAnnotation annotation =
-            AndroidAutoDetectAnchorTagsAnnotation.from(textUnit.getSource().getFirstContent());
-        if (annotation != null) {
-          textUnit.setAnnotation(annotation);
-        }
+      AndroidSourceMarkupAnnotation annotation =
+          AndroidSourceMarkupAnnotation.from(
+              textUnit.getSource().getFirstContent(), autoDetectAnchorTags);
+      if (annotation != null) {
+        textUnit.setAnnotation(annotation);
       }
       String sourceString = textUnitUtils.getSourceAsString(textUnit);
 

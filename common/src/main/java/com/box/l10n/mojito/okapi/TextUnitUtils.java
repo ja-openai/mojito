@@ -1,6 +1,6 @@
 package com.box.l10n.mojito.okapi;
 
-import com.box.l10n.mojito.okapi.filters.AndroidAutoDetectAnchorTagsAnnotation;
+import com.box.l10n.mojito.okapi.filters.AndroidSourceMarkupAnnotation;
 import java.util.Objects;
 import net.sf.okapi.common.annotation.NoteAnnotation;
 import net.sf.okapi.common.resource.ITextUnit;
@@ -77,11 +77,11 @@ public class TextUnitUtils {
   }
 
   public TextContainer createTargetTextContainer(ITextUnit textUnit, String target) {
-    AndroidAutoDetectAnchorTagsAnnotation annotation =
-        textUnit.getAnnotation(AndroidAutoDetectAnchorTagsAnnotation.class);
+    AndroidSourceMarkupAnnotation annotation =
+        textUnit.getAnnotation(AndroidSourceMarkupAnnotation.class);
     return annotation == null
         ? new TextContainer(target)
-        : new TextContainer(annotation.restoreAnchorCodes(target));
+        : new TextContainer(annotation.restoreCodes(target));
   }
 
   /**
