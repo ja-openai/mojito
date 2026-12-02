@@ -11,6 +11,8 @@ public class WhitespaceUtils {
     while (leading < source.length() && Character.isWhitespace(source.charAt(leading))) leading++;
     while (trailing < source.length() - leading
         && Character.isWhitespace(source.charAt(source.length() - 1 - trailing))) trailing++;
-    return source.substring(0, leading) + target + source.substring(source.length() - trailing);
+    return source.substring(0, leading)
+        + target.strip()
+        + source.substring(source.length() - trailing);
   }
 }
