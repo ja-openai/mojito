@@ -22,7 +22,13 @@ import {
   useRepositorySelectionOptions,
 } from '../../utils/repositorySelection';
 import { WORKSET_SIZE_DEFAULT } from './workbench-constants';
-import { clampWorksetSize, mapApiTextUnitToRow, serializeSearchRequest } from './workbench-helpers';
+import {
+  clampWorksetSize,
+  loadWorkbenchRows,
+  mapApiTextUnitToRow,
+  serializeSearchRequest,
+  sourceLocalesForSearch,
+} from './workbench-helpers';
 import type {
   GlossaryStatusFilterValue,
   StatusFilterValue,
@@ -33,7 +39,11 @@ import type {
   WorkbenchTextSearchOperator,
 } from './workbench-types';
 
-type SearchQueryKey = ['workbench-search', TextUnitSearchRequest | null];
+type SearchQueryKey = [
+  'workbench-search',
+  TextUnitSearchRequest | null,
+  ReturnType<typeof sourceLocalesForSearch>,
+];
 
 type Params = {
   initialSearchRequest?: TextUnitSearchRequest | null;
@@ -43,6 +53,8 @@ type Params = {
 };
 
 type SearchState = {
+  sourceOnly: boolean;
+  onSelectSource: () => void;
   repositoryOptions: RepositorySelectionOption[];
   repositories: ApiRepository[];
   localeOptions: LocaleSelectionOption[];
@@ -107,6 +119,7 @@ type SearchState = {
 };
 
 type SearchRequestInputs = {
+  sourceOnly?: boolean;
   repositoryIds: number[];
   localeTags: string[];
   textSearch?: TextSearch;
@@ -181,15 +194,18 @@ function createSimpleTextSearchCondition(
   return createTextSearchCondition({ searchType: 'contains', ...overrides });
 }
 
-function toEditableTextSearchConditions(textSearch?: TextSearch): WorkbenchTextSearchCondition[] {
+function toEditableTextSearchConditions(
+  textSearch?: TextSearch,
+  sourceOnly = false,
+): WorkbenchTextSearchCondition[] {
   const normalizedTextSearch = normalizeTextSearch(textSearch);
   if (!normalizedTextSearch) {
-    return [createSimpleTextSearchCondition()];
+    return [createSimpleTextSearchCondition({ field: sourceOnly ? 'source' : 'target' })];
   }
 
   return normalizedTextSearch.predicates.map((predicate) =>
     createTextSearchCondition({
-      field: predicate.field,
+      field: sourceOnly && predicate.field === 'target' ? 'source' : predicate.field,
       searchType: predicate.searchType,
       value: predicate.value,
     }),
@@ -212,6 +228,7 @@ function toTextSearchRequest(
 
 function getNonTextSignature(request: TextUnitSearchRequest): string {
   return JSON.stringify({
+    sourceOnly: request.sourceOnly ?? false,
     repositoryIds: [...request.repositoryIds].sort((a, b) => a - b),
     localeTags: [...request.localeTags].sort((a, b) => a.localeCompare(b)),
     statusFilter: request.statusFilter ?? null,
@@ -229,6 +246,7 @@ function getNonTextSignature(request: TextUnitSearchRequest): string {
 }
 
 function buildSearchRequestFromInputs({
+  sourceOnly = false,
   repositoryIds,
   localeTags,
   textSearch,
@@ -245,7 +263,7 @@ function buildSearchRequestFromInputs({
   translationCreatedBefore,
   translationCreatedAfter,
 }: SearchRequestInputs): TextUnitSearchRequest | null {
-  if (!repositoryIds.length || !localeTags.length) {
+  if (!repositoryIds.length || (!sourceOnly && !localeTags.length)) {
     return null;
   }
 
@@ -277,18 +295,30 @@ function buildSearchRequestFromInputs({
 
   return {
     repositoryIds,
-    localeTags,
-    textSearch,
+    ...(sourceOnly ? { sourceOnly: true } : {}),
+    localeTags: sourceOnly ? [] : localeTags,
+    textSearch:
+      sourceOnly && textSearch
+        ? {
+            ...textSearch,
+            predicates: textSearch.predicates.map((predicate) => ({
+              ...predicate,
+              field: predicate.field === 'target' ? 'source' : predicate.field,
+            })),
+          }
+        : textSearch,
     limit: searchLimit,
     offset: 0,
-    statusFilter: statusFilter === 'ALL' ? undefined : statusFilter,
+    statusFilter: sourceOnly || statusFilter === 'ALL' ? undefined : statusFilter,
     glossaryStatusFilter: hasSelectedGlossaryRepository ? glossaryStatusFilter : undefined,
     usedFilter,
     doNotTranslateFilter,
     tmTextUnitCreatedBefore: createdBefore ?? undefined,
     tmTextUnitCreatedAfter: createdAfter ?? undefined,
-    tmTextUnitVariantCreatedBefore: translationCreatedBefore ?? undefined,
-    tmTextUnitVariantCreatedAfter: translationCreatedAfter ?? undefined,
+    tmTextUnitVariantCreatedBefore: sourceOnly
+      ? undefined
+      : (translationCreatedBefore ?? undefined),
+    tmTextUnitVariantCreatedAfter: sourceOnly ? undefined : (translationCreatedAfter ?? undefined),
   };
 }
 
@@ -298,6 +328,7 @@ export function useWorkbenchSearch({
   initialResultSortDirection = 'default',
   canEditLocale,
 }: Params): SearchState {
+  const [sourceOnly, setSourceOnly] = useState(initialSearchRequest?.sourceOnly ?? false);
   const { data: preferences } = useUserPreferences();
   const preferredWorksetSize = preferences?.worksetSize ?? WORKSET_SIZE_DEFAULT;
   const [activeSearchRequest, setActiveSearchRequest] = useState<TextUnitSearchRequest | null>(
@@ -339,8 +370,12 @@ export function useWorkbenchSearch({
   const [textSearchConditions, setTextSearchConditions] = useState<WorkbenchTextSearchCondition[]>(
     () =>
       initialTextSearch
-        ? toEditableTextSearchConditions(initialTextSearch)
-        : [createSimpleTextSearchCondition()],
+        ? toEditableTextSearchConditions(initialTextSearch, initialSearchRequest?.sourceOnly)
+        : [
+            createSimpleTextSearchCondition({
+              field: initialSearchRequest?.sourceOnly ? 'source' : 'target',
+            }),
+          ],
   );
   const [statusFilter, setStatusFilter] = useState<StatusFilterValue>(
     (initialSearchRequest?.statusFilter as StatusFilterValue | undefined) ?? 'ALL',
@@ -438,13 +473,35 @@ export function useWorkbenchSearch({
 
   const {
     selectedTags: selectedLocaleTags,
-    onChangeSelection: onChangeLocaleSelection,
+    onChangeSelection: changeLocaleSelection,
     setSelection: setLocaleSelection,
   } = useLocaleSelection({
     options: localeOptions,
     initialSelected: initialSearchRequest?.localeTags ?? [],
     allowStaleSelections: true,
   });
+
+  const onChangeLocaleSelection = useCallback(
+    (next: string[]) => {
+      setSourceOnly(false);
+      lastSuccessfulSearchDataRef.current = undefined;
+      changeLocaleSelection(next);
+    },
+    [changeLocaleSelection],
+  );
+  const onSelectSource = useCallback(() => {
+    setSourceOnly(true);
+    setTextSearchConditions((current) =>
+      current.map((condition) => ({
+        ...condition,
+        field: condition.field === 'target' ? 'source' : condition.field,
+      })),
+    );
+    setResultSortField((current) =>
+      current === 'translation' || current === 'translationCreatedDate' ? 'source' : current,
+    );
+    lastSuccessfulSearchDataRef.current = undefined;
+  }, []);
 
   const initialSearchSignature = useMemo(
     () => (initialSearchRequest ? serializeSearchRequest(initialSearchRequest) : null),
@@ -467,6 +524,7 @@ export function useWorkbenchSearch({
       return;
     }
 
+    setSourceOnly(initialSearchRequest.sourceOnly ?? false);
     const initialLocales = initialSearchRequest.localeTags ?? [];
     const initialTextSearch = getCanonicalTextSearch(initialSearchRequest);
     setRepositorySelection(initialSearchRequest.repositoryIds ?? [], { markTouched: false });
@@ -474,8 +532,12 @@ export function useWorkbenchSearch({
     setTextSearchOperator(initialTextSearch?.operator ?? 'AND');
     setTextSearchConditions(
       initialTextSearch
-        ? toEditableTextSearchConditions(initialTextSearch)
-        : [createSimpleTextSearchCondition()],
+        ? toEditableTextSearchConditions(initialTextSearch, initialSearchRequest?.sourceOnly)
+        : [
+            createSimpleTextSearchCondition({
+              field: initialSearchRequest?.sourceOnly ? 'source' : 'target',
+            }),
+          ],
     );
     setStatusFilter((initialSearchRequest.statusFilter as StatusFilterValue | undefined) ?? 'ALL');
     setGlossaryStatusFilter(initialSearchRequest.glossaryStatusFilter ?? 'ALL');
@@ -500,8 +562,9 @@ export function useWorkbenchSearch({
     const initialLimit = clampWorksetSize(initialSearchRequest.limit ?? preferredWorksetSize);
     setWorksetSize(initialLimit);
 
-    if (initialLocales.length > 0) {
+    if (initialSearchRequest.sourceOnly || initialLocales.length > 0) {
       const normalizedRequest = buildSearchRequestFromInputs({
+        sourceOnly: initialSearchRequest.sourceOnly,
         repositoryIds: initialSearchRequest.repositoryIds ?? [],
         localeTags: initialLocales,
         textSearch: initialTextSearch,
@@ -579,7 +642,8 @@ export function useWorkbenchSearch({
     setGlossaryStatusFilter(value);
   }, []);
 
-  const canSearch = selectedRepositoryIds.length > 0 && selectedLocaleTags.length > 0;
+  const canSearch =
+    selectedRepositoryIds.length > 0 && (sourceOnly || selectedLocaleTags.length > 0);
   const searchLimit = clampWorksetSize(worksetSize);
   const pendingTextSearch = useMemo(
     () => toTextSearchRequest(textSearchOperator, textSearchConditions),
@@ -590,6 +654,7 @@ export function useWorkbenchSearch({
   const buildPendingSearchRequest = useCallback(
     (textSearch?: TextSearch): TextUnitSearchRequest | null =>
       buildSearchRequestFromInputs({
+        sourceOnly,
         repositoryIds: selectedRepositoryIds,
         localeTags: selectedLocaleTags,
         textSearch,
@@ -607,6 +672,7 @@ export function useWorkbenchSearch({
         translationCreatedAfter,
       }),
     [
+      sourceOnly,
       createdAfter,
       createdBefore,
       effectiveGlossaryStatusFilter,
@@ -644,6 +710,7 @@ export function useWorkbenchSearch({
   const resetSearch = useCallback(() => {
     const nextWorksetSize = clampWorksetSize(preferredWorksetSize);
 
+    setSourceOnly(false);
     setRepositorySelection([], { markTouched: false });
     setLocaleSelection([], { markTouched: false });
     setTextSearchOperator('AND');
@@ -714,6 +781,7 @@ export function useWorkbenchSearch({
     setActiveSearchRequestIfChanged({ ...activeSearchRequest, limit: searchLimit, offset: 0 });
   }, [activeSearchRequest, searchLimit, setActiveSearchRequestIfChanged]);
 
+  const sourceLocales = sourceLocalesForSearch(activeSearchRequest, repositories);
   const searchQuery = useInfiniteQuery<
     ApiTextUnit[],
     Error,
@@ -721,16 +789,21 @@ export function useWorkbenchSearch({
     SearchQueryKey,
     number
   >({
-    queryKey: ['workbench-search', activeSearchRequest],
-    placeholderData: () => (activeSearchRequest ? lastSuccessfulSearchDataRef.current : undefined),
+    queryKey: ['workbench-search', activeSearchRequest, sourceLocales],
+    placeholderData: () =>
+      activeSearchRequest && !sourceOnly ? lastSuccessfulSearchDataRef.current : undefined,
     queryFn: ({ pageParam }) => {
       if (!activeSearchRequest) {
         return Promise.resolve([]);
       }
       const limit = clampWorksetSize(activeSearchRequest.limit ?? WORKSET_SIZE_DEFAULT);
-      return searchTextUnits({ ...activeSearchRequest, limit: limit + 1, offset: pageParam });
+      return loadWorkbenchRows(
+        { ...activeSearchRequest, limit: limit + 1, offset: pageParam },
+        sourceLocales,
+        searchTextUnits,
+      );
     },
-    enabled: Boolean(activeSearchRequest),
+    enabled: Boolean(activeSearchRequest) && (!activeSearchRequest?.sourceOnly || !!repositories),
     initialPageParam: 0,
     getNextPageParam: () => undefined,
     staleTime: Infinity,
@@ -746,9 +819,14 @@ export function useWorkbenchSearch({
 
   const rows = useMemo(() => {
     const limit = clampWorksetSize(activeSearchRequest?.limit ?? searchLimit);
-    const flatResults = searchQuery.data?.pages.flat() ?? [];
+    const flatResults =
+      Boolean(activeSearchRequest?.sourceOnly) === sourceOnly
+        ? (searchQuery.data?.pages.flat() ?? [])
+        : [];
     const visibleResults = flatResults.slice(0, limit);
-    const mappedRows = visibleResults.map((item) => mapApiTextUnitToRow(item, canEditLocale));
+    const mappedRows = visibleResults.map((item) =>
+      mapApiTextUnitToRow(item, sourceOnly ? () => false : canEditLocale),
+    );
     if (resultSortDirection === 'default') {
       return mappedRows;
     }
@@ -779,6 +857,8 @@ export function useWorkbenchSearch({
       .map(({ row }) => row);
   }, [
     activeSearchRequest?.limit,
+    activeSearchRequest?.sourceOnly,
+    sourceOnly,
     canEditLocale,
     resultSortDirection,
     resultSortField,
@@ -850,8 +930,11 @@ export function useWorkbenchSearch({
   );
 
   const onAddTextSearchCondition = useCallback(() => {
-    setTextSearchConditions((current) => [...current, createSimpleTextSearchCondition()]);
-  }, []);
+    setTextSearchConditions((current) => [
+      ...current,
+      createSimpleTextSearchCondition({ field: sourceOnly ? 'source' : 'target' }),
+    ]);
+  }, [sourceOnly]);
 
   const onRemoveTextSearchCondition = useCallback((id: string) => {
     setTextSearchConditions((current) => {
@@ -897,6 +980,8 @@ export function useWorkbenchSearch({
   const primarySearchCondition = textSearchConditions[0] ?? createSimpleTextSearchCondition();
 
   return {
+    sourceOnly,
+    onSelectSource,
     repositoryOptions,
     repositories: repositories ?? [],
     localeOptions,

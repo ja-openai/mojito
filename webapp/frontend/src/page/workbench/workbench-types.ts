@@ -26,6 +26,8 @@ export type WorkbenchRow = {
   tmTextUnitVariantId: number | null;
   tmTextUnitCurrentVariantId: number | null;
   isUsed: boolean;
+  doNotTranslate?: boolean;
+  pluralForm?: string | null;
   canEdit: boolean;
 };
 

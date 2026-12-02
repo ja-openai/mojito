@@ -71,6 +71,7 @@ const DEFAULT_POLL_INTERVAL_MS = 1000;
 const MAX_POLL_INTERVAL_MS = 8000;
 
 export type TextUnitSearchRequest = {
+  sourceOnly?: boolean;
   repositoryIds: number[];
   localeTags: string[];
   tmTextUnitIds?: number[];
@@ -515,13 +516,13 @@ function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchBody {
   const body: TextUnitSearchBody = {
     repositoryIds: request.repositoryIds,
     localeTags: request.localeTags,
-    pluralFormFiltered: true,
+    pluralFormFiltered: !request.sourceOnly,
     pluralFormExcluded: false,
     limit,
     offset,
   };
 
-  if (request.orderedByTextUnitId) {
+  if (request.sourceOnly || request.orderedByTextUnitId) {
     body.orderedByTextUnitId = true;
   }
 
@@ -529,7 +530,7 @@ function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchBody {
     body.tmTextUnitIds = tmTextUnitIds;
   }
 
-  if (request.statusFilter) {
+  if (!request.sourceOnly && request.statusFilter) {
     body.statusFilter = request.statusFilter;
   }
 
@@ -553,11 +554,11 @@ function buildSearchBody(request: TextUnitSearchRequest): TextUnitSearchBody {
     body.tmTextUnitCreatedAfter = request.tmTextUnitCreatedAfter;
   }
 
-  if (request.tmTextUnitVariantCreatedBefore) {
+  if (!request.sourceOnly && request.tmTextUnitVariantCreatedBefore) {
     body.tmTextUnitVariantCreatedBefore = request.tmTextUnitVariantCreatedBefore;
   }
 
-  if (request.tmTextUnitVariantCreatedAfter) {
+  if (!request.sourceOnly && request.tmTextUnitVariantCreatedAfter) {
     body.tmTextUnitVariantCreatedAfter = request.tmTextUnitVariantCreatedAfter;
   }
 

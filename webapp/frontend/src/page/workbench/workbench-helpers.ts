@@ -1,5 +1,6 @@
 import type { InfiniteData } from '@tanstack/react-query';
 
+import type { ApiRepository } from '../../api/repositories';
 import {
   type ApiTextUnit,
   getCanonicalTextSearch,
@@ -8,6 +9,49 @@ import {
 import { normalizeMessageFormat } from '../../components/mf2/messageFormat';
 import { WORKSET_SIZE_DEFAULT, WORKSET_SIZE_MIN } from './workbench-constants';
 import type { WorkbenchRow } from './workbench-types';
+
+export function sourceLocalesForSearch(
+  request: TextUnitSearchRequest | null,
+  repositories: ApiRepository[] | undefined,
+) {
+  if (!request?.sourceOnly) return undefined;
+  return request.repositoryIds.map((id) => ({
+    id,
+    tag: repositories?.find((repo) => repo.id === id)?.sourceLocale?.bcp47Tag,
+  }));
+}
+
+export async function loadWorkbenchRows(
+  request: TextUnitSearchRequest & { limit: number },
+  sourceLocales: ReturnType<typeof sourceLocalesForSearch>,
+  load: (request: TextUnitSearchRequest & { limit: number }) => Promise<ApiTextUnit[]>,
+) {
+  if (!sourceLocales) return load(request);
+  const byLocale = new Map<string, number[]>();
+  for (const { id, tag } of sourceLocales) {
+    if (!tag) throw new Error(`Source locale unavailable for repository ${id}.`);
+    const ids = byLocale.get(tag);
+    if (ids) ids.push(id);
+    else byLocale.set(tag, [id]);
+  }
+  const offset = request.offset ?? 0;
+  const pages = await Promise.all(
+    Array.from(byLocale, ([tag, repositoryIds]) =>
+      load({
+        ...request,
+        repositoryIds,
+        localeTags: [tag],
+        offset: byLocale.size === 1 ? offset : 0,
+        limit: byLocale.size === 1 ? request.limit : offset + request.limit,
+      }),
+    ),
+  );
+  if (pages.length === 1) return pages[0];
+  return pages
+    .flat()
+    .sort((a, b) => a.tmTextUnitId - b.tmTextUnitId)
+    .slice(offset, offset + request.limit);
+}
 
 export const buildTextUnitDetailPath = (row: WorkbenchRow) => {
   const params = new URLSearchParams({ locale: row.locale });
@@ -50,6 +94,7 @@ export function serializeSearchRequest(request: TextUnitSearchRequest): string {
 
   // Keep only the fields that affect search semantics and results.
   const stable = {
+    sourceOnly: normalized.sourceOnly ?? false,
     repositoryIds: normalized.repositoryIds,
     localeTags: normalized.localeTags,
     textSearch: canonicalTextSearch,
@@ -103,6 +148,8 @@ export function mapApiTextUnitToRow(
     tmTextUnitVariantId: textUnit.tmTextUnitVariantId ?? null,
     tmTextUnitCurrentVariantId: textUnit.tmTextUnitCurrentVariantId ?? null,
     isUsed: textUnit.used,
+    doNotTranslate: textUnit.doNotTranslate,
+    pluralForm: textUnit.pluralForm,
     canEdit: canEditLocale ? Boolean(canEditLocale(textUnit.targetLocale)) : true,
   };
 }

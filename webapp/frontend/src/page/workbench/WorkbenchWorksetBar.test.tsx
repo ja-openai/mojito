@@ -8,6 +8,9 @@ import { WorkbenchWorksetBar } from './WorkbenchWorksetBar';
 const noop = vi.fn();
 
 function renderWorksetBar({
+  sourceOnly = false,
+  onChangeSourceOnly = noop,
+  hasSearched = true,
   canManageTranslations,
   onChangeMarksMode = noop,
   onChangeShowProtectedTokens = noop,
@@ -17,6 +20,9 @@ function renderWorksetBar({
   onChangeShowSavedBy = noop,
   showEditorDisplayOptions = true,
 }: {
+  sourceOnly?: boolean;
+  onChangeSourceOnly?: (sourceOnly: boolean) => void;
+  hasSearched?: boolean;
   canManageTranslations: boolean;
   onChangeMarksMode?: (mode: 'auto' | 'all' | 'off') => void;
   onChangeShowProtectedTokens?: (show: boolean) => void;
@@ -30,11 +36,13 @@ function renderWorksetBar({
 
   return render(
     <WorkbenchWorksetBar
+      sourceOnly={sourceOnly}
+      onChangeSourceOnly={onChangeSourceOnly}
       disabled={false}
       isAdmin={canManageTranslations}
       canManageTranslations={canManageTranslations}
       isSearchLoading={false}
-      hasSearched
+      hasSearched={hasSearched}
       rowCount={3}
       hasMoreResults={false}
       worksetSize={100}
@@ -82,6 +90,28 @@ function renderWorksetBar({
 }
 
 describe('WorkbenchWorksetBar permissions', () => {
+  it.each([false, true])(
+    'switches views from Display before a search (source mode: %s)',
+    async (sourceOnly) => {
+      const onChangeSourceOnly = vi.fn();
+      renderWorksetBar({
+        canManageTranslations: false,
+        hasSearched: false,
+        sourceOnly,
+        onChangeSourceOnly,
+        showEditorDisplayOptions: false,
+      });
+      const user = userEvent.setup();
+      expect(screen.queryByRole('button', { name: 'Sources' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Display options' }));
+      const menu = within(screen.getByRole('menu'));
+      expect(menu.getByText('View')).toBeInTheDocument();
+      await user.click(menu.getByRole('button', { name: sourceOnly ? 'Translations' : 'Sources' }));
+      expect(onChangeSourceOnly).toHaveBeenCalledWith(!sourceOnly);
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    },
+  );
+
   it('hides export, share, and delete actions from translators', async () => {
     const user = userEvent.setup();
     renderWorksetBar({ canManageTranslations: false });

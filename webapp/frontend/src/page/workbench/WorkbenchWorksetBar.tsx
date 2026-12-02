@@ -55,6 +55,8 @@ const savedByOptions = [
 ];
 
 type WorkbenchWorksetBarProps = {
+  sourceOnly?: boolean;
+  onChangeSourceOnly: (sourceOnly: boolean) => void;
   disabled: boolean;
   isAdmin: boolean;
   canManageTranslations: boolean;
@@ -105,6 +107,8 @@ type WorkbenchWorksetBarProps = {
 };
 
 export function WorkbenchWorksetBar({
+  sourceOnly = false,
+  onChangeSourceOnly,
   disabled,
   isAdmin,
   canManageTranslations,
@@ -177,6 +181,7 @@ export function WorkbenchWorksetBar({
   if (hasSearched) {
     parts.push(
       <SortControls
+        sourceOnly={sourceOnly}
         key="sort"
         disabled={disabled}
         resultSortField={resultSortField}
@@ -213,7 +218,7 @@ export function WorkbenchWorksetBar({
     );
   }
 
-  if (hasSearched && bulkActionRowCount > 0) {
+  if (hasSearched && !sourceOnly && bulkActionRowCount > 0) {
     parts.push(
       <BulkActionsDropdown
         key="bulk"
@@ -228,23 +233,23 @@ export function WorkbenchWorksetBar({
     );
   }
 
-  if (hasSearched) {
-    parts.push(
-      <DisplayDropdown
-        key="display"
-        disabled={disabled}
-        showEditorOptions={showEditorDisplayOptions}
-        marksMode={marksMode}
-        onChangeMarksMode={onChangeMarksMode}
-        showProtectedTokens={showProtectedTokens}
-        onChangeShowProtectedTokens={onChangeShowProtectedTokens}
-        showDateMetadata={showDateMetadata}
-        onChangeShowDateMetadata={onChangeShowDateMetadata}
-        showSavedBy={showSavedBy}
-        onChangeShowSavedBy={onChangeShowSavedBy}
-      />,
-    );
-  }
+  parts.push(
+    <DisplayDropdown
+      sourceOnly={sourceOnly}
+      onChangeSourceOnly={onChangeSourceOnly}
+      key="display"
+      disabled={disabled}
+      showEditorOptions={showEditorDisplayOptions}
+      marksMode={marksMode}
+      onChangeMarksMode={onChangeMarksMode}
+      showProtectedTokens={showProtectedTokens}
+      onChangeShowProtectedTokens={onChangeShowProtectedTokens}
+      showDateMetadata={showDateMetadata}
+      onChangeShowDateMetadata={onChangeShowDateMetadata}
+      showSavedBy={showSavedBy}
+      onChangeShowSavedBy={onChangeShowSavedBy}
+    />,
+  );
 
   parts.push(
     <button
@@ -337,6 +342,8 @@ export function WorkbenchWorksetBar({
 }
 
 function DisplayDropdown({
+  sourceOnly = false,
+  onChangeSourceOnly,
   disabled,
   showEditorOptions,
   marksMode,
@@ -348,6 +355,8 @@ function DisplayDropdown({
   showSavedBy,
   onChangeShowSavedBy,
 }: {
+  sourceOnly?: boolean;
+  onChangeSourceOnly: (sourceOnly: boolean) => void;
   disabled: boolean;
   showEditorOptions: boolean;
   marksMode: VisibleTextMarksMode;
@@ -361,7 +370,18 @@ function DisplayDropdown({
 }) {
   const tokenDisplayValue = showProtectedTokens ? 'on' : 'off';
   const dateMetadataValue = showDateMetadata ? 'on' : 'off';
-  const sections: Array<FilterSection> = [];
+  const sections: Array<FilterSection> = [
+    {
+      kind: 'radio',
+      label: 'View',
+      options: [
+        { value: 'translations', label: 'Translations' },
+        { value: 'sources', label: 'Sources' },
+      ],
+      value: sourceOnly ? 'sources' : 'translations',
+      onChange: (value) => onChangeSourceOnly(value === 'sources'),
+    },
+  ];
 
   if (showEditorOptions) {
     sections.push(
@@ -382,20 +402,22 @@ function DisplayDropdown({
     );
   }
 
-  sections.push({
-    kind: 'radio',
-    label: 'Dates',
-    options: dateMetadataOptions,
-    value: dateMetadataValue,
-    onChange: (value) => onChangeShowDateMetadata(value === 'on'),
-  });
-  sections.push({
-    kind: 'radio',
-    label: 'Saved by',
-    options: savedByOptions,
-    value: showSavedBy ? 'on' : 'off',
-    onChange: (value) => onChangeShowSavedBy(value === 'on'),
-  });
+  if (!sourceOnly)
+    sections.push({
+      kind: 'radio',
+      label: 'Dates',
+      options: dateMetadataOptions,
+      value: dateMetadataValue,
+      onChange: (value) => onChangeShowDateMetadata(value === 'on'),
+    });
+  if (!sourceOnly)
+    sections.push({
+      kind: 'radio',
+      label: 'Saved by',
+      options: savedByOptions,
+      value: showSavedBy ? 'on' : 'off',
+      onChange: (value) => onChangeShowSavedBy(value === 'on'),
+    });
 
   return (
     <MultiSectionFilterChip
@@ -408,7 +430,7 @@ function DisplayDropdown({
       }}
       closeOnSelection
       disabled={disabled}
-      summary="Display"
+      summary={sourceOnly ? 'Display: Sources' : 'Display'}
       sections={sections}
     />
   );
@@ -536,12 +558,14 @@ function BulkActionsDropdown({
 }
 
 function SortControls({
+  sourceOnly = false,
   disabled,
   resultSortField,
   onChangeResultSortField,
   resultSortDirection,
   onChangeResultSortDirection,
 }: {
+  sourceOnly?: boolean;
   disabled: boolean;
   resultSortField: WorkbenchResultSortField;
   onChangeResultSortField: (value: WorkbenchResultSortField) => void;
@@ -569,7 +593,12 @@ function SortControls({
         {
           kind: 'radio',
           label: 'Sort by',
-          options: resultSortFieldOptions,
+          options: sourceOnly
+            ? resultSortFieldOptions.filter(
+                (option) =>
+                  option.value !== 'translation' && option.value !== 'translationCreatedDate',
+              )
+            : resultSortFieldOptions,
           value: resultSortField,
           onChange: (value) => onChangeResultSortField(value as WorkbenchResultSortField),
         },

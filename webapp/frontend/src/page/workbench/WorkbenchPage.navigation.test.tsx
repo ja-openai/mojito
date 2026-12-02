@@ -29,15 +29,15 @@ vi.mock('../../hooks/useUser', () => ({
 
 vi.mock('../../hooks/useRepositories', () => ({
   useRepositories: () => ({
-    data: [22, 23].map((id) => ({
+    data: [22, 23, 24].map((id) => ({
       id,
       name: `repository-${id}`,
       isGlossary: id === 23,
-      sourceLocale: { bcp47Tag: 'en' },
-      repositoryLocales: ['fr', 'de'].map((bcp47Tag) => ({
+      sourceLocale: { bcp47Tag: id === 24 ? 'fr' : 'en' },
+      repositoryLocales: (id === 24 ? ['en', 'de'] : ['fr', 'de']).map((bcp47Tag) => ({
         locale: { bcp47Tag },
         toBeFullyTranslated: true,
-        parentLocale: { bcp47Tag: 'en' },
+        parentLocale: { bcp47Tag: id === 24 ? 'fr' : 'en' },
       })),
     })),
     isLoading: false,
@@ -55,6 +55,10 @@ vi.mock('../../api/text-units', async (importActual) => ({
 vi.mock('./WorkbenchPageView', () => ({
   WorkbenchPageView: (props: ViewProps) => (
     <>
+      <button onClick={props.onSelectSource}>Source view</button>
+      <button onClick={() => props.onChangeLocaleSelection(props.selectedLocaleTags)}>
+        Translations view
+      </button>
       <output data-testid="workbench-view">
         {JSON.stringify({
           searchRequest: props.activeSearchRequest,
@@ -298,6 +302,79 @@ describe('Workbench Details navigation', () => {
   afterEach(() => {
     queryClients.splice(0).forEach((queryClient) => queryClient.clear());
     window.sessionStorage.clear();
+  });
+
+  it('switches to source search without target filters and restores the selected locales and translation filters', async () => {
+    renderWorkbench({
+      ...originalSearch,
+      textSearch: undefined,
+      searchAttribute: 'target',
+      searchText: 'Ready',
+      searchType: 'contains',
+    });
+    await waitFor(() => expect(searchTextUnitsMock).toHaveBeenCalled());
+    fireEvent.click(screen.getByText('Source view'));
+    await waitFor(() =>
+      expect(readView().searchRequest).toMatchObject({
+        sourceOnly: true,
+        localeTags: [],
+        textSearch: { predicates: [{ field: 'source', value: 'Ready' }] },
+      }),
+    );
+    expect(readView().searchRequest).not.toHaveProperty('statusFilter');
+    expect(readView().searchRequest).not.toHaveProperty('tmTextUnitVariantCreatedBefore');
+    fireEvent.click(screen.getByText('Translations view'));
+    await waitFor(() =>
+      expect(readView().searchRequest).toMatchObject({
+        localeTags: ['fr', 'de'],
+        statusFilter: 'REVIEW_NEEDED',
+      }),
+    );
+    expect(readView().searchRequest).not.toHaveProperty('sourceOnly');
+  });
+
+  it('uses each repository’s source locale and applies the workset limit across them', async () => {
+    searchTextUnitsMock.mockImplementation(({ repositoryIds, localeTags }) => {
+      if (repositoryIds.join(',') === '22,23' && localeTags.join(',') === 'en') {
+        return Promise.resolve([{ ...resultRows[0], tmTextUnitId: 3, targetLocale: 'en' }]);
+      }
+      if (repositoryIds.join(',') === '24' && localeTags.join(',') === 'fr') {
+        return Promise.resolve([{ ...resultRows[0], tmTextUnitId: 2, targetLocale: 'fr' }]);
+      }
+      throw new Error('Unexpected repository and locale selection');
+    });
+    renderWorkbench({
+      sourceOnly: true,
+      repositoryIds: [22, 23, 24],
+      glossaryStatusFilter: 'ALL',
+      localeTags: [],
+      limit: 1,
+    });
+    await waitFor(() => expect(readView().rowIds).toEqual(['2:fr']));
+    expect(searchTextUnitsMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('hydrates a source-only search with no locale and restores it after Details', async () => {
+    renderWorkbench({
+      repositoryIds: [22],
+      localeTags: [],
+      sourceOnly: true,
+      usedFilter: 'USED',
+      limit: 10,
+    });
+    await waitFor(() =>
+      expect(searchTextUnitsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceOnly: true, localeTags: ['en'] }),
+      ),
+    );
+    expect(readView().textSearchConditions).toEqual([
+      { field: 'source', searchType: 'contains', value: '' },
+    ]);
+    const link = await screen.findByText('Native Details link');
+    expect(
+      readWorkbenchDetailContext(new URL(link.getAttribute('href')!, 'https://example.com').hash)
+        ?.searchRequest.sourceOnly,
+    ).toBe(true);
   });
 
   it('keeps fresh Workbench defaults when there is no saved search', async () => {

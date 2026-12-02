@@ -4,6 +4,7 @@ import type { ApiRepository } from '../../api/repositories';
 import type { TextUnitSearchRequest } from '../../api/text-units';
 import { Modal } from '../../components/Modal';
 import { getNonRootRepositoryLocaleTags } from '../../utils/repositoryLocales';
+import { loadWorkbenchRows, sourceLocalesForSearch } from './workbench-helpers';
 import {
   buildExportBlob,
   buildExportRows,
@@ -123,7 +124,7 @@ export function WorkbenchExportModal({ open, onClose, activeSearchRequest, repos
 
         for (const locale of selectedLocales) {
           const rows = await fetchAllTextUnitsForExport(
-            { ...activeSearchRequest, localeTags: [locale] },
+            { ...activeSearchRequest, sourceOnly: false, localeTags: [locale] },
             parsedLimit,
           );
           if (rows.length === 0) {
@@ -155,7 +156,11 @@ export function WorkbenchExportModal({ open, onClose, activeSearchRequest, repos
           return;
         }
       } else {
-        const rows = await fetchAllTextUnitsForExport(activeSearchRequest, parsedLimit);
+        const rows = await loadWorkbenchRows(
+          { ...activeSearchRequest, limit: parsedLimit, offset: 0 },
+          sourceLocalesForSearch(activeSearchRequest, repositories),
+          (request) => fetchAllTextUnitsForExport(request, request.limit),
+        );
         const exportRows = buildExportRows(rows, orderedFields);
         const payload = buildExportBlob(exportRows, orderedFields, format);
         downloadBlob(payload.blob, `workbench-export-${Date.now()}.${payload.extension}`);

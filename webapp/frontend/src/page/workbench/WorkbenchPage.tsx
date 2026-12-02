@@ -237,7 +237,7 @@ export function WorkbenchPage() {
           return;
         }
         const nextRequest = payload.searchRequest;
-        if (payload.localeFocus === 'ASK_RECIPIENT') {
+        if (!nextRequest.sourceOnly && payload.localeFocus === 'ASK_RECIPIENT') {
           setHydrationModal({
             title: localePromptTitle,
             body: localePromptBody,
@@ -775,6 +775,8 @@ export function WorkbenchPage() {
         isRepositoryLoading={search.isRepositoriesLoading}
         repositoryErrorMessage={search.repositoryErrorMessage}
         localeOptions={search.localeOptions}
+        sourceOnly={search.sourceOnly}
+        onSelectSource={search.onSelectSource}
         selectedLocaleTags={search.selectedLocaleTags}
         onChangeLocaleSelection={search.onChangeLocaleSelection}
         userLocales={userLocales}

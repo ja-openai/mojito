@@ -1462,3 +1462,16 @@
     justify-content: stretch;
   }
 }
+
+.workbench-page__body--source {
+  --workbench-page-grid-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+}
+
+.workbench-page__source-properties {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}

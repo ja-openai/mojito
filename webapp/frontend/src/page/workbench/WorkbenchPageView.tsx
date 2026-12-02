@@ -35,6 +35,8 @@ import { WorkbenchShareModal } from './WorkbenchShareModal';
 import { WorkbenchWorksetBar } from './WorkbenchWorksetBar';
 
 type Props = {
+  sourceOnly?: boolean;
+  onSelectSource?: () => void;
   isAdmin: boolean;
   canManageTranslations: boolean;
   hasSearched: boolean;
@@ -285,6 +287,8 @@ export function WorkbenchPageView({
   repositoryErrorMessage,
   localeOptions,
   selectedLocaleTags,
+  sourceOnly = false,
+  onSelectSource,
   onChangeLocaleSelection,
   userLocales,
   isLimitedTranslator,
@@ -366,6 +370,7 @@ export function WorkbenchPageView({
         onChangeRepositorySelection={onChangeRepositorySelection}
         isRepositoryLoading={isRepositoryLoading}
         localeOptions={localeOptions}
+        sourceOnly={sourceOnly}
         selectedLocaleTags={selectedLocaleTags}
         onChangeLocaleSelection={onChangeLocaleSelection}
         userLocales={userLocales}
@@ -406,6 +411,14 @@ export function WorkbenchPageView({
         onChangeTranslationCreatedAfter={onChangeTranslationCreatedAfter}
       />
       <WorkbenchWorksetBar
+        sourceOnly={sourceOnly}
+        onChangeSourceOnly={(nextSourceOnly) => {
+          if (nextSourceOnly) {
+            onSelectSource?.();
+          } else {
+            onChangeLocaleSelection(selectedLocaleTags);
+          }
+        }}
         disabled={headerDisabled}
         isAdmin={isAdmin}
         canManageTranslations={canManageTranslations}
@@ -422,7 +435,7 @@ export function WorkbenchPageView({
         editedCount={editedCount}
         onRefreshWorkset={onRefreshWorkset}
         onResetWorkbench={onResetWorkbench}
-        bulkActionRowCount={bulkActionRowCount}
+        bulkActionRowCount={sourceOnly ? 0 : bulkActionRowCount}
         isApplyingBulkAction={isApplyingBulkAction}
         onRequestDeleteAll={onRequestDeleteAll}
         onRequestBulkStatusChange={onRequestBulkStatusChange}
@@ -464,6 +477,7 @@ export function WorkbenchPageView({
         }}
       />
       <WorkbenchBody
+        sourceOnly={sourceOnly}
         rows={rows}
         editingRowId={editingRowId}
         editingValue={editingValue}

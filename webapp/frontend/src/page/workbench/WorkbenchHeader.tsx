@@ -47,6 +47,7 @@ const glossaryStatusFilterOptions: GlossaryStatusFilterOption[] = [
 ];
 
 type WorkbenchHeaderProps = {
+  sourceOnly?: boolean;
   disabled: boolean;
   worksetSize: number;
   onChangeWorksetSize: (value: number) => void;
@@ -107,6 +108,7 @@ export function WorkbenchHeader({
   onChangeRepositorySelection,
   localeOptions,
   selectedLocaleTags,
+  sourceOnly = false,
   onChangeLocaleSelection,
   userLocales,
   isLimitedTranslator,
@@ -183,22 +185,25 @@ export function WorkbenchHeader({
           buttonAriaLabel="Select repositories"
           showSelectionPresets
         />
-        <LocaleMultiSelect
-          className="workbench-chip-dropdown workbench-chip-dropdown--locale"
-          options={localeOptions}
-          selectedTags={selectedLocaleTags}
-          onChange={onChangeLocaleSelection}
-          disabled={searchControlsDisabled}
-          myLocaleTags={shouldShowMyLocalesAction ? myLocaleSelections : []}
-          myLocalesAriaLabel={
-            isLimitedTranslator ? 'Select your assigned locales' : 'Select your preferred locales'
-          }
-          showSelectionPresets
-        />
+        {!sourceOnly && (
+          <LocaleMultiSelect
+            className="workbench-chip-dropdown workbench-chip-dropdown--locale"
+            options={localeOptions}
+            selectedTags={selectedLocaleTags}
+            onChange={onChangeLocaleSelection}
+            disabled={searchControlsDisabled}
+            myLocaleTags={shouldShowMyLocalesAction ? myLocaleSelections : []}
+            myLocalesAriaLabel={
+              isLimitedTranslator ? 'Select your assigned locales' : 'Select your preferred locales'
+            }
+            showSelectionPresets
+          />
+        )}
       </div>
 
       <div className="workbench-header__search">
         <TextUnitSearchControl
+          sourceOnly={sourceOnly}
           disabled={searchControlsDisabled}
           operator={textSearchOperator}
           conditions={hasCompoundSearch ? textSearchConditions : [primaryTextSearchCondition]}
@@ -226,6 +231,7 @@ export function WorkbenchHeader({
 
       <div className="workbench-header__right">
         <SearchFilter
+          sourceOnly={sourceOnly}
           disabled={searchControlsDisabled}
           statusFilter={statusFilter}
           glossaryStatusFilter={glossaryStatusFilter}
@@ -257,6 +263,7 @@ export function WorkbenchHeader({
 }
 
 type FilterChipProps = {
+  sourceOnly?: boolean;
   disabled: boolean;
   statusFilter: StatusFilterValue;
   glossaryStatusFilter: GlossaryStatusFilterValue;
@@ -284,6 +291,7 @@ type FilterChipProps = {
 };
 
 function SearchFilter({
+  sourceOnly = false,
   disabled,
   statusFilter,
   glossaryStatusFilter,
@@ -360,17 +368,19 @@ function SearchFilter({
     Boolean(translationCreatedBefore) || Boolean(translationCreatedAfter);
   const usageLabel =
     includeUsed && includeUnused ? 'Used: any' : !includeUsed && includeUnused ? 'Unused' : null;
-  const summaryParts: string[] = [statusLabel];
+  const summaryParts: string[] = sourceOnly
+    ? [usageValue === 'used' ? 'Used' : usageValue === 'unused' ? 'Unused' : 'All sources']
+    : [statusLabel];
   if (showGlossaryStatusFilter && glossaryStatusFilter !== 'ALL') {
     summaryParts.push(glossaryStatusLabel);
   }
-  if (usageLabel) {
+  if (usageLabel && !sourceOnly) {
     summaryParts.push(usageLabel);
   }
   if (hasDateFilter) {
     summaryParts.push('Text unit date');
   }
-  if (hasTranslationDateFilter) {
+  if (hasTranslationDateFilter && !sourceOnly) {
     summaryParts.push('Translation date');
   }
   if (worksetSize !== defaultWorksetSize) {
@@ -471,7 +481,13 @@ function SearchFilter({
       ariaLabel="Filter workbench results"
       disabled={disabled}
       summary={summary}
-      sections={sections}
+      sections={
+        sourceOnly
+          ? sections.filter(
+              (section) => section.label !== 'Status' && section.label !== 'Translation created',
+            )
+          : sections
+      }
     />
   );
 }
