@@ -38,15 +38,19 @@ public class CharTrie<T extends CharTrie.Term> {
   }
 
   public List<Match<T>> findMatches(String text) {
-    return findMatches(text, false);
-  }
-
-  List<Match<T>> findGlossaryMatches(String text) {
-    return findMatches(text, true);
-  }
-
-  private List<Match<T>> findMatches(String text, boolean includeSimplePlurals) {
     List<Match<T>> matches = new ArrayList<>();
+    forEachPrefixMatch(
+        text,
+        (term, start, end) -> {
+          if (isEndBoundary(text, end)) {
+            matches.add(new Match<>(term, start, end, text.substring(start, end)));
+          }
+        });
+    return matches;
+  }
+
+  /** Visits indexed terms at a start boundary, with offsets into the original text. */
+  void forEachPrefixMatch(String text, PrefixMatchConsumer<T> consumer) {
     String originalText = text;
     if (!caseSensitive) {
       text = text.toLowerCase();
@@ -57,48 +61,13 @@ public class CharTrie<T extends CharTrie.Term> {
       for (int j = i; j < text.length(); j++) {
         cur = cur.child().get(text.charAt(j));
         if (cur == null) break;
-        if (!cur.terms().isEmpty()) {
-          boolean exact = isBoundaryMatch(originalText, i, j + 1);
-          boolean plural =
-              !exact && includeSimplePlurals && isEnglishPluralMatch(originalText, i, j + 1);
-          if (!exact && !plural) {
-            continue;
-          }
-          int endIndex = j + (plural ? 2 : 1);
-          String matchedText = originalText.substring(i, endIndex);
+        if (!cur.terms().isEmpty() && isStartBoundary(originalText, i)) {
           for (T term : cur.terms()) {
-            matches.add(new Match<>(term, i, endIndex, matchedText));
+            consumer.accept(term, i, j + 1);
           }
         }
       }
     }
-    return matches;
-  }
-
-  private boolean isEnglishPluralMatch(String text, int startIndex, int endIndex) {
-    if (endIndex >= text.length()
-        || (text.charAt(endIndex) != 's' && text.charAt(endIndex) != 'S')
-        || !isBoundaryMatch(text, startIndex, endIndex + 1)) {
-      return false;
-    }
-    // Deliberately oversimplified quick win: pretend a final English "s" is a plural.
-    // Skip ss/us/is, but this is not morphology: e.g. news can still match new.
-    char last = Character.toLowerCase(text.charAt(endIndex - 1));
-    if (last == 's' || last == 'u' || last == 'i') {
-      return false;
-    }
-    int wordStart = endIndex;
-    while (wordStart > startIndex && Character.isLetterOrDigit(text.charAt(wordStart - 1))) {
-      char c = text.charAt(--wordStart);
-      if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z')) {
-        return false;
-      }
-    }
-    return endIndex - wordStart >= 2;
-  }
-
-  private boolean isBoundaryMatch(String text, int startIndex, int endIndex) {
-    return isStartBoundary(text, startIndex) && isEndBoundary(text, endIndex);
   }
 
   private boolean isStartBoundary(String text, int startIndex) {
@@ -113,7 +82,7 @@ public class CharTrie<T extends CharTrie.Term> {
     return !Character.isLetterOrDigit(previousCodePoint);
   }
 
-  private boolean isEndBoundary(String text, int endIndex) {
+  static boolean isEndBoundary(String text, int endIndex) {
     if (endIndex >= text.length()) {
       return true;
     }
@@ -130,6 +99,11 @@ public class CharTrie<T extends CharTrie.Term> {
   }
 
   public record Match<T>(T term, int startIndex, int endIndex, String matchedText) {}
+
+  @FunctionalInterface
+  interface PrefixMatchConsumer<T> {
+    void accept(T term, int start, int end);
+  }
 
   private record Node<T>(Character c, List<T> terms, Map<Character, Node<T>> child) {}
 }

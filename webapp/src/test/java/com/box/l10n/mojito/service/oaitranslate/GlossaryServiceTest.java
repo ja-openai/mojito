@@ -94,6 +94,20 @@ public class GlossaryServiceTest {
   }
 
   @Test
+  public void caseFoldingThatExpandsATermDoesNotMakeItAPlural() {
+    GlossaryTrie trie = new GlossaryTrie();
+    GlossaryTerm city = term(1, "İzmir", false);
+    trie.addTerm(city);
+    String lowercase = "i\u0307zmir";
+
+    assertEquals(
+        List.of(
+            new MatchedGlossaryTerm(
+                city, MatchType.CASE_INSENSITIVE, 0, lowercase.length(), lowercase)),
+        trie.findMatches(lowercase));
+  }
+
+  @Test
   public void findMatches_pluralFallbackRespectsBoundariesCasingAndExcludedEndings() {
     GlossaryTrie trie = new GlossaryTrie();
     trie.addTerm(term(1, "Widget", true));

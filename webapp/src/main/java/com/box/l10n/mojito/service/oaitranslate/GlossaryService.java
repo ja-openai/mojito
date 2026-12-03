@@ -549,39 +549,9 @@ public class GlossaryService {
       GlossaryMatchText matchText = GlossaryMatchText.from(text);
       Map<MatchKey, MatchedGlossaryTerm> matchesByKey = new LinkedHashMap<>();
 
-      for (CharTrie.Match<GlossaryTerm> match :
-          glossaryTrieSensitive.findGlossaryMatches(matchText.text())) {
-        int startIndex = matchText.sourceStartIndex(match.startIndex());
-        int endIndex = matchText.sourceEndIndex(match.endIndex());
-        MatchKey key = new MatchKey(match.term(), startIndex, endIndex);
-        matchesByKey.put(
-            key,
-            new MatchedGlossaryTerm(
-                match.term(),
-                match.endIndex() - match.startIndex() > match.term().text().length()
-                    ? MatchType.PLURAL_CANDIDATE
-                    : MatchType.EXACT,
-                startIndex,
-                endIndex,
-                text.substring(startIndex, endIndex)));
-      }
-
-      for (CharTrie.Match<GlossaryTerm> match :
-          glossaryTrieInsensitive.findGlossaryMatches(matchText.text())) {
-        int startIndex = matchText.sourceStartIndex(match.startIndex());
-        int endIndex = matchText.sourceEndIndex(match.endIndex());
-        MatchKey key = new MatchKey(match.term(), startIndex, endIndex);
-        matchesByKey.putIfAbsent(
-            key,
-            new MatchedGlossaryTerm(
-                match.term(),
-                match.endIndex() - match.startIndex() > match.term().text().length()
-                    ? MatchType.PLURAL_CANDIDATE
-                    : MatchType.CASE_INSENSITIVE,
-                startIndex,
-                endIndex,
-                text.substring(startIndex, endIndex)));
-      }
+      collectMatches(glossaryTrieSensitive, MatchType.EXACT, text, matchText, matchesByKey);
+      collectMatches(
+          glossaryTrieInsensitive, MatchType.CASE_INSENSITIVE, text, matchText, matchesByKey);
 
       List<MatchedGlossaryTerm> matches = new ArrayList<>(matchesByKey.values());
       Set<MatchSpan> exactSpans = new HashSet<>();
@@ -599,6 +569,48 @@ public class GlossaryService {
               .thenComparingInt(MatchedGlossaryTerm::endIndex)
               .thenComparing(match -> match.glossaryTerm().source()));
       return matches;
+    }
+
+    private static void collectMatches(
+        CharTrie<GlossaryTerm> trie,
+        MatchType literalType,
+        String source,
+        GlossaryMatchText matchText,
+        Map<MatchKey, MatchedGlossaryTerm> matches) {
+      String text = matchText.text();
+      trie.forEachPrefixMatch(
+          text,
+          (term, start, end) -> {
+            MatchType type = literalType;
+            if (!CharTrie.isEndBoundary(text, end)) {
+              if (!isEnglishPluralCandidate(text, start, end)) return;
+              end++;
+              type = MatchType.PLURAL_CANDIDATE;
+            }
+            int sourceStart = matchText.sourceStartIndex(start);
+            int sourceEnd = matchText.sourceEndIndex(end);
+            matches.putIfAbsent(
+                new MatchKey(term, sourceStart, sourceEnd),
+                new MatchedGlossaryTerm(
+                    term, type, sourceStart, sourceEnd, source.substring(sourceStart, sourceEnd)));
+          });
+    }
+
+    private static boolean isEnglishPluralCandidate(String text, int start, int end) {
+      if (end >= text.length()
+          || (text.charAt(end) != 's' && text.charAt(end) != 'S')
+          || !CharTrie.isEndBoundary(text, end + 1)) {
+        return false;
+      }
+      // A trailing s is only a hint. Exclude common false positives ending in ss, us, or is.
+      char last = Character.toLowerCase(text.charAt(end - 1));
+      if (last == 's' || last == 'u' || last == 'i') return false;
+      int wordStart = end;
+      while (wordStart > start && Character.isLetterOrDigit(text.charAt(wordStart - 1))) {
+        char c = text.charAt(--wordStart);
+        if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z')) return false;
+      }
+      return end - wordStart >= 2;
     }
 
     private record MatchKey(GlossaryTerm glossaryTerm, int startIndex, int endIndex) {}
