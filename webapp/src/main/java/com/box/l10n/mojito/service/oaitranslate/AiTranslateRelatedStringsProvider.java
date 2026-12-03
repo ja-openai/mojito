@@ -5,12 +5,15 @@ import com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitRepository;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.utils.FilePosition;
 import com.google.common.collect.ImmutableList;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -74,23 +77,23 @@ class AiTranslateRelatedStringsProvider {
 
     if (assetTextUnit != null
         && assetTextUnit.getAssetExtraction().getId().equals(textUnitDTO.getAssetExtractionId())) {
-      List<RelatedString> relatedStrings =
+      Stream<RelatedString> relatedStrings =
           switch (type) {
             case USAGES -> getRelatedStringsByUsages(assetTextUnit);
             case ID_PREFIX -> getRelatedStringsByIdPrefix(assetTextUnit);
             case ASSET -> getRelatedStringsByAsset(assetTextUnit);
             case NONE -> {
               logger.error("Must have exited earlier to avoid unnecessary computation");
-              yield ImmutableList.of();
+              yield Stream.empty();
             }
           };
-      List<RelatedString> filteredByCharLimit = filterByCharLimit(relatedStrings, CHARACTER_LIMIT);
+      List<RelatedString> filteredByCharLimit =
+          filterByCharLimit(relatedStrings.iterator(), CHARACTER_LIMIT);
       logger.debug(
-          "Related strings (type: {}, count: {}, filtered: {}): {}",
+          "Related strings (type: {}, count: {}): {}",
           type,
-          relatedStrings.size(),
           filteredByCharLimit.size(),
-          relatedStrings);
+          filteredByCharLimit);
       return filteredByCharLimit;
     } else {
       logger.warn(
@@ -100,21 +103,19 @@ class AiTranslateRelatedStringsProvider {
     }
   }
 
-  List<RelatedString> getRelatedStringsByAsset(AssetTextUnit assetTextUnit) {
+  private Stream<RelatedString> getRelatedStringsByAsset(AssetTextUnit assetTextUnit) {
     return assetExtractionMap.get(assetTextUnit.getAssetExtraction().getId()).stream()
         .filter(atu -> !atu.getId().equals(assetTextUnit.getId()))
-        .map(atu -> new RelatedString(atu.getContent(), atu.getComment()))
-        .toList();
+        .map(atu -> new RelatedString(atu.getContent(), atu.getComment()));
   }
 
-  List<RelatedString> getRelatedStringsByIdPrefix(AssetTextUnit assetTextUnit) {
+  private Stream<RelatedString> getRelatedStringsByIdPrefix(AssetTextUnit assetTextUnit) {
     Long id = assetTextUnit.getAssetExtraction().getId();
     initCachesForAssetExtraction(id);
     String prefix = getPrefix(assetTextUnit.getName());
     return idPrefixMapCache.get(id).get(prefix).stream()
         .filter(atu -> !atu.getId().equals(assetTextUnit.getId()))
-        .map(atu -> new RelatedString(atu.getContent(), atu.getComment()))
-        .toList();
+        .map(atu -> new RelatedString(atu.getContent(), atu.getComment()));
   }
 
   static String getPrefix(String id) {
@@ -122,7 +123,7 @@ class AiTranslateRelatedStringsProvider {
     return (dot == -1) ? id : id.substring(0, dot);
   }
 
-  List<RelatedString> getRelatedStringsByUsages(AssetTextUnit assetTextUnit) {
+  private Stream<RelatedString> getRelatedStringsByUsages(AssetTextUnit assetTextUnit) {
 
     return assetTextUnit.getUsages().stream()
         .flatMap(
@@ -138,8 +139,7 @@ class AiTranslateRelatedStringsProvider {
                       atu ->
                           new RelatedString(
                               atu.assetTextUnit().getContent(), atu.assetTextUnit().getComment()));
-            })
-        .toList();
+            });
   }
 
   void initCachesForAssetExtraction(long assetExtractionId) {
@@ -199,13 +199,15 @@ class AiTranslateRelatedStringsProvider {
         });
   }
 
-  static List<RelatedString> filterByCharLimit(List<RelatedString> relatedStrings, int charLimit) {
+  private static List<RelatedString> filterByCharLimit(
+      Iterator<RelatedString> relatedStrings, int charLimit) {
 
     final int JSON_OVERHEAD = 30;
-    int i = 0;
+    List<RelatedString> result = new ArrayList<>();
     int totalCharCount = 0;
 
-    for (RelatedString rs : relatedStrings) {
+    while (relatedStrings.hasNext()) {
+      RelatedString rs = relatedStrings.next();
 
       int charCount =
           (rs.source() == null ? 0 : rs.source().length())
@@ -215,9 +217,9 @@ class AiTranslateRelatedStringsProvider {
       if (totalCharCount + charCount > charLimit) break;
 
       totalCharCount += charCount;
-      i++;
+      result.add(rs);
     }
 
-    return List.copyOf(relatedStrings.subList(0, i));
+    return List.copyOf(result);
   }
 }

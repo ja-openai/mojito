@@ -3,6 +3,8 @@ package com.box.l10n.mojito.service.oaitranslate;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -119,10 +121,12 @@ public class AiTranslateRelatedStringsProviderTest {
     AssetExtraction extraction = extraction(10L, asset(1L, 1L));
     AssetTextUnit current = textUnit(1L, extraction, "current", "Current", null);
     AssetTextUnit oversized = textUnit(2L, extraction, "a.context", "x".repeat(9971), null);
+    AssetTextUnit afterBudget = spy(textUnit(3L, extraction, "b.context", "Other", null));
     when(assetTextUnitRepository.findByAssetExtractionId(10L))
-        .thenReturn(List.of(current, oversized));
+        .thenReturn(List.of(current, oversized, afterBudget));
 
     assertTrue(provider.getRelatedStrings(dto(current)).isEmpty());
+    verify(afterBudget, never()).getContent();
   }
 
   @Test
