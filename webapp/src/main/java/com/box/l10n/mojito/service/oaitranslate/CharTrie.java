@@ -1,9 +1,13 @@
 package com.box.l10n.mojito.service.oaitranslate;
 
+import com.google.common.base.CharMatcher;
+import com.ibm.icu.text.CaseMap;
+import com.ibm.icu.text.Edits;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -18,10 +22,13 @@ public class CharTrie<T extends CharTrie.Term> {
   }
 
   public void addTerm(T term) {
-    // Locale not specified for simplicity — toLowerCase() may behave incorrectly in languages like
-    // Turkish
-    // This is fine as long as source strings are in English.
-    String source = caseSensitive ? term.text() : term.text().toLowerCase();
+    String source = term.text();
+    if (!caseSensitive) {
+      source =
+          CharMatcher.ascii().matchesAllOf(source)
+              ? source.toLowerCase()
+              : CaseMap.toLower().apply(Locale.getDefault(), source);
+    }
     Node<T> cur = root;
     for (char c : source.toCharArray()) {
       cur = cur.child().computeIfAbsent(c, k -> new Node<>(c, new ArrayList<>(), new HashMap<>()));
@@ -50,24 +57,57 @@ public class CharTrie<T extends CharTrie.Term> {
   }
 
   /** Visits indexed terms at a start boundary, with offsets into the original text. */
-  void forEachPrefixMatch(String text, PrefixMatchConsumer<T> consumer) {
-    String originalText = text;
+  void forEachPrefixMatch(String originalText, PrefixMatchConsumer<T> consumer) {
+    CharSequence text = originalText;
+    int[] sourceOffsets = null;
     if (!caseSensitive) {
-      text = text.toLowerCase();
+      if (CharMatcher.ascii().matchesAllOf(originalText)) {
+        text = originalText.toLowerCase();
+      } else {
+        Edits edits = new Edits();
+        text =
+            CaseMap.toLower()
+                .apply(
+                    Locale.getDefault(),
+                    originalText,
+                    new StringBuilder(originalText.length()),
+                    edits);
+        sourceOffsets = sourceOffsets(edits, text.length());
+      }
     }
 
     for (int i = 0; i < text.length(); i++) {
+      int start = sourceOffsets == null ? i : sourceOffsets[i];
+      if (start < 0) continue;
       Node<T> cur = root;
       for (int j = i; j < text.length(); j++) {
         cur = cur.child().get(text.charAt(j));
         if (cur == null) break;
-        if (!cur.terms().isEmpty() && isStartBoundary(originalText, i)) {
+        if (!cur.terms().isEmpty()) {
+          int end = sourceOffsets == null ? j + 1 : sourceOffsets[j + 1];
+          if (end < 0 || !isStartBoundary(originalText, start)) continue;
           for (T term : cur.terms()) {
-            consumer.accept(term, i, j + 1);
+            consumer.accept(term, start, end);
           }
         }
       }
     }
+  }
+
+  private static int[] sourceOffsets(Edits edits, int length) {
+    Edits.Iterator changes = edits.getFineChangesIterator();
+    while (changes.next()) {
+      if (changes.oldLength() == changes.newLength()) continue;
+      int[] offsets = new int[length + 1];
+      Edits.Iterator positions = edits.getFineIterator();
+      for (int i = 0; i <= length; i++) {
+        int source = positions.sourceIndexFromDestinationIndex(i);
+        // An offset inside an expansion has no corresponding boundary in the source.
+        offsets[i] = positions.destinationIndexFromSourceIndex(source) == i ? source : -1;
+      }
+      return offsets;
+    }
+    return null;
   }
 
   private boolean isStartBoundary(String text, int startIndex) {

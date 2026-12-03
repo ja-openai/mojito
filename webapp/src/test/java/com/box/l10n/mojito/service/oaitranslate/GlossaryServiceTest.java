@@ -108,6 +108,38 @@ public class GlossaryServiceTest {
   }
 
   @Test
+  public void mapsCaseExpandedOffsetsBeforeCheckingWordsAndPluralSuffixes() {
+    GlossaryTrie trie = new GlossaryTrie();
+    GlossaryTerm city = term(1, "İzmir", false);
+    GlossaryTerm plan = term(2, "İstanbul plan", false);
+    GlossaryTerm widget = term(3, "widget", false);
+    trie.addTerm(city);
+    trie.addTerm(plan);
+    trie.addTerm(widget);
+
+    assertEquals(
+        List.of(new MatchedGlossaryTerm(city, MatchType.EXACT, 0, 5, "İzmir")),
+        trie.findMatches("İzmir"));
+    assertNoMatch(trie, "Track İstanbul planes today");
+    String source = "🚆 İstanbul: <b>Widgets</b>";
+    int start = source.indexOf("Widgets");
+    assertEquals(
+        List.of(
+            new MatchedGlossaryTerm(
+                widget, MatchType.PLURAL_CANDIDATE, start, start + 7, "Widgets")),
+        trie.findMatches(source));
+  }
+
+  @Test
+  public void rejectsMatchesThatStartOrEndInsideASingleExpandedSourceCharacter() {
+    GlossaryTrie trie = new GlossaryTrie();
+    trie.addTerm(term(1, "i", false));
+    trie.addTerm(term(2, "\u0307", false));
+
+    assertNoMatch(trie, "İ");
+  }
+
+  @Test
   public void findMatches_pluralFallbackRespectsBoundariesCasingAndExcludedEndings() {
     GlossaryTrie trie = new GlossaryTrie();
     trie.addTerm(term(1, "Widget", true));
