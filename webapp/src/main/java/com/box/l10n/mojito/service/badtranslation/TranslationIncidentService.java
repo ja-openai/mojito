@@ -9,6 +9,7 @@ import com.box.l10n.mojito.security.AuditorAwareImpl;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantRepository;
 import com.box.l10n.mojito.utils.ServerConfig;
+import com.box.l10n.mojito.utils.UniqueConstraintViolation;
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -27,8 +28,11 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -198,6 +202,7 @@ public class TranslationIncidentService {
   private final ServerConfig serverConfig;
   private final ObjectMapper objectMapper;
   private final TranslationIncidentIntakeService intake;
+  private final TransactionTemplate reportTransactions;
   private final com.box.l10n.mojito.service.team.TeamService teamService;
 
   public TranslationIncidentService(
@@ -213,7 +218,8 @@ public class TranslationIncidentService {
       ServerConfig serverConfig,
       @Qualifier("fail_on_unknown_properties_false") ObjectMapper objectMapper,
       TranslationIncidentIntakeService intake,
-      com.box.l10n.mojito.service.team.TeamService teamService) {
+      com.box.l10n.mojito.service.team.TeamService teamService,
+      PlatformTransactionManager transactionManager) {
     this.translationIncidentRepository = Objects.requireNonNull(translationIncidentRepository);
     this.badTranslationLookupService = Objects.requireNonNull(badTranslationLookupService);
     this.badTranslationReviewProjectService =
@@ -229,6 +235,9 @@ public class TranslationIncidentService {
     this.objectMapper = Objects.requireNonNull(objectMapper);
     this.intake = Objects.requireNonNull(intake);
     this.teamService = Objects.requireNonNull(teamService);
+    reportTransactions = new TransactionTemplate(transactionManager);
+    reportTransactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    reportTransactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
   }
 
   @Transactional(readOnly = true)
@@ -292,8 +301,29 @@ public class TranslationIncidentService {
     return toDetail(getIncidentEntity(incidentId));
   }
 
-  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public IncidentDetail createIncident(CreateIncidentRequest request) {
+    TranslationIncident incident = new TranslationIncident();
+    try {
+      return reportTransactions.execute(status -> createIncident(request, incident));
+    } catch (RuntimeException failure) {
+      String fingerprint = incident.getActiveIntakeFingerprint();
+      if (fingerprint == null
+          || incident.getSelectedTmTextUnitId() != null
+          || !UniqueConstraintViolation.matches(
+              failure, TranslationIncident.ACTIVE_INTAKE_CONSTRAINT)) {
+        throw failure;
+      }
+      return reportTransactions.execute(
+          status ->
+              translationIncidentRepository
+                  .findByActiveIntakeFingerprint(fingerprint)
+                  .map(this::toDetail)
+                  .orElseThrow(() -> failure));
+    }
+  }
+
+  private IncidentDetail createIncident(
+      CreateIncidentRequest request, TranslationIncident incident) {
     assertCurrentUserCanManageIncidents();
     CreateIncidentRequest validatedRequest = validateCreateRequest(request);
     if (validatedRequest.teamId() != null)
@@ -305,7 +335,6 @@ public class TranslationIncidentService {
                 validatedRequest.observedLocale(),
                 validatedRequest.repository()));
 
-    TranslationIncident incident = new TranslationIncident();
     incident.setReviewTeamId(validatedRequest.teamId());
     incident.setReviewType(validatedRequest.reviewType());
     incident.setStatus(TranslationIncidentStatus.OPEN);

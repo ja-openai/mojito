@@ -67,7 +67,8 @@ public class TranslationIncidentServiceTest {
           serverConfig,
           ObjectMapper.withNoFailOnUnknownProperties(),
           Mockito.mock(TranslationIncidentIntakeService.class),
-          Mockito.mock(com.box.l10n.mojito.service.team.TeamService.class));
+          Mockito.mock(com.box.l10n.mojito.service.team.TeamService.class),
+          Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class));
 
   @Before
   public void setUp() {

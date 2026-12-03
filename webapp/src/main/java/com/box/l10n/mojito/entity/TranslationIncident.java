@@ -5,16 +5,24 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 
 @Entity
-@Table(name = "translation_incident")
+@Table(
+    name = "translation_incident",
+    uniqueConstraints =
+        @UniqueConstraint(
+            name = TranslationIncident.ACTIVE_INTAKE_CONSTRAINT,
+            columnNames = "active_intake_fingerprint"))
 public class TranslationIncident extends AuditableEntity {
+
+  public static final String ACTIVE_INTAKE_CONSTRAINT = "UK__TRANSLATION_INCIDENT__ACTIVE_INTAKE";
 
   @Column(name = "intake_fingerprint", length = 64)
   private String intakeFingerprint;
 
-  @Column(name = "active_intake_fingerprint", length = 64, unique = true)
+  @Column(name = "active_intake_fingerprint", length = 64)
   private String activeIntakeFingerprint;
 
   @Column(name = "review_team_id")

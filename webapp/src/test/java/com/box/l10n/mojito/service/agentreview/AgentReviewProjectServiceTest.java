@@ -23,9 +23,11 @@ import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -50,6 +52,7 @@ public class AgentReviewProjectServiceTest {
   private final TMTextUnit unit = new TMTextUnit();
   private final TMTextUnitVariant current = new TMTextUnitVariant();
   private final TMTextUnitCurrentVariant currentRow = new TMTextUnitCurrentVariant();
+  private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
   private AgentReviewProjectService service;
 
   @Before
@@ -128,7 +131,6 @@ public class AgentReviewProjectServiceTest {
     TypedQuery<Long> projectIds = mock(TypedQuery.class, RETURNS_SELF);
     when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(projectIds);
     when(projectIds.getResultList()).thenReturn(List.of());
-    PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
     service =
         new AgentReviewProjectService(
@@ -146,6 +148,30 @@ public class AgentReviewProjectServiceTest {
             transactions,
             "TRANSLATION_QUALITY");
     ReflectionTestUtils.setField(service, "entityManager", entityManager);
+  }
+
+  @Test
+  public void routingRetriesTheTransactionAndLinksTheWinningIncident() {
+    var duplicate =
+        new ConstraintViolationException(
+            "duplicate", new SQLException(), TranslationIncident.ACTIVE_INTAKE_CONSTRAINT);
+    var winner = new TranslationIncident();
+    winner.setId(91L);
+    doThrow(duplicate).doReturn(winner).when(incidentIntake).saveOrReuse(any());
+
+    assertThat(service.routeRun(1L).errors()).isEmpty();
+
+    var order = inOrder(transactions, runs, incidentIntake);
+    order.verify(transactions).getTransaction(any());
+    order.verify(runs).findForUpdateById(1L);
+    order.verify(incidentIntake).saveOrReuse(any());
+    order.verify(transactions).rollback(any());
+    order.verify(transactions).getTransaction(any());
+    order.verify(runs).findForUpdateById(1L);
+    order.verify(incidentIntake).saveOrReuse(any());
+    order.verify(transactions).commit(any());
+    assertThat(proposal.getIncidentId()).isEqualTo(winner.getId());
+    assertThat(winner.getReviewFindingId()).isEqualTo(proposal.getFindingId());
   }
 
   @Test

@@ -13,6 +13,7 @@ import com.box.l10n.mojito.service.review.ReviewProjectRepository;
 import com.box.l10n.mojito.service.review.ReviewProjectService;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
+import com.box.l10n.mojito.utils.UniqueConstraintViolation;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.ZonedDateTime;
@@ -95,7 +96,7 @@ public class AgentReviewProjectService {
     reviews.getRun(
         runId); // Authorize before any recovery handler; denial is never a routing result.
     try {
-      return transactions.execute(status -> routeLockedRun(runId));
+      return routeWithIncidentRetry(runId);
     } catch (AccessDeniedException | IllegalArgumentException exception) {
       throw exception;
     } catch (ResponseStatusException exception) {
@@ -103,6 +104,18 @@ public class AgentReviewProjectService {
       return routingFailure(runId, exception);
     } catch (RuntimeException exception) {
       return routingFailure(runId, exception);
+    }
+  }
+
+  private RouteResult routeWithIncidentRetry(long runId) {
+    try {
+      return transactions.execute(status -> routeLockedRun(runId));
+    } catch (RuntimeException failure) {
+      if (!UniqueConstraintViolation.matches(
+          failure, TranslationIncident.ACTIVE_INTAKE_CONSTRAINT)) {
+        throw failure;
+      }
+      return transactions.execute(status -> routeLockedRun(runId));
     }
   }
 

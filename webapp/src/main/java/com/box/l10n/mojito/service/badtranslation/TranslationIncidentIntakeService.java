@@ -1,6 +1,5 @@
 package com.box.l10n.mojito.service.badtranslation;
 
-import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.TMTextUnit;
 import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import com.box.l10n.mojito.entity.TranslationIncident;
@@ -95,9 +94,6 @@ public class TranslationIncidentIntakeService {
               concernKey,
               incident.getReason()));
     } else {
-      // No string parent exists yet. Serialize unresolved reports for the resolved locale instead.
-      entityManager.find(
-          Locale.class, incident.getResolvedLocaleId(), LockModeType.PESSIMISTIC_WRITE);
       String unresolved =
           AgentReviewStateFingerprint.of(
               null,
@@ -139,14 +135,15 @@ public class TranslationIncidentIntakeService {
               teamId, candidate.getReviewType(), state(candidate), null, candidate.getReason());
       if (incoming.getIntakeFingerprint().equals(key)) {
         candidate.setIntakeFingerprint(key);
-        incidents.flush();
         return candidate;
       }
     }
     return null;
   }
 
-  /** Caller holds the string parent lock. The unique nullable key is a second database guard. */
+  /**
+   * Matched reports hold the string parent lock. The unique active key protects unresolved reports.
+   */
   @Transactional(propagation = Propagation.MANDATORY)
   public TranslationIncident saveOrReuse(TranslationIncident incident) {
     if (incident.getActiveIntakeFingerprint() != null) {
@@ -160,7 +157,7 @@ public class TranslationIncidentIntakeService {
         if (legacy != null) return legacy;
       }
     }
-    return incidents.saveAndFlush(incident);
+    return incidents.save(incident);
   }
 
   public static String state(TranslationIncident incident) {
