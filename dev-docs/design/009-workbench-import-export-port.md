@@ -120,7 +120,7 @@ V1 Import Scope
   - one identifier: `tmTextUnitId` or `name`
 - preserve support for optional fields already accepted by the legacy importer
 - perform client-side validation before upload
-- submit to `/api/textunitsBatch`
+- submit a JSON object with a `textUnits` array to `/api/textunitsBatch`
 - wait for the pollable task and show success/failure state in the modal
 
 Import UX recommendation:

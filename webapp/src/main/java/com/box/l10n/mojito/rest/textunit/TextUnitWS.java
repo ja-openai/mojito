@@ -44,7 +44,6 @@ import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcherParameters;
 import com.box.l10n.mojito.service.tm.search.UsedFilter;
 import com.fasterxml.jackson.annotation.JsonView;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.google.common.base.Stopwatch;
 import com.google.common.base.Throwables;
 import com.google.common.util.concurrent.UncheckedExecutionException;
@@ -524,42 +523,14 @@ public class TextUnitWS {
     return textUnitDTO;
   }
 
-  /**
-   * Imports batch of text units.
-   *
-   * <p>Note that the status of the text unit is not taken in account nor the included in localized
-   * file attribute. For now, the integrity checker is always applied and is used to determine the
-   * {@link TMTextUnitVariant.Status}. TODO later we want to change that to look at the status
-   * provided.
-   *
-   * @param textUnitDTOs
-   * @return
-   */
   @RequestMapping(method = RequestMethod.POST, value = "/api/textunitsBatch")
-  public PollableTask importTextUnitBatch(@RequestBody String string) {
-
-    ImportTextUnitsBatch importTextUnitsBatch = new ImportTextUnitsBatch();
-
-    ObjectMapper objectMapper = ObjectMapper.withNoFailOnUnknownProperties();
-    try {
-      List<TextUnitDTO> textUnitDTOs =
-          objectMapper.readValue(string, new TypeReference<List<TextUnitDTO>>() {});
-      importTextUnitsBatch.setTextUnits(textUnitDTOs);
-    } catch (Exception e) {
-      logger.debug("can't convert to list, try new formatTextUnitBatchImporterServiceTest", e);
-      try {
-        importTextUnitsBatch = objectMapper.readValue(string, ImportTextUnitsBatch.class);
-      } catch (Exception e2) {
-        throw new IllegalArgumentException("Can't deserialize text unit batch", e2);
-      }
-    }
-
+  public PollableTask importTextUnitBatch(@RequestBody ImportTextUnitsBatch batch) {
     PollableFuture<Void> pollableFuture =
         textUnitBatchImporterService.asyncImportTextUnits(
-            importTextUnitsBatch.getTextUnits(),
+            batch.textUnits(),
             fromLegacy(
-                importTextUnitsBatch.isIntegrityCheckSkipped(),
-                importTextUnitsBatch.isIntegrityCheckKeepStatusIfFailedAndSameTarget()),
+                batch.integrityCheckSkipped(),
+                batch.integrityCheckKeepStatusIfFailedAndSameTarget()),
             BulkImportLineageService.SOURCE_BATCH_API);
     return pollableFuture.getPollableTask();
   }

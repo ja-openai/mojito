@@ -1,13 +1,12 @@
 package com.box.l10n.mojito.service.branch.notification;
 
-import static com.box.l10n.mojito.service.tm.importer.TextUnitBatchImporterService.IntegrityChecksType.fromLegacy;
+import static com.box.l10n.mojito.service.tm.importer.TextUnitBatchImporterService.IntegrityChecksType.ALWAYS_USE_INTEGRITY_CHECKER_STATUS;
 
 import com.box.l10n.mojito.entity.AssetContent;
 import com.box.l10n.mojito.entity.Branch;
 import com.box.l10n.mojito.entity.BranchNotification;
 import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import com.box.l10n.mojito.quartz.QuartzPollableTaskScheduler;
-import com.box.l10n.mojito.rest.textunit.ImportTextUnitsBatch;
 import com.box.l10n.mojito.service.assetExtraction.AssetExtractionService;
 import com.box.l10n.mojito.service.assetExtraction.AssetTextUnitToTMTextUnitRepository;
 import com.box.l10n.mojito.service.assetExtraction.ServiceTestBase;
@@ -166,15 +165,8 @@ public class BranchNotificationServiceTest extends ServiceTestBase {
               tu.setStatus(TMTextUnitVariant.Status.APPROVED);
             });
 
-    ImportTextUnitsBatch importTextUnitsBatch = new ImportTextUnitsBatch();
-    importTextUnitsBatch.setTextUnits(textUnitDTOs);
-
     textUnitBatchImporterService
-        .asyncImportTextUnits(
-            importTextUnitsBatch.getTextUnits(),
-            fromLegacy(
-                importTextUnitsBatch.isIntegrityCheckSkipped(),
-                importTextUnitsBatch.isIntegrityCheckKeepStatusIfFailedAndSameTarget()))
+        .asyncImportTextUnits(textUnitDTOs, ALWAYS_USE_INTEGRITY_CHECKER_STATUS)
         .get();
 
     // make sure the stats are ready for whatever is done next in notificaiton
