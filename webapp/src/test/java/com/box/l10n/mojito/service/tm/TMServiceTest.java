@@ -1699,7 +1699,7 @@ public class TMServiceTest extends ServiceTestBase {
     String expectedLocalizedAsset =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
             + "<resources>\n"
-            + "    <string name=\"welcome_messages0\">Hello, %1$s! You have &lt;b>%2$d new messages&lt;/b>.</string>\n"
+            + "    <string name=\"welcome_messages0\">Hello, %1$s! You have <b>%2$d new messages</b>.</string>\n"
             + "    <string name=\"welcome_messages1\">Hello, %1$s! You have &lt;b>%2$d new messages&lt;/b>.</string>\n"
             + "    <string name=\"welcome_messages2\">Hello, %1$s! You have &lt;b>%2$d new messages&lt;/b>.</string>\n"
             + "</resources>";

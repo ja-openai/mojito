@@ -147,7 +147,9 @@ Localized Resource File (Spanish): `res/values-es/strings.xml`
 Native `<b>`, `<i>`, `<u>`, and `<annotation>` elements are preserved from the source XML when
 the translation retains their tags, including formatting around placeholders. This keeps Android
 style and annotation spans intact. Intentionally escaped formatted HTML remains text for applications
-that format the string before parsing HTML.
+that format the string before parsing HTML. If native and escaped source tags have identical
+spellings, their occurrences in the translation follow the source order. Moving two identically
+spelled tags past each other loses that distinction in plain translation text.
 
 By default, Mojito keeps translated `<a>` markup escaped so applications can read it as text and
 pass it to an HTML parser. For applications that read the resource with `Resources.getText()` and

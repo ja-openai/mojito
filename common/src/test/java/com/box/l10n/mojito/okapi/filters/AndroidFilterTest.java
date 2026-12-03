@@ -11,8 +11,10 @@ import com.box.l10n.mojito.fileformat.LocalizationParseException;
 import com.box.l10n.mojito.okapi.RawDocument;
 import com.box.l10n.mojito.okapi.TextUnitUtils;
 import java.io.ByteArrayOutputStream;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import javax.xml.parsers.DocumentBuilderFactory;
 import net.sf.okapi.common.Event;
 import net.sf.okapi.common.EventType;
 import net.sf.okapi.common.LocaleId;
@@ -23,6 +25,8 @@ import net.sf.okapi.common.skeleton.GenericSkeleton;
 import org.junit.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.w3c.dom.Element;
+import org.xml.sax.InputSource;
 
 /**
  * @author jeanaurambault
@@ -63,7 +67,104 @@ public class AndroidFilterTest {
             "<b>Supprimer %1$s</b>"));
   }
 
+  @Test
+  public void escapesTextAroundAndInsideNativeSpans() throws Exception {
+    Element result =
+        localizedResource(
+            "Before <b>name %1$s</b> after", "l'avant <b>\"nom\"\n%1$s</b> & l'après\r");
+    assertEquals("l\\'avant \\\"nom\\\"\\n%1$s & l\\'après\\r", result.getTextContent());
+    assertEquals("\\\"nom\\\"\\n%1$s", result.getElementsByTagName("b").item(0).getTextContent());
+  }
+
+  @Test
+  public void preservesForcedAnchorsWithChangedHrefAlongsideNativeSpans() throws Exception {
+    String source = "<b>Visit</b> <a href=\"https://example.com/en\">home</a>";
+    String target = "<b>Voir</b> <a href=\"https://example.com/fr?a=1&b=2\">accueil</a>";
+    Element result = localizedResource(source, target, "unescapeAnchorTags=true");
+    assertEquals("Voir", result.getElementsByTagName("b").item(0).getTextContent());
+    Element link = (Element) result.getElementsByTagName("a").item(0);
+    assertNotNull(link);
+    assertEquals("https://example.com/fr?a=1&b=2", link.getAttribute("href"));
+    assertEquals("accueil", link.getTextContent());
+  }
+
+  @Test
+  public void distinguishesNativeAndEscapedOccurrencesOfIdenticalTags() throws Exception {
+    for (boolean nativeFirst : List.of(false, true)) {
+      String nativeTag = "<b>source</b>";
+      String literal = "&lt;b>source&lt;/b>";
+      String source = nativeFirst ? nativeTag + " " + literal : literal + " " + nativeTag;
+      Element result = localizedResource(source, "<b>premier</b> <b>second</b> <i>ajout</i>");
+      assertEquals(1, result.getElementsByTagName("b").getLength());
+      assertEquals(
+          nativeFirst ? "premier" : "second",
+          result.getElementsByTagName("b").item(0).getTextContent());
+      assertEquals(
+          nativeFirst ? "premier <b>second</b> <i>ajout</i>" : "<b>premier</b> second <i>ajout</i>",
+          result.getTextContent());
+      assertEquals(0, result.getElementsByTagName("i").getLength());
+    }
+  }
+
+  @Test
+  public void anUnpairedLiteralTagDoesNotInvalidateANativePair() throws Exception {
+    Element result =
+        localizedResource("Use &lt;b> for <b>bold</b>", "Utilisez <b> pour le <b>gras</b>");
+    assertEquals("Utilisez <b> pour le gras", result.getTextContent());
+    assertEquals("gras", result.getElementsByTagName("b").item(0).getTextContent());
+  }
+
+  @Test
+  public void tracksEscapedAndroidAttributeQuotesBeforeTheSameNativeTag() throws Exception {
+    String source =
+        "&lt;annotation tag=\\\"label\\\">one&lt;/annotation> <annotation tag=\"label\">two</annotation>";
+    Element result =
+        localizedResource(
+            source,
+            "<annotation tag=\"label\">un</annotation> <annotation tag=\"label\">deux</annotation>");
+    assertEquals(1, result.getElementsByTagName("annotation").getLength());
+    assertEquals("deux", result.getElementsByTagName("annotation").item(0).getTextContent());
+  }
+
+  @Test
+  public void changedAutoAnchorRemainsTextEvenWithNativeFormatting() throws Exception {
+    Element result =
+        localizedResource(
+            "<a href=\"/one\">Open</a> <b>now</b>",
+            "<a href=\"/two\">Ouvrir</a> <b>vite</b> <i>ajout</i>",
+            "unescapeAnchorTags=auto");
+    assertEquals("vite", result.getElementsByTagName("b").item(0).getTextContent());
+    assertEquals(0, result.getElementsByTagName("a").getLength());
+    assertEquals(0, result.getElementsByTagName("i").getLength());
+  }
+
+  @Test
+  public void keepsOldQuotedStringEscapingAroundNativeSpans() throws Exception {
+    Element result =
+        localizedResource("<b>one</b>", "\"l'avant <b>l'après</b>\"", "oldEscaping=true");
+    assertEquals("\"l'avant l'après\"", result.getTextContent());
+  }
+
+  private Element localizedResource(String source, String target, String... options)
+      throws Exception {
+    String xml =
+        localizeMarkup(
+            "<resources><string name=\"item\">" + source + "</string></resources>",
+            target,
+            options);
+    return (Element)
+        DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(new InputSource(new StringReader(xml)))
+            .getElementsByTagName("string")
+            .item(0);
+  }
+
   private String localizeMarkup(String source, String target) {
+    return localizeMarkup(source, target, new String[0]);
+  }
+
+  private String localizeMarkup(String source, String target, String... options) {
     AndroidFilter filter = new AndroidFilter();
     filter.textUnitUtils = new TextUnitUtils();
     filter.unescapeUtils = new UnescapeUtils();
@@ -73,6 +174,7 @@ public class AndroidFilterTest {
             AndroidFilter.class.getResource(AndroidFilter.ANDROIDSTRINGS_CONFIG_FILE_NAME), false);
     RawDocument document = new RawDocument(source, LocaleId.ENGLISH);
     document.setTargetLocale(LocaleId.FRENCH);
+    document.setAnnotation(new FilterOptions(List.of(options)));
     ByteArrayOutputStream output = new ByteArrayOutputStream();
     try (filter;
         var writer = filter.createFilterWriter()) {

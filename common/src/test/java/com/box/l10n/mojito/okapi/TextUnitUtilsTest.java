@@ -46,7 +46,7 @@ public class TextUnitUtilsTest {
   }
 
   @Test
-  public void createTargetTextContainerEscapesApostrophesAroundRestoredAnchorCodes() {
+  public void createTargetTextContainerLeavesLiteralApostrophesForTheAndroidWriter() {
     TextUnitUtils textUnitUtils = new TextUnitUtils();
     TextUnit textUnit = textUnitWithAnchorCodes();
     textUnit.setAnnotation(
@@ -57,7 +57,7 @@ public class TextUnitUtilsTest {
             textUnit, "S'apliquen els <a href=\"https://example.com\">termes</a>.");
 
     Assertions.assertThat(target.toString())
-        .isEqualTo("S\\'apliquen els <a href=\"https://example.com\">termes</a>.");
+        .isEqualTo("S'apliquen els <a href=\"https://example.com\">termes</a>.");
   }
 
   @Test

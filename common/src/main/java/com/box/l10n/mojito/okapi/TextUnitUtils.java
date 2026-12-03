@@ -79,9 +79,12 @@ public class TextUnitUtils {
   public TextContainer createTargetTextContainer(ITextUnit textUnit, String target) {
     AndroidSourceMarkupAnnotation annotation =
         textUnit.getAnnotation(AndroidSourceMarkupAnnotation.class);
-    return annotation == null
-        ? new TextContainer(target)
-        : new TextContainer(annotation.restoreCodes(target));
+    if (annotation == null) {
+      return new TextContainer(target);
+    }
+    TextContainer restored = new TextContainer(annotation.restoreCodes(target));
+    restored.setAnnotation(annotation);
+    return restored;
   }
 
   /**

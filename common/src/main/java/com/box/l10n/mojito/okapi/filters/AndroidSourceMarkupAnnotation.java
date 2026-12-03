@@ -3,9 +3,15 @@ package com.box.l10n.mojito.okapi.filters;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.sf.okapi.common.annotation.IAnnotation;
 import net.sf.okapi.common.resource.Code;
 import net.sf.okapi.common.resource.TextFragment;
@@ -13,105 +19,126 @@ import net.sf.okapi.common.resource.TextFragment;
 /** Preserves native source markup without treating escaped HTML text as Android spans. */
 public class AndroidSourceMarkupAnnotation implements IAnnotation {
 
-  private static final AndroidXMLEncoder ANDROID_XML_ENCODER = new AndroidXMLEncoder(false);
+  private record Span(Code opening, Code closing, boolean literal) {
+    Span asLiteral() {
+      return new Span(opening, closing, true);
+    }
+  }
 
-  private final List<Code> sourceCodes;
+  private final Pattern tags;
+  private final Map<String, List<Span>> sourceOccurrences;
 
-  private AndroidSourceMarkupAnnotation(List<Code> sourceCodes) {
-    this.sourceCodes = sourceCodes;
+  private AndroidSourceMarkupAnnotation(Pattern tags, Map<String, List<Span>> sourceOccurrences) {
+    this.tags = tags;
+    this.sourceOccurrences = sourceOccurrences;
   }
 
   public static AndroidSourceMarkupAnnotation from(TextFragment source, boolean includeAnchors) {
-    List<Code> sourceCodes =
-        source.getCodes().stream()
-            .filter(
-                code ->
-                    switch (code.getType()) {
-                      case "b", "i", "u", "annotation" -> true;
-                      case "a" -> includeAnchors;
-                      case null, default -> false;
-                    })
-            .filter(
-                code ->
-                    code.getTagType() == TextFragment.TagType.OPENING
-                        || code.getTagType() == TextFragment.TagType.CLOSING)
-            .map(Code::clone)
-            .toList();
-
-    return sourceCodes.isEmpty() ? null : new AndroidSourceMarkupAnnotation(sourceCodes);
+    return from(source, includeAnchors, UnaryOperator.identity());
   }
 
-  public TextFragment restoreCodes(String translation) {
-    Map<String, Deque<Code>> openingCodesByData = new LinkedHashMap<>();
-    Map<Integer, Code> closingCodesById = new LinkedHashMap<>();
-    for (Code code : sourceCodes) {
-      if (code.getTagType() == TextFragment.TagType.OPENING) {
-        openingCodesByData.computeIfAbsent(code.getData(), ignored -> new ArrayDeque<>()).add(code);
+  static AndroidSourceMarkupAnnotation from(
+      TextFragment source, boolean includeAnchors, UnaryOperator<String> normalizeText) {
+    if (!source.hasCode()) {
+      return null;
+    }
+    Map<Integer, Code> closings = new HashMap<>();
+    for (Code code : source.getCodes()) {
+      if (code.getTagType() == TextFragment.TagType.CLOSING) {
+        closings.put(code.getId(), code);
+      }
+    }
+    Map<Integer, Span> nativeSpans = new HashMap<>();
+    Map<String, Span> spellings = new LinkedHashMap<>();
+    for (Code code : source.getCodes()) {
+      if (code.getTagType() != TextFragment.TagType.OPENING
+          || !closings.containsKey(code.getId())) {
+        continue;
+      }
+      boolean preserve =
+          switch (code.getType()) {
+            case "b", "i", "u", "annotation" -> true;
+            case "a" -> includeAnchors;
+            case null, default -> false;
+          };
+      if (preserve) {
+        Span span = new Span(code.clone(), closings.get(code.getId()).clone(), false);
+        nativeSpans.put(code.getId(), span);
+        spellings.put(code.getData(), span);
+      }
+    }
+    if (nativeSpans.isEmpty()) {
+      return null;
+    }
+
+    Pattern tags =
+        Pattern.compile(
+            spellings.values().stream()
+                .flatMap(span -> Stream.of(span.opening().getData(), span.closing().getData()))
+                .distinct()
+                .map(Pattern::quote)
+                .collect(Collectors.joining("|")));
+    Map<String, List<Span>> occurrences = new HashMap<>();
+    String coded = source.getCodedText();
+    for (int cursor = 0; cursor < coded.length(); ) {
+      if (TextFragment.isMarker(coded.charAt(cursor))) {
+        Code code = source.getCode(coded.charAt(cursor + 1));
+        Span span = nativeSpans.get(code.getId());
+        if (span != null && code.getTagType() == TextFragment.TagType.OPENING) {
+          occurrences.computeIfAbsent(code.getData(), ignored -> new ArrayList<>()).add(span);
+        }
+        cursor += 2;
       } else {
-        closingCodesById.put(code.getId(), code);
-      }
-    }
-
-    TextFragment restored = new TextFragment();
-    Deque<Code> openCodes = new ArrayDeque<>();
-    int cursor = 0;
-    while (cursor < translation.length()) {
-      Match nextOpening = findNextOpening(translation, cursor, openingCodesByData);
-      Code expectedClosing =
-          openCodes.isEmpty() ? null : closingCodesById.get(openCodes.peek().getId());
-      int closingIndex =
-          expectedClosing == null ? -1 : translation.indexOf(expectedClosing.getData(), cursor);
-
-      if (nextOpening == null && closingIndex < 0) {
-        break;
-      }
-
-      boolean useClosing =
-          closingIndex >= 0 && (nextOpening == null || closingIndex < nextOpening.index());
-      int matchIndex = useClosing ? closingIndex : nextOpening.index();
-      appendText(restored, translation.substring(cursor, matchIndex));
-
-      if (useClosing) {
-        restored.append(expectedClosing.clone());
-        openCodes.pop();
-        cursor = matchIndex + expectedClosing.getData().length();
-      } else {
-        Code openingCode = openingCodesByData.get(nextOpening.data()).removeFirst();
-        restored.append(openingCode.clone());
-        openCodes.push(openingCode);
-        cursor = matchIndex + nextOpening.data().length();
-      }
-    }
-    appendText(restored, translation.substring(cursor));
-
-    boolean hasUnusedOpeningCodes =
-        openingCodesByData.values().stream().anyMatch(codes -> !codes.isEmpty());
-    if (!openCodes.isEmpty() || hasUnusedOpeningCodes) {
-      return new TextFragment(translation);
-    }
-    return restored;
-  }
-
-  private void appendText(TextFragment restored, String text) {
-    // Text introduced while restoring codes bypasses the Android encoder's normal text path.
-    restored.append(ANDROID_XML_ENCODER.escapeSingleQuotes(text));
-  }
-
-  private Match findNextOpening(
-      String translation, int cursor, Map<String, Deque<Code>> openingCodesByData) {
-    List<Match> matches = new ArrayList<>();
-    for (Map.Entry<String, Deque<Code>> entry : openingCodesByData.entrySet()) {
-      if (!entry.getValue().isEmpty()) {
-        int index = translation.indexOf(entry.getKey(), cursor);
-        if (index >= 0) {
-          matches.add(new Match(index, entry.getKey()));
+        int start = cursor++;
+        while (cursor < coded.length() && !TextFragment.isMarker(coded.charAt(cursor))) {
+          cursor++;
+        }
+        Matcher literalTags = tags.matcher(normalizeText.apply(coded.substring(start, cursor)));
+        while (literalTags.find()) {
+          Span span = spellings.get(literalTags.group());
+          if (span != null) {
+            occurrences
+                .computeIfAbsent(literalTags.group(), ignored -> new ArrayList<>())
+                .add(span.asLiteral());
+          }
         }
       }
     }
-    return matches.stream()
-        .min((left, right) -> Integer.compare(left.index(), right.index()))
-        .orElse(null);
+    return new AndroidSourceMarkupAnnotation(tags, occurrences);
   }
 
-  private record Match(int index, String data) {}
+  public TextFragment restoreCodes(String translation) {
+    Map<String, Deque<Span>> remaining = new HashMap<>();
+    sourceOccurrences.forEach((tag, spans) -> remaining.put(tag, new ArrayDeque<>(spans)));
+    TextFragment restored = new TextFragment();
+    Deque<Span> open = new ArrayDeque<>();
+    Matcher targetTags = tags.matcher(translation);
+    int cursor = 0;
+    while (targetTags.find()) {
+      String tag = targetTags.group();
+      Deque<Span> occurrences = remaining.get(tag);
+      Code nativeCode = null;
+      if (occurrences != null) {
+        Span span =
+            occurrences.isEmpty()
+                ? sourceOccurrences.get(tag).getFirst().asLiteral()
+                : occurrences.removeFirst();
+        open.push(span);
+        nativeCode = span.literal() ? null : span.opening();
+      } else if (!open.isEmpty() && open.peek().closing().getData().equals(tag)) {
+        Span span = open.pop();
+        nativeCode = span.literal() ? null : span.closing();
+      }
+      if (nativeCode != null) {
+        restored.append(translation.substring(cursor, targetTags.start()));
+        restored.append(nativeCode.clone());
+        cursor = targetTags.end();
+      }
+    }
+    if (open.stream().anyMatch(span -> !span.literal())) {
+      return new TextFragment(translation);
+    }
+    restored.append(translation.substring(cursor));
+    return restored;
+  }
 }

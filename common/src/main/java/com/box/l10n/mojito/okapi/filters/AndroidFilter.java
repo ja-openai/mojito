@@ -31,6 +31,7 @@ import net.sf.okapi.common.resource.RawDocument;
 import net.sf.okapi.common.resource.TextUnit;
 import net.sf.okapi.common.skeleton.GenericSkeleton;
 import net.sf.okapi.common.skeleton.GenericSkeletonPart;
+import net.sf.okapi.common.skeleton.ISkeletonWriter;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -250,7 +251,9 @@ public class AndroidFilter extends XMLFilter {
       TextUnit textUnit = (TextUnit) event.getTextUnit();
       AndroidSourceMarkupAnnotation annotation =
           AndroidSourceMarkupAnnotation.from(
-              textUnit.getSource().getFirstContent(), autoDetectAnchorTags);
+              textUnit.getSource().getFirstContent(),
+              autoDetectAnchorTags,
+              oldEscaping ? unescapeUtils::unescape : this::unescape);
       if (annotation != null) {
         textUnit.setAnnotation(annotation);
       }
@@ -362,6 +365,11 @@ public class AndroidFilter extends XMLFilter {
     }
 
     return note;
+  }
+
+  @Override
+  public ISkeletonWriter createSkeletonWriter() {
+    return new AndroidMarkupSkeletonWriter(params.overwriteCodesWithDisplayText);
   }
 
   @Override

@@ -94,8 +94,17 @@ public class AndroidXMLEncoder extends net.sf.okapi.common.encoder.XMLEncoder {
   }
 
   String escapeCommon(String text) {
-    text = escapeDoubleQuotes(text);
+    return escapeMarkupAndLineBreaks(restoreAndroidSpans(escapeDoubleQuotes(text)));
+  }
 
+  String encodeLiteralText(String text, EncoderContext context, boolean enclosedInQuotes) {
+    String escaped =
+        escapeMarkupAndLineBreaks(
+            escapeDoubleQuotes(super.encode(escapeCariageReturn(text), context)));
+    return enclosedInQuotes ? escaped : escapeSingleQuotes(escaped);
+  }
+
+  private String restoreAndroidSpans(String text) {
     boolean needsAndroidEscapeHTML = needsAndroidEscapeHTML(text);
     Matcher matcher = ANDROID_HTML.matcher(text);
     StringBuffer sb = new StringBuffer();
@@ -109,11 +118,13 @@ public class AndroidXMLEncoder extends net.sf.okapi.common.encoder.XMLEncoder {
                   + ">"));
     }
     matcher.appendTail(sb);
-    text = sb.toString();
+    return sb.toString();
+  }
 
+  private String escapeMarkupAndLineBreaks(String text) {
     if (unescapeAnchorTags) {
-      matcher = ANDROID_ANCHOR.matcher(text);
-      sb = new StringBuffer();
+      Matcher matcher = ANDROID_ANCHOR.matcher(text);
+      StringBuffer sb = new StringBuffer();
       while (matcher.find()) {
         matcher.appendReplacement(
             sb,
