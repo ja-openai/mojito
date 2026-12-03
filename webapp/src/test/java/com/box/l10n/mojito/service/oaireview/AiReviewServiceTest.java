@@ -156,14 +156,16 @@ public class AiReviewServiceTest {
 
   @Test
   public void batchIncludesOnlyApplicableTermsAndOmitsOnlineServiceTier() {
+    GlossaryTrie trie = glossaryTrie();
+    trie.addTerm(glossaryTerm(102L, "Widget", "Composant", false));
     String batch =
         service.generateBatchFileContent(
-            List.of(textUnit("Open Workbench Workbench", 42L)),
+            List.of(textUnit("Open Widgets Widget", 42L)),
             "gpt-5.6-sol",
             AiReviewType.ALL.getOutputJsonSchemaClass(),
             AiReviewType.PROMPT_ALL,
             true,
-            glossaryTrie());
+            trie);
 
     JsonNode body = objectMapper.readValueUnchecked(batch, JsonNode.class).get("body");
     assertFalse(body.has("service_tier"));
@@ -171,20 +173,25 @@ public class AiReviewServiceTest {
         objectMapper.readValueUnchecked(
             body.at("/input/0/content/0/text").asText(), JsonNode.class);
     assertEquals(1, input.get("glossaryTerms").size());
-    assertEquals("Workbench", input.at("/glossaryTerms/0/source").asText());
+    assertEquals("Widget", input.at("/glossaryTerms/0/source").asText());
     assertEquals("Ouvrir Workbench", input.at("/existingTarget/content").asText());
+    JsonNode ranges = input.at("/glossaryTerms/0/ranges");
+    assertEquals(2, ranges.size());
+    assertEquals("PLURAL_CANDIDATE", ranges.at("/0/matchType").asText());
+    assertEquals("Widgets", ranges.at("/0/matchedText").asText());
+    assertEquals(5, ranges.at("/0/startIndex").asInt());
+    assertEquals(12, ranges.at("/0/endIndex").asInt());
+    assertEquals("EXACT", ranges.at("/1/matchType").asText());
   }
 
   @Test
   public void singleReviewLooksUpRepositoryAndLocaleContextBeforeCallingConfiguredClient() {
-    TextUnitDTO textUnit = textUnit("Open Workbench", 42L);
-    GlossaryTerm term = glossaryTerm(100L, "Workbench", "Banc", true);
+    TextUnitDTO textUnit = textUnit("Read the news", 42L);
+    GlossaryTrie trie = new GlossaryTrie();
+    trie.addTerm(glossaryTerm(100L, "new", "nouveau", false));
     when(glossaryService.findMatchesForRepositoryAndLocale(
-            null, "product", null, "fr-FR", "Open Workbench", 42L))
-        .thenReturn(
-            List.of(
-                new GlossaryService.MatchedGlossaryTerm(
-                    term, GlossaryService.MatchType.EXACT, 5, 14, "Workbench")));
+            null, "product", null, "fr-FR", "Read the news", 42L))
+        .thenReturn(trie.findMatches(textUnit.getSource()));
     when(localePromptSuffixService.getLocalePromptSuffix("fr-FR"))
         .thenReturn("Use the formal register.");
     when(openAIClient.getResponses(any(), any()))
@@ -194,7 +201,12 @@ public class AiReviewServiceTest {
 
     ArgumentCaptor<ResponsesRequest> request = ArgumentCaptor.forClass(ResponsesRequest.class);
     verify(openAIClient).getResponses(request.capture(), any());
-    assertEquals("Banc", input(request.getValue()).at("/glossaryTerms/0/target").asText());
+    JsonNode term = input(request.getValue()).at("/glossaryTerms/0");
+    assertEquals("new", term.get("source").asText());
+    assertEquals("nouveau", term.get("target").asText());
+    assertEquals("PLURAL_CANDIDATE", term.at("/ranges/0/matchType").asText());
+    assertEquals("news", term.at("/ranges/0/matchedText").asText());
+    assertTrue(request.getValue().instructions().contains("Confirm its meaning in context"));
     assertTrue(request.getValue().instructions().endsWith("Use the formal register."));
     assertEquals("default", request.getValue().serviceTier());
   }

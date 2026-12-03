@@ -38,7 +38,6 @@ import com.box.l10n.mojito.service.tm.search.UsedFilter;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.base.Stopwatch;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -314,7 +313,7 @@ class AiTranslateLegacyBatchService {
               TextUnitDTO textUnitDTO = textUnitDTOWithVariantComments.textUnitDTO();
 
               AiTranslateService.FoundGlossaryTerms foundGlossaryTerms =
-                  findGlossaryTermsOrSkip(
+                  AiTranslateService.findGlossaryTermsOrSkip(
                       glossaryTrie, glossaryOnlyMatchedTextUnits, textUnitDTOWithVariantComments);
 
               if (foundGlossaryTerms.shouldSkip()) {
@@ -350,41 +349,6 @@ class AiTranslateLegacyBatchService {
         .filter(Objects::nonNull)
         .map(objectMapper::writeValueAsStringUnchecked)
         .collect(joining("\n"));
-  }
-
-  private AiTranslateService.FoundGlossaryTerms findGlossaryTermsOrSkip(
-      GlossaryTrie glossaryTrie,
-      boolean glossaryOnlyMatchedTextUnits,
-      AiTranslateService.TextUnitDTOWithVariantComments textUnitDTOWithVariantComments) {
-
-    Stopwatch stopWatchFindTerm = Stopwatch.createStarted();
-
-    Set<GlossaryService.GlossaryTerm> terms = Set.of();
-    List<GlossaryService.MatchedGlossaryTerm> matchedTerms = List.of();
-    boolean shouldSkip = false;
-
-    if (glossaryTrie != null) {
-      matchedTerms =
-          glossaryTrie.findMatches(textUnitDTOWithVariantComments.textUnitDTO().getSource());
-      terms =
-          matchedTerms.stream()
-              .map(GlossaryService.MatchedGlossaryTerm::glossaryTerm)
-              .collect(Collectors.toCollection(LinkedHashSet::new));
-      if (matchedTerms.isEmpty() && glossaryOnlyMatchedTextUnits) {
-        logger.debug(
-            "Skipping text unit because it contains no glossary term: {}",
-            textUnitDTOWithVariantComments.textUnitDTO().getTmTextUnitId());
-        shouldSkip = true;
-      } else {
-        logger.debug(
-            "Found glossary term matches for text unit {}: {}",
-            textUnitDTOWithVariantComments.textUnitDTO().getTmTextUnitId(),
-            matchedTerms);
-      }
-    }
-    logger.debug("Time spent searching for terms: {}", stopWatchFindTerm);
-
-    return new AiTranslateService.FoundGlossaryTerms(terms, matchedTerms, shouldSkip);
   }
 
   private CompletionInput getCompletionInput(

@@ -249,7 +249,8 @@ Current matching is lexical:
   sensitivity. Literal matches for the same span take precedence. AI review
   receives the canonical term, the full plural span, and the `PLURAL_CANDIDATE`
   label so it can judge the match in context. The rule can match `new` in `news`
-  and misses irregular plurals and `-ies` forms.
+  and misses irregular plurals and `-ies` forms. Translation requests include a
+  glossary constraint only when the source contains a literal match for the term.
 - matched spans and matched text are carried in the result
 - inline tag syntax is ignored when matching visible source text, so a term such
   as `Start trial` also matches `Start <link>trial</link>`; tag names and attribute
@@ -266,6 +267,7 @@ ambiguity.
 
 The glossary details panel applies the same tag normalization to the current
 translation before checking for a required translation or do-not-translate term.
+Either check requires at least one literal occurrence in the source.
 Markup inside the translated phrase therefore does not trigger a missing-term
 warning, and words that occur only in tag syntax do not satisfy the check.
 

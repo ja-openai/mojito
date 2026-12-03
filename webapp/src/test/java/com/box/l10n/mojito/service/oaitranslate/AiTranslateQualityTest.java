@@ -790,7 +790,9 @@ public class AiTranslateQualityTest {
       TextUnitDTO unit = textUnit(1L, "Create Open Cancel Save ChatGPT Codex");
       unit.setTarget("יצירה פתיחה ביטול שמירה ChatGPT Codex");
       Fixture fixture = new Fixture("he", unit);
+      unit.setSource(unit.getSource() + " news");
       var glossary = new GlossaryService.GlossaryTrie();
+      glossary.addTerm(glossaryTerm(7L, "new", "חדש", false));
       glossary.addTerm(glossaryTerm(1L, "Create", null, false));
       glossary.addTerm(glossaryTerm(2L, "Open", "", false));
       glossary.addTerm(glossaryTerm(3L, "Cancel", " \n\t\u00a0", false));
@@ -799,7 +801,7 @@ public class AiTranslateQualityTest {
       glossary.addTerm(glossaryTerm(6L, "Codex", " \n\t\u00a0", true));
       when(fixture.service.glossaryService.loadLinkedGlossaryTrieForLocale(10L, "he"))
           .thenReturn(glossary);
-      assertThat(glossary.findTerms(unit.getSource())).hasSize(6);
+      assertThat(glossary.findTerms(unit.getSource())).hasSize(7);
       fixture.respondWith(
           request -> {
             Object output =

@@ -106,7 +106,9 @@ public enum AiReviewType {
          terms, locale conventions, register, and grammatical agreement. An explicitly supplied
          target for a do-not-translate term is its approved locale form. HARD terminology is a
          constraint; SOFT guidance allows justified contextual variation. Allow necessary
-         inflection of translated terms. Do not invent an approved target when none is supplied.
+         inflection of translated terms. A PLURAL_CANDIDATE range is inferred from a trailing s.
+         Confirm its meaning in context before applying the term to that occurrence.
+         Do not invent an approved target when none is supplied.
          Surface conflicting glossary guidance or unresolved meaning for a human to clarify.
       3. Check placeholders, tags, URLs, escapes, and ICU or MessageFormat 2 structure, including
          all plural/select branches. Preserve variable names, selectors, functions, and protected

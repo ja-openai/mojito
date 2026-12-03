@@ -2105,12 +2105,9 @@ public class AiTranslateService {
   record TextUnitDTOWithVariantComments(
       TextUnitDTO textUnitDTO, Set<TMTextUnitVariantComment> tmTextUnitVariantComments) {}
 
-  record FoundGlossaryTerms(
-      Set<GlossaryService.GlossaryTerm> terms,
-      List<GlossaryService.MatchedGlossaryTerm> matchedTerms,
-      boolean shouldSkip) {}
+  record FoundGlossaryTerms(Set<GlossaryService.GlossaryTerm> terms, boolean shouldSkip) {}
 
-  FoundGlossaryTerms findGlossaryTermsOrSkip(
+  static FoundGlossaryTerms findGlossaryTermsOrSkip(
       GlossaryTrie glossaryTrie,
       boolean glossaryOnlyMatchedTextUnits,
       TextUnitDTOWithVariantComments textUnitDTOWithVariantComments) {
@@ -2126,6 +2123,7 @@ public class AiTranslateService {
           glossaryTrie.findMatches(textUnitDTOWithVariantComments.textUnitDTO().getSource());
       terms =
           matchedTerms.stream()
+              .filter(match -> match.matchType() != GlossaryService.MatchType.PLURAL_CANDIDATE)
               .map(GlossaryService.MatchedGlossaryTerm::glossaryTerm)
               .collect(Collectors.toCollection(LinkedHashSet::new));
       if (matchedTerms.isEmpty() && glossaryOnlyMatchedTextUnits) {
@@ -2142,7 +2140,7 @@ public class AiTranslateService {
     }
     logger.debug("Time spent searching for terms: {}", stopWatchFindTerm);
 
-    return new FoundGlossaryTerms(terms, matchedTerms, shouldSkip);
+    return new FoundGlossaryTerms(terms, shouldSkip);
   }
 
   CompletionInput getCompletionInput(

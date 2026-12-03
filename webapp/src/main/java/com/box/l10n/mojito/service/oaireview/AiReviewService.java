@@ -23,7 +23,10 @@ import com.box.l10n.mojito.service.oaireview.AiReviewBatchesImportJob.AiReviewBa
 import com.box.l10n.mojito.service.oaireview.AiReviewResponseValidator.InvalidReviewResponseException;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateLocalePromptSuffixService;
 import com.box.l10n.mojito.service.oaitranslate.GlossaryService;
+import com.box.l10n.mojito.service.oaitranslate.GlossaryService.GlossaryTerm;
 import com.box.l10n.mojito.service.oaitranslate.GlossaryService.GlossaryTrie;
+import com.box.l10n.mojito.service.oaitranslate.GlossaryService.MatchType;
+import com.box.l10n.mojito.service.oaitranslate.GlossaryService.MatchedGlossaryTerm;
 import com.box.l10n.mojito.service.pollableTask.InjectCurrentTask;
 import com.box.l10n.mojito.service.pollableTask.MsgArg;
 import com.box.l10n.mojito.service.pollableTask.Pollable;
@@ -53,6 +56,7 @@ import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -191,22 +195,21 @@ public class AiReviewService {
       String partOfSpeech,
       String enforcement,
       boolean doNotTranslate,
-      boolean caseSensitive) {}
+      boolean caseSensitive,
+      @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ReviewMatchRange> ranges) {}
+
+  public record ReviewMatchRange(
+      MatchType matchType, int startIndex, int endIndex, String matchedText) {}
 
   public AiReviewTextUnitVariantOutput getAiReviewSingleTextUnit(TextUnitDTO textUnitDTO) {
-    List<GlossaryService.GlossaryTerm> glossaryTerms =
-        glossaryService
-            .findMatchesForRepositoryAndLocale(
-                null,
-                textUnitDTO.getRepositoryName(),
-                null,
-                textUnitDTO.getTargetLocale(),
-                textUnitDTO.getSource(),
-                textUnitDTO.getTmTextUnitId())
-            .stream()
-            .map(GlossaryService.MatchedGlossaryTerm::glossaryTerm)
-            .distinct()
-            .toList();
+    List<MatchedGlossaryTerm> glossaryTerms =
+        glossaryService.findMatchesForRepositoryAndLocale(
+            null,
+            textUnitDTO.getRepositoryName(),
+            null,
+            textUnitDTO.getTargetLocale(),
+            textUnitDTO.getSource(),
+            textUnitDTO.getTmTextUnitId());
     return getAiReviewSingleTextUnit(getVariantReviewInput(textUnitDTO, glossaryTerms));
   }
 
@@ -876,32 +879,22 @@ public class AiReviewService {
     return forTextUnitVariantReview
         ? getVariantReviewInput(
             textUnitDTO,
-            glossaryTrie == null
-                ? List.of()
-                : List.copyOf(glossaryTrie.findTerms(textUnitDTO.getSource())))
+            glossaryTrie == null ? List.of() : glossaryTrie.findMatches(textUnitDTO.getSource()))
         : new AiReviewTextUnitInput(
             textUnitDTO.getTmTextUnitId(), textUnitDTO.getSource(), textUnitDTO.getComment());
   }
 
   private AiReviewTextUnitVariantInput getVariantReviewInput(
-      TextUnitDTO textUnitDTO, List<GlossaryService.GlossaryTerm> matchedTerms) {
+      TextUnitDTO textUnitDTO, List<MatchedGlossaryTerm> matches) {
+    Map<GlossaryTerm, List<MatchedGlossaryTerm>> byTerm = new LinkedHashMap<>();
+    for (MatchedGlossaryTerm match : matches) {
+      if (!Objects.equals(match.glossaryTerm().tmTextUnitId(), textUnitDTO.getTmTextUnitId())) {
+        byTerm.computeIfAbsent(match.glossaryTerm(), ignored -> new ArrayList<>()).add(match);
+      }
+    }
     List<ReviewGlossaryTerm> glossaryTerms =
-        matchedTerms.stream()
-            .filter(term -> !Objects.equals(term.tmTextUnitId(), textUnitDTO.getTmTextUnitId()))
-            .map(
-                term ->
-                    new ReviewGlossaryTerm(
-                        term.source(),
-                        term.doNotTranslate() && term.target() == null
-                            ? term.source()
-                            : term.target(),
-                        term.definition(),
-                        term.comment(),
-                        term.targetComment(),
-                        term.partOfSpeech(),
-                        term.enforcement(),
-                        term.doNotTranslate(),
-                        term.caseSensitive()))
+        byTerm.entrySet().stream()
+            .map(entry -> toReviewGlossaryTerm(entry.getKey(), entry.getValue()))
             .toList();
     return new AiReviewTextUnitVariantInput(
         textUnitDTO.getTargetLocale(),
@@ -910,6 +903,35 @@ public class AiReviewService {
         new AiReviewTextUnitVariantInput.ExistingTarget(
             textUnitDTO.getTarget(), !textUnitDTO.isIncludedInLocalizedFile()),
         glossaryTerms);
+  }
+
+  private ReviewGlossaryTerm toReviewGlossaryTerm(
+      GlossaryTerm term, List<MatchedGlossaryTerm> matches) {
+    // Literal-only terms keep the compact request. Mixed terms identify the kind of each
+    // occurrence.
+    List<ReviewMatchRange> ranges =
+        matches.stream().anyMatch(match -> match.matchType() == MatchType.PLURAL_CANDIDATE)
+            ? matches.stream()
+                .map(
+                    match ->
+                        new ReviewMatchRange(
+                            match.matchType(),
+                            match.startIndex(),
+                            match.endIndex(),
+                            match.matchedText()))
+                .toList()
+            : List.of();
+    return new ReviewGlossaryTerm(
+        term.source(),
+        term.doNotTranslate() && term.target() == null ? term.source() : term.target(),
+        term.definition(),
+        term.comment(),
+        term.targetComment(),
+        term.partOfSpeech(),
+        term.enforcement(),
+        term.doNotTranslate(),
+        term.caseSensitive(),
+        ranges);
   }
 
   private String getReviewPrompt(AiReviewType aiReviewType, String localeTag) {

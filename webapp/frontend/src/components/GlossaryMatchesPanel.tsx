@@ -89,6 +89,12 @@ export function GlossaryMatchesPanel({
     if (!rawTargetText) {
       return null;
     }
+    const hasLiteralMatch = getGlossaryMatchRanges(match).some(
+      (range) => range.matchType === 'EXACT' || range.matchType === 'CASE_INSENSITIVE',
+    );
+    if (!hasLiteralMatch) {
+      return null;
+    }
     const targetText = getGlossaryVisibleText(rawTargetText);
 
     if (match.doNotTranslate) {
@@ -106,13 +112,6 @@ export function GlossaryMatchesPanel({
 
     const requiredTarget = match.target?.trim();
     if (!requiredTarget) {
-      return null;
-    }
-
-    const obviousTargetCheck =
-      match.matchType === 'EXACT' || match.matchType === 'CASE_INSENSITIVE';
-
-    if (!obviousTargetCheck) {
       return null;
     }
 

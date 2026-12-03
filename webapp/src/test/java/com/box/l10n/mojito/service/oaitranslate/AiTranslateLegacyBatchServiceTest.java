@@ -256,7 +256,9 @@ public class AiTranslateLegacyBatchServiceTest {
     textUnit.setTmTextUnitId(42L);
     textUnit.setSource("Create Save Submit Open ChatGPT Codex");
     textUnit.setTargetLocale("he");
+    textUnit.setSource(textUnit.getSource() + " news");
     GlossaryService.GlossaryTrie glossaryTrie = new GlossaryService.GlossaryTrie();
+    glossaryTrie.addTerm(batchGlossaryTerm(7L, "new", "חדש", false));
     glossaryTrie.addTerm(batchGlossaryTerm(1L, "Create", null, false));
     glossaryTrie.addTerm(batchGlossaryTerm(2L, "Save", "", false));
     glossaryTrie.addTerm(batchGlossaryTerm(3L, "Submit", " \t ", false));

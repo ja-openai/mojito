@@ -55,6 +55,44 @@ function renderPanel(
 }
 
 describe('GlossaryMatchesPanel', () => {
+  it('checks a required target when a later range is a literal match', () => {
+    renderPanel(
+      {
+        source: 'widget',
+        target: 'composant',
+        matchType: 'PLURAL_CANDIDATE',
+        matchedText: 'widgets',
+        ranges: [
+          { matchType: 'PLURAL_CANDIDATE', startIndex: 0, endIndex: 7, matchedText: 'widgets' },
+          { matchType: 'EXACT', startIndex: 12, endIndex: 18, matchedText: 'widget' },
+        ],
+      },
+      'Autre texte',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Details for widget' }));
+    expect(
+      screen.getByText('Current target does not contain the required glossary translation.'),
+    ).toBeInTheDocument();
+  });
+
+  it('skips do-not-translate warnings for inferred-only terms', () => {
+    renderPanel(
+      {
+        source: 'new',
+        doNotTranslate: true,
+        matchType: 'PLURAL_CANDIDATE',
+        startIndex: 9,
+        endIndex: 13,
+        matchedText: 'news',
+      },
+      'Lire les actualités',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Details for new' }));
+    expect(
+      screen.queryByText('Current target does not preserve this do-not-translate term.'),
+    ).not.toBeInTheDocument();
+  });
+
   it('prioritizes enforcement while keeping source order and grouping repeated matches', () => {
     const makeMatch = (
       id: number,
