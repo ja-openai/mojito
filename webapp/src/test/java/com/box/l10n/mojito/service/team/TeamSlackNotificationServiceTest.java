@@ -18,6 +18,7 @@ import com.box.l10n.mojito.entity.review.ReviewProjectRequestSlackThread;
 import com.box.l10n.mojito.entity.review.ReviewProjectType;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.service.review.ReviewProjectRepository;
+import com.box.l10n.mojito.service.review.ReviewProjectRequestCreated;
 import com.box.l10n.mojito.service.review.ReviewProjectRequestSlackThreadRepository;
 import com.box.l10n.mojito.slack.SlackClient;
 import com.box.l10n.mojito.slack.SlackClientException;
@@ -78,8 +79,7 @@ public class TeamSlackNotificationServiceTest {
     when(requestSlackThreadRepository.findByReviewProjectRequest_Id(44L))
         .thenReturn(Optional.empty());
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        request, List.of(project));
+    sendCreationNotification(request, List.of(project));
 
     List<Message> messages = sentMessages(2);
     assertThat(messages.get(0).getChannel()).isEqualTo("channel-1");
@@ -142,8 +142,7 @@ public class TeamSlackNotificationServiceTest {
     when(requestSlackThreadRepository.findByReviewProjectRequest_Id(49L))
         .thenReturn(Optional.empty());
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        request, List.of(projectA, projectB, projectC));
+    sendCreationNotification(request, List.of(projectA, projectB, projectC));
 
     List<Message> messages = sentMessages(2);
     assertThat(messages.get(0).getText())
@@ -187,7 +186,7 @@ public class TeamSlackNotificationServiceTest {
     when(requestSlackThreadRepository.findByReviewProjectRequest_Id(50L))
         .thenReturn(Optional.empty());
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(request, projects);
+    sendCreationNotification(request, projects);
 
     List<Message> messages = sentMessages(2);
     assertThat(messages.get(0).getText())
@@ -305,8 +304,7 @@ public class TeamSlackNotificationServiceTest {
     when(requestSlackThreadRepository.findByReviewProjectRequest_Id(48L))
         .thenReturn(Optional.of(requestThread));
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        request, List.of(project));
+    sendCreationNotification(request, List.of(project));
 
     ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
     verify(slackClient).sendInstantMessage(messageCaptor.capture());
@@ -329,8 +327,7 @@ public class TeamSlackNotificationServiceTest {
         .thenReturn(Optional.of(previousThread));
     when(slackClient.sendInstantMessage(any(Message.class))).thenReturn(chatResponse("171.013"));
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        request, List.of(project));
+    sendCreationNotification(request, List.of(project));
 
     List<Message> messages = sentMessages(2);
     assertThat(messages.get(0).getThreadTs()).isNull();
@@ -374,8 +371,7 @@ public class TeamSlackNotificationServiceTest {
     when(slackClient.sendInstantMessage(any(Message.class)))
         .thenThrow(new SlackClientException("Unable to post root"));
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        request, List.of(project));
+    sendCreationNotification(request, List.of(project));
 
     Message root = sentMessages(1).get(0);
     assertThat(root.getThreadTs()).isNull();
@@ -424,10 +420,8 @@ public class TeamSlackNotificationServiceTest {
         .thenThrow(failure)
         .thenReturn(chatResponse("171.016"));
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        request, List.of(project));
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        request, List.of(project));
+    sendCreationNotification(request, List.of(project));
+    sendCreationNotification(request, List.of(project));
 
     List<Message> messages = sentMessages(3);
     assertThat(messages.get(0).getThreadTs()).isNull();
@@ -463,8 +457,7 @@ public class TeamSlackNotificationServiceTest {
     configureTeamSlack();
     when(slackClient.sendInstantMessage(any(Message.class))).thenReturn(response);
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        request, List.of(project));
+    sendCreationNotification(request, List.of(project));
 
     Message root = sentMessages(1).get(0);
     assertThat(root.getThreadTs()).isNull();
@@ -508,8 +501,7 @@ public class TeamSlackNotificationServiceTest {
             "\nScreenshots / attachments: <http://localhost:8080/api/images/context.png|context.png>");
     when(slackClient.sendInstantMessage(any(Message.class))).thenReturn(chatResponse("171.021"));
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        request, List.of(frA, frB, de));
+    sendCreationNotification(request, List.of(frA, frB, de));
 
     List<Message> messages = sentMessages(2);
     assertThat(messages.get(0).getText())
@@ -566,6 +558,13 @@ public class TeamSlackNotificationServiceTest {
     request.setName(name);
     request.setNotes(notes);
     return request;
+  }
+
+  private void sendCreationNotification(
+      ReviewProjectRequest request, List<ReviewProject> projects) {
+    when(projectRepository.findByRequestIdWithAssignment(request.getId())).thenReturn(projects);
+    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
+        new ReviewProjectRequestCreated(request.getId()));
   }
 
   private ReviewProject reviewProject(

@@ -89,6 +89,7 @@ Slack Notifications
 - Screenshot links are read from the persisted request attachments, including files saved during creation or a team-change update. At most five links appear, followed by a link to the request for the rest. They retain Mojito sign-in requirements; inline Slack image previews would require separate file-upload integration.
 - Existing request-wide and individual assignment updates use the saved thread when its client/channel matches. A missing or mismatched thread causes Mojito to create a compact request parent before posting the update. Existing parent messages are not rewritten.
 - Mojito does not discover or adopt handoff threads created by other Slack workflows. Channel changes do not migrate old Slack messages.
+- Creation notifications read the committed request and its projects after the creating transaction succeeds. A rolled-back request sends no notification.
 - The parent timestamp is saved before posting the details reply. A failed reply leaves the parent available for later notifications; an unsuccessful parent post or missing timestamp stops delivery of the reply. Delivery remains best-effort, without an automatic retry queue.
 - Notification formatting requires no database migration.
 

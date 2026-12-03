@@ -67,6 +67,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -123,6 +124,7 @@ public class ReviewProjectService {
   private final ReviewProjectAssignmentWindowRepository reviewProjectAssignmentWindowRepository;
   private final ReviewProjectAssignmentWindowService reviewProjectAssignmentWindowService;
   private final ReviewProjectTimeSpentStatService reviewProjectTimeSpentStatService;
+  private final ApplicationEventPublisher events;
   private final TeamSlackNotificationService teamSlackNotificationService;
   private final QuartzPollableTaskScheduler quartzPollableTaskScheduler;
   private final ReviewFeatureRepository reviewFeatureRepository;
@@ -165,6 +167,7 @@ public class ReviewProjectService {
       ReviewProjectAssignmentWindowRepository reviewProjectAssignmentWindowRepository,
       ReviewProjectAssignmentWindowService reviewProjectAssignmentWindowService,
       ReviewProjectTimeSpentStatService reviewProjectTimeSpentStatService,
+      ApplicationEventPublisher events,
       TeamSlackNotificationService teamSlackNotificationService,
       QuartzPollableTaskScheduler quartzPollableTaskScheduler,
       ReviewFeatureRepository reviewFeatureRepository,
@@ -203,6 +206,7 @@ public class ReviewProjectService {
     this.reviewProjectAssignmentWindowRepository = reviewProjectAssignmentWindowRepository;
     this.reviewProjectAssignmentWindowService = reviewProjectAssignmentWindowService;
     this.reviewProjectTimeSpentStatService = reviewProjectTimeSpentStatService;
+    this.events = events;
     this.teamSlackNotificationService = teamSlackNotificationService;
     this.quartzPollableTaskScheduler = quartzPollableTaskScheduler;
     this.reviewFeatureRepository = reviewFeatureRepository;
@@ -4502,7 +4506,6 @@ public class ReviewProjectService {
 
     List<Long> projectIds = new ArrayList<>();
     List<String> createdLocaleTags = new ArrayList<>();
-    List<ReviewProject> createdProjects = new ArrayList<>();
     CreateAssignmentDefaults assignmentDefaults =
         resolveCreateAssignmentDefaults(teamId, requestedByUserId);
 
@@ -4565,12 +4568,12 @@ public class ReviewProjectService {
             saved, ReviewProjectAssignmentEventType.CREATED_DEFAULT, null, requestedByUser);
         projectIds.add(saved.getId());
         createdLocaleTags.add(locale.getBcp47Tag());
-        createdProjects.add(saved);
       }
     }
 
-    teamSlackNotificationService.sendReviewProjectCreateRequestNotification(
-        reviewProjectRequest, createdProjects);
+    if (assignmentDefaults.team() != null && !projectIds.isEmpty()) {
+      events.publishEvent(new ReviewProjectRequestCreated(reviewProjectRequest.getId()));
+    }
 
     List<String> distinctCreatedLocaleTags =
         new ArrayList<>(new LinkedHashSet<>(createdLocaleTags));

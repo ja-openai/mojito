@@ -10,6 +10,7 @@ import com.box.l10n.mojito.entity.review.ReviewProjectType;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.service.review.ReviewAutomationCronSchedulerService;
 import com.box.l10n.mojito.service.review.ReviewProjectRepository;
+import com.box.l10n.mojito.service.review.ReviewProjectRequestCreated;
 import com.box.l10n.mojito.service.review.ReviewProjectRequestSlackThreadRepository;
 import com.box.l10n.mojito.slack.SlackClient;
 import com.box.l10n.mojito.slack.SlackClientException;
@@ -33,6 +34,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.client.RestClientException;
 
 @Service
@@ -133,9 +137,22 @@ public class TeamSlackNotificationService {
     }
   }
 
-  public void sendReviewProjectCreateRequestNotification(
-      ReviewProjectRequest reviewProjectRequest, List<ReviewProject> createdProjects) {
-    sendReviewProjectRequestSummaryNotification(reviewProjectRequest, createdProjects, "create");
+  @TransactionalEventListener
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  public void sendReviewProjectCreateRequestNotification(ReviewProjectRequestCreated event) {
+    try {
+      List<ReviewProject> projects =
+          reviewProjectRepository.findByRequestIdWithAssignment(event.requestId());
+      if (!projects.isEmpty()) {
+        sendReviewProjectRequestSummaryNotification(
+            projects.getFirst().getReviewProjectRequest(), projects, "create");
+      }
+    } catch (RuntimeException ex) {
+      logger.warn(
+          "Failed to deliver review project creation notification for request {}",
+          event.requestId(),
+          ex);
+    }
   }
 
   public boolean sendReviewAutomationTriggerAlert(
