@@ -48,7 +48,9 @@ public class AiTranslateAutomationConfigServiceTest {
                 Arrays.asList(7L, 3L, 7L, null),
                 0,
                 " 0 0 * * * ? ",
-                Map.of()));
+                Map.of(),
+                null,
+                null));
 
     verify(repository).save(entity);
     assertEquals("[2,99]", entity.getRepositoryIdsJson());
@@ -68,7 +70,7 @@ public class AiTranslateAutomationConfigServiceTest {
     AiTranslateAutomationConfigService.Config updated =
         service.updateConfig(
             new AiTranslateAutomationConfigService.Config(
-                true, List.of(), Arrays.asList(7L, 3L, 7L, null), 100, null, Map.of()));
+                true, List.of(), Arrays.asList(7L, 3L, 7L, null), 100, null, Map.of(), null, null));
 
     verify(repository).save(entity);
     assertEquals("[]", entity.getRepositoryIdsJson());
@@ -81,9 +83,11 @@ public class AiTranslateAutomationConfigServiceTest {
   public void defaultsToNoLocaleExclusionsForMissingAndExistingConfig() {
     assertEquals(Map.of(), service.getConfig().excludedLocaleTagsByRepositoryId());
     assertEquals(Map.of(), service.getConfig().relatedStringsTypeByRepositoryId());
+    assertEquals(AiTranslateDefaults.TRANSLATE_TYPE, service.getConfig().translateType());
     when(repository.findFirstByOrderByIdAsc()).thenReturn(new AiTranslateAutomationConfigEntity());
     assertEquals(Map.of(), service.getConfig().excludedLocaleTagsByRepositoryId());
     assertEquals(Map.of(), service.getConfig().relatedStringsTypeByRepositoryId());
+    assertEquals(AiTranslateDefaults.TRANSLATE_TYPE, service.getConfig().translateType());
   }
 
   @Test
@@ -207,16 +211,6 @@ public class AiTranslateAutomationConfigServiceTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> service.resolveRelatedStringsType("repository-a", "unknown"));
-    verifyNoInteractions(repository, repositories);
-  }
-
-  @Test
-  public void resolvesRepositoryContextFromTheSchedulerSnapshotWithoutReloadingIt() {
-    Repository selected = new Repository();
-    selected.setId(7L);
-    var snapshot = contextConfig(Map.of(7L, "ASSET"));
-    assertEquals("ASSET", service.resolveRelatedStringsType(snapshot, selected));
-    assertEquals("USAGES", service.resolveRelatedStringsType(contextConfig(Map.of()), selected));
     verifyNoInteractions(repository, repositories);
   }
 
@@ -364,11 +358,11 @@ public class AiTranslateAutomationConfigServiceTest {
   private AiTranslateAutomationConfigService.Config config(
       Map<Long, List<String>> localeExclusions) {
     return new AiTranslateAutomationConfigService.Config(
-        true, List.of(), List.of(), 100, null, localeExclusions);
+        true, List.of(), List.of(), 100, null, localeExclusions, null, null);
   }
 
   private AiTranslateAutomationConfigService.Config contextConfig(Map<Long, String> contextModes) {
     return new AiTranslateAutomationConfigService.Config(
-        true, List.of(), List.of(), 100, null, Map.of(), contextModes);
+        true, List.of(), List.of(), 100, null, Map.of(), contextModes, null);
   }
 }

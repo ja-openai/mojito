@@ -44,7 +44,8 @@ public class AiTranslateAutomationContextPersistenceTest {
           values (1, true, '[7,8]', '[]', '{"7":["fr"]}', 25)
           """);
       new ResourceDatabasePopulator(
-              new ClassPathResource("db/migration/V130__AI_Translate_Repository_Context.sql"))
+              new ClassPathResource("db/migration/V130__AI_Translate_Repository_Context.sql"),
+              new ClassPathResource("db/migration/V132__AI_Translate_Automation_Prompt.sql"))
           .execute(dataSource);
       assertNull(
           jdbc.queryForObject(
@@ -67,10 +68,12 @@ public class AiTranslateAutomationContextPersistenceTest {
         entityManager.getTransaction().begin();
         var config = entityManager.find(AiTranslateAutomationConfigEntity.class, 1L);
         assertNull(config.getRelatedStringsTypeByRepositoryIdJson());
+        assertNull(config.getTranslateType());
         assertEquals("[7,8]", config.getRepositoryIdsJson());
         assertEquals("{\"7\":[\"fr\"]}", config.getExcludedLocaleTagsByRepositoryIdJson());
         assertEquals(25, config.getSourceTextMaxCountPerLocale());
         config.setRelatedStringsTypeByRepositoryIdJson(contextJson);
+        config.setTranslateType("TARGET_ONLY_DOCUMENT_V1");
         entityManager.getTransaction().commit();
       }
       assertEquals(
@@ -84,6 +87,7 @@ public class AiTranslateAutomationContextPersistenceTest {
         detached = entityManager.find(AiTranslateAutomationConfigEntity.class, 1L);
       }
       assertEquals(contextJson, detached.getRelatedStringsTypeByRepositoryIdJson());
+      assertEquals("TARGET_ONLY_DOCUMENT_V1", detached.getTranslateType());
       assertEquals("{\"7\":[\"fr\"]}", detached.getExcludedLocaleTagsByRepositoryIdJson());
 
       try (var entityManager = entityManagerFactory.createEntityManager()) {

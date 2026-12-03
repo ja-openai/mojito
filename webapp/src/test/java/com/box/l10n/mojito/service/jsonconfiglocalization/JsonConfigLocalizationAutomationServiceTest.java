@@ -22,7 +22,6 @@ import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigRepository;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
-import com.box.l10n.mojito.service.oaitranslate.AiTranslateDefaults;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService.AiTranslateInput;
@@ -68,6 +67,7 @@ public class JsonConfigLocalizationAutomationServiceTest {
         mock(AiTranslateAutomationConfigRepository.class);
     ObjectMapper mapper = new ObjectMapper();
     AiTranslateAutomationConfigEntity automationConfig = new AiTranslateAutomationConfigEntity();
+    automationConfig.setTranslateType("TARGET_ONLY_DOCUMENT_V1");
     automationConfig.setRelatedStringsTypeByRepositoryIdJson(
         mapper.writeValueAsStringUnchecked(savedOverrides));
     when(configRepository.findFirstByOrderByIdAsc()).thenReturn(automationConfig);
@@ -107,7 +107,6 @@ public class JsonConfigLocalizationAutomationServiceTest {
     repository.setId(2L);
     repository.setName("repository-a");
     when(repositoryRepository.findNoGraphById(2L)).thenReturn(Optional.of(repository));
-    when(repositoryRepository.findByName("repository-a")).thenReturn(repository);
     PollableTask task = new PollableTask();
     task.setId(5L);
     PollableFutureTaskResult<Void> future = new PollableFutureTaskResult<>();
@@ -133,6 +132,7 @@ public class JsonConfigLocalizationAutomationServiceTest {
     ArgumentCaptor<AiTranslateInput> input = ArgumentCaptor.forClass(AiTranslateInput.class);
     verify(aiTranslateService).aiTranslateAsync(input.capture(), eq("json-config-localization-1"));
     assertEquals(expectedMode, input.getValue().relatedStringsType());
+    assertEquals("TARGET_ONLY_DOCUMENT_V1", input.getValue().translateType());
     verify(aiTranslateRunService)
         .createScheduledRun(
             AiTranslateRun.TriggerSource.CRON,
@@ -140,7 +140,7 @@ public class JsonConfigLocalizationAutomationServiceTest {
             null,
             task,
             properties.getModelName(),
-            AiTranslateDefaults.TRANSLATE_TYPE,
+            "TARGET_ONLY_DOCUMENT_V1",
             expectedMode,
             1);
     verify(pollableTaskService).waitForPollableTask(5L);

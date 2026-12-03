@@ -172,8 +172,7 @@ public class AiTranslateAutomationSchedulerService {
         }
 
         String uniqueId = UNIQUE_ID_PREFIX + repository.getId();
-        String relatedStringsType =
-            aiTranslateAutomationConfigService.resolveRelatedStringsType(config, repository);
+        String relatedStringsType = config.resolveRelatedStringsType(repository, null);
         AiTranslateInput aiTranslateInput =
             new AiTranslateInput(
                 repository.getName(),
@@ -184,7 +183,7 @@ public class AiTranslateAutomationSchedulerService {
                 null,
                 null,
                 relatedStringsType,
-                AiTranslateDefaults.TRANSLATE_TYPE,
+                config.translateType(),
                 AiTranslateDefaults.STATUS_FILTER,
                 AiTranslateDefaults.IMPORT_STATUS,
                 null,
@@ -208,7 +207,7 @@ public class AiTranslateAutomationSchedulerService {
             requestedByUserId,
             pollableFuture.getPollableTask(),
             aiTranslateConfigurationProperties.getModelName(),
-            AiTranslateDefaults.TRANSLATE_TYPE,
+            aiTranslateInput.translateType(),
             relatedStringsType,
             config.sourceTextMaxCountPerLocale());
         logger.info(

@@ -21,10 +21,12 @@ import {
 import { JsonPayloadModal, type JsonPayloadModalItem } from '../../components/JsonPayloadModal';
 import { NumericPresetDropdown } from '../../components/NumericPresetDropdown';
 import { RepositoryMultiSelect } from '../../components/RepositoryMultiSelect';
+import { SingleSelectDropdown } from '../../components/SingleSelectDropdown';
 import { useRepositories } from '../../hooks/useRepositories';
 import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
+import { TARGET_TRANSLATION_MODES } from '../ai-translate/translation-modes';
 import { AiTranslateRepositoryContextField } from './AiTranslateRepositoryContextField';
 import { AiTranslateRepositoryLocalesField } from './AiTranslateRepositoryLocalesField';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
@@ -49,6 +51,7 @@ export function AdminAiTranslateAutomationPage() {
   const { data: repositories } = useRepositories();
   const repositorySelectionOptions = useRepositorySelectionOptions(repositories ?? []);
   const [automationEnabledDraft, setAutomationEnabledDraft] = useState(false);
+  const [translateTypeDraft, setTranslateTypeDraft] = useState<string | null>(null);
   const [automationRepositoryModeDraft, setAutomationRepositoryModeDraft] =
     useState<AutomationRepositoryMode>('EXCLUDED');
   const [automationRepositoryIdsDraft, setAutomationRepositoryIdsDraft] = useState<number[]>([]);
@@ -74,6 +77,9 @@ export function AdminAiTranslateAutomationPage() {
     staleTime: 30_000,
     enabled: isAdmin,
   });
+  const savedTranslateType = automationConfigQuery.data?.translateType ?? 'TARGET_ONLY_NEW';
+  const translateTypeChanged =
+    translateTypeDraft !== null && translateTypeDraft !== savedTranslateType;
   const automationRunsQuery = useQuery<ApiAiTranslateAutomationRun[]>({
     queryKey: ['ai-translate-automation-runs', runHistoryRepositoryIds, runHistoryLimit],
     queryFn: () =>
@@ -103,6 +109,7 @@ export function AdminAiTranslateAutomationPage() {
       queryClient.setQueryData(['ai-translate-automation-config'], nextConfig);
       await queryClient.invalidateQueries({ queryKey: ['ai-translate-automation-config'] });
       const nextRepositoryMode = getAutomationRepositoryMode(nextConfig);
+      setTranslateTypeDraft(null);
       setAutomationEnabledDraft(nextConfig.enabled);
       setAutomationRepositoryModeDraft(nextRepositoryMode);
       setAutomationRepositoryIdsDraft(
@@ -134,6 +141,7 @@ export function AdminAiTranslateAutomationPage() {
       return;
     }
     const nextRepositoryMode = getAutomationRepositoryMode(config);
+    setTranslateTypeDraft(null);
     setAutomationEnabledDraft(config.enabled);
     setAutomationRepositoryModeDraft(nextRepositoryMode);
     setAutomationRepositoryIdsDraft(nextRepositoryMode === 'INCLUDED' ? config.repositoryIds : []);
@@ -179,7 +187,7 @@ export function AdminAiTranslateAutomationPage() {
     if (!saved) {
       return false;
     }
-    if (automationEnabledDraft !== saved.enabled) {
+    if (translateTypeChanged || automationEnabledDraft !== saved.enabled) {
       return true;
     }
     if (
@@ -230,6 +238,7 @@ export function AdminAiTranslateAutomationPage() {
     return !haveSameSortedIds(excludedRepositoryIdsToSave, saved.excludedRepositoryIds);
   }, [
     automationConfigQuery.data,
+    translateTypeChanged,
     automationEnabledDraft,
     automationRepositoryModeDraft,
     automationRepositoryIdsDraft,
@@ -269,6 +278,7 @@ export function AdminAiTranslateAutomationPage() {
       return;
     }
     saveAutomationMutation.mutate({
+      ...(translateTypeChanged && { translateType: translateTypeDraft }),
       enabled: automationEnabledDraft,
       repositoryIds:
         automationRepositoryModeDraft === 'INCLUDED' ? automationRepositoryIdsDraft : [],
@@ -433,6 +443,24 @@ export function AdminAiTranslateAutomationPage() {
                 Limits how many source strings per locale each automation sweep schedules.
               </div>
             )}
+          </div>
+          <div className="settings-field">
+            <div className="settings-field__label">Default translation mode</div>
+            <SingleSelectDropdown
+              label="Default translation mode"
+              options={TARGET_TRANSLATION_MODES}
+              value={translateTypeDraft ?? savedTranslateType}
+              onChange={setTranslateTypeDraft}
+              searchable={false}
+              disabled={
+                !automationConfigQuery.data ||
+                automationConfigQuery.isError ||
+                saveAutomationMutation.isPending
+              }
+            />
+            <div className="settings-hint">
+              Applies to new runs. A manual run can choose a different mode.
+            </div>
           </div>
           <AiTranslateRepositoryContextField
             repositories={repositories ?? []}

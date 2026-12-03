@@ -252,6 +252,33 @@ describe('AdminAiTranslateAutomationPage', () => {
     expect(mocks.updateAiTranslateAutomationConfig).not.toHaveBeenCalled();
   });
 
+  it('saves the document default and can switch future runs back to text units', async () => {
+    const page = renderPage();
+    const mode = screen.getByRole('button', { name: 'Default translation mode' });
+    await waitFor(() => expect(mode).toBeEnabled());
+    expect(mode).toHaveTextContent('Text units (v1)');
+    fireEvent.click(mode);
+    fireEvent.click(screen.getByRole('button', { name: 'Document context (v1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Settings saved.');
+    expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
+      { ...config, translateType: 'TARGET_ONLY_DOCUMENT_V1' },
+      expect.anything(),
+    );
+    page.unmount();
+    renderPage();
+    const saved = screen.getByRole('button', { name: 'Default translation mode' });
+    await waitFor(() => expect(saved).toHaveTextContent('Document context (v1)'));
+    fireEvent.click(saved);
+    fireEvent.click(screen.getByRole('button', { name: 'Text units (v1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Settings saved.');
+    expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenLastCalledWith(
+      { ...config, translateType: 'TARGET_ONLY_NEW' },
+      expect.anything(),
+    );
+  });
+
   it('shows the default when the backend omits translation context overrides', async () => {
     mocks.fetchAiTranslateAutomationConfig.mockResolvedValue({
       ...config,

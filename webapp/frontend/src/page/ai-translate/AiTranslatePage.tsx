@@ -80,7 +80,8 @@ export function AiTranslatePage() {
   const [textVerbosity, setTextVerbosity] = useState('');
   const [promptSuffix, setPromptSuffix] = useState('');
   const [relatedStrings, setRelatedStrings] = useState('');
-  const [translateType, setTranslateType] = useState('TARGET_ONLY_NEW');
+  const [translateType, setTranslateType] = useState('');
+  const [defaultTranslateType, setDefaultTranslateType] = useState('');
   const [statusFilter, setStatusFilter] = useState('FOR_TRANSLATION');
   const [importStatus, setImportStatus] = useState('REVIEW_NEEDED');
   const [timeoutSeconds, setTimeoutSeconds] = useState('');
@@ -115,7 +116,7 @@ export function AiTranslatePage() {
         setUseModel(config.modelName);
         setReasoningEffort(config.reasoningEffort);
         setTextVerbosity(config.textVerbosity);
-        setTranslateType(config.translateType);
+        setDefaultTranslateType(config.translateType);
         setStatusFilter(config.statusFilter);
         setImportStatus(config.importStatus);
         setConfigError(null);
@@ -366,7 +367,7 @@ export function AiTranslatePage() {
         useModel: useModel.trim() ? useModel.trim() : null,
         promptSuffix: promptSuffix.trim() ? promptSuffix.trim() : null,
         relatedStringsType: relatedStrings || null,
-        translateType,
+        translateType: translateType || null,
         statusFilter,
         importStatus,
         reasoningEffort: reasoningEffort.trim() ? reasoningEffort.trim() : null,
@@ -681,6 +682,11 @@ export function AiTranslatePage() {
                   onChange={(event) => setTranslateType(event.target.value)}
                   disabled={disableForm}
                 >
+                  <option value="">
+                    {defaultTranslateType
+                      ? `Saved default · ${TRANSLATE_TYPE_OPTIONS.find((mode) => mode.value === defaultTranslateType)?.label ?? defaultTranslateType}`
+                      : 'Saved default'}
+                  </option>
                   {TRANSLATE_TYPE_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}

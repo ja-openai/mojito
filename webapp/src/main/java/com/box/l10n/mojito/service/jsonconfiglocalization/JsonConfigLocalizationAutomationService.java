@@ -247,8 +247,7 @@ public class JsonConfigLocalizationAutomationService {
             .orElseThrow(
                 () -> new IllegalArgumentException("Repository not found: " + repositoryId));
     int sourceTextMaxCountPerLocale = Math.max(scope.tmTextUnitIds().size(), 1);
-    String relatedStringsType =
-        aiTranslateAutomationConfigService.resolveRelatedStringsType(scope.repositoryName(), null);
+    var config = aiTranslateAutomationConfigService.getConfig();
     AiTranslateInput input =
         new AiTranslateInput(
             scope.repositoryName(),
@@ -258,8 +257,8 @@ public class JsonConfigLocalizationAutomationService {
             false,
             null,
             null,
-            relatedStringsType,
-            AiTranslateDefaults.TRANSLATE_TYPE,
+            config.resolveRelatedStringsType(repository, null),
+            config.translateType(),
             AiTranslateDefaults.STATUS_FILTER,
             AiTranslateDefaults.IMPORT_STATUS,
             null,
@@ -282,8 +281,8 @@ public class JsonConfigLocalizationAutomationService {
         null,
         pollableFuture.getPollableTask(),
         aiTranslateConfigurationProperties.getModelName(),
-        AiTranslateDefaults.TRANSLATE_TYPE,
-        relatedStringsType,
+        input.translateType(),
+        input.relatedStringsType(),
         sourceTextMaxCountPerLocale);
 
     try {

@@ -165,6 +165,18 @@ Choose **Text units (v1)** (`TARGET_ONLY_NEW`) for the original translation prom
 JSON. **Document context (v1)** (`TARGET_ONLY_DOCUMENT_V1`) uses a document-aware prompt. Choose
 the mode in AI Translate or pass its identifier to `--translate-type` on the CLI.
 
+Admins can save the default under **Settings → System → AI translation automation → Default
+translation mode**. The default applies to subsequent manual, scheduled, and JSON configuration
+localization runs. Choose **Text units (v1)** and save to use the original translation logic.
+Run-specific choices take precedence. Each queued run retains its resolved mode.
+The automation settings API accepts `translateType` and preserves the saved choice when
+a client omits it.
+
+V132 adds the nullable prompt column after V131. Databases that ran an earlier
+local migration stack may already use V132 for another change. Reconcile that
+migration history before upgrading, or use a fresh schema for disposable development
+data. Renaming migration files does not change an existing database's history.
+
 Online `TARGET_ONLY_DOCUMENT_V1` requests using `ASSET` group selected units from the same asset and
 current extraction, with aligned current target translations. Ordinary assets use the selected
 branch; branchless and virtual assets use their current asset extraction. No raw file or specific

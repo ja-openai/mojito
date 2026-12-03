@@ -38,7 +38,7 @@ describe('AiTranslatePage related strings', () => {
       reasoningEffort: 'medium',
       textVerbosity: 'low',
       relatedStringsType: 'USAGES',
-      translateType: 'TARGET_ONLY_NEW',
+      translateType: 'TARGET_ONLY_DOCUMENT_V1',
       statusFilter: 'FOR_TRANSLATION',
       importStatus: 'REVIEW_NEEDED',
     });
@@ -50,7 +50,7 @@ describe('AiTranslatePage related strings', () => {
   it.each([
     [null, null],
     ['NONE', null],
-    ['USAGES', null],
+    ['USAGES', 'TARGET_ONLY_NEW'],
     ['ID_PREFIX', null],
     ['ASSET', 'TARGET_ONLY_DOCUMENT_V1'],
   ])(
@@ -71,10 +71,9 @@ describe('AiTranslatePage related strings', () => {
         fireEvent.change(relatedStrings, { target: { value: relatedStringsType } });
       }
       const mode = screen.getByRole('combobox', { name: 'Translation mode' });
-      expect(mode).toHaveDisplayValue('Text units (v1)');
+      expect(mode).toHaveDisplayValue('Saved default · Document context (v1)');
       if (translateType) {
         fireEvent.change(mode, { target: { value: translateType } });
-        expect(mode).toHaveDisplayValue('Document context (v1)');
       }
       fireEvent.click(screen.getByRole('button', { name: 'Locales' }));
       fireEvent.click(screen.getByRole('checkbox', { name: /^French\s*fr\b/ }));
@@ -86,7 +85,7 @@ describe('AiTranslatePage related strings', () => {
         expect.objectContaining({
           repositoryName: 'repository-a',
           relatedStringsType,
-          translateType: translateType ?? 'TARGET_ONLY_NEW',
+          translateType,
         }),
       );
     },

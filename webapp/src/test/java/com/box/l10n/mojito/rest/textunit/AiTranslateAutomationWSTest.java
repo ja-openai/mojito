@@ -58,6 +58,44 @@ public class AiTranslateAutomationWSTest {
   }
 
   @Test
+  public void automationPromptDefaultsToLegacyAndSurvivesAnOlderClientUpdate() throws Exception {
+    mvc.perform(get("/api/ai-translate/automation"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.translateType").value("TARGET_ONLY_NEW"));
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"translateType\":\"TARGET_ONLY_DOCUMENT_V1\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.translateType").value("TARGET_ONLY_DOCUMENT_V1"));
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":true}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.translateType").value("TARGET_ONLY_DOCUMENT_V1"));
+    mvc.perform(get("/api/ai-translate/automation"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.translateType").value("TARGET_ONLY_DOCUMENT_V1"));
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"translateType\":\"TARGET_ONLY_NEW\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.translateType").value("TARGET_ONLY_NEW"));
+  }
+
+  @Test
+  public void rejectsManualOnlyPromptForAutomation() throws Exception {
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"translateType\":\"WITH_REVIEW\"}"))
+        .andExpect(status().isBadRequest());
+    verifyNoInteractions(cron);
+  }
+
+  @Test
   public void localeExclusionsRoundTripThroughExistingConfigEndpoint() throws Exception {
     mvc.perform(
             put("/api/ai-translate/automation")

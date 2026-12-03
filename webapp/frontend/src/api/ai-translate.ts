@@ -9,7 +9,7 @@ export type AiTranslateRequest = {
   useModel: string | null;
   promptSuffix: string | null;
   relatedStringsType: string | null;
-  translateType: string;
+  translateType: string | null;
   statusFilter: string;
   importStatus: string;
   reasoningEffort: string | null;

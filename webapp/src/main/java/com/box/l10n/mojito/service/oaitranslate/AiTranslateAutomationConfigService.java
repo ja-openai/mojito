@@ -46,22 +46,17 @@ public class AiTranslateAutomationConfigService {
       int sourceTextMaxCountPerLocale,
       String cronExpression,
       Map<Long, List<String>> excludedLocaleTagsByRepositoryId,
-      Map<Long, String> relatedStringsTypeByRepositoryId) {
-    public Config(
-        boolean enabled,
-        List<Long> repositoryIds,
-        List<Long> excludedRepositoryIds,
-        int sourceTextMaxCountPerLocale,
-        String cronExpression,
-        Map<Long, List<String>> excludedLocaleTagsByRepositoryId) {
-      this(
-          enabled,
-          repositoryIds,
-          excludedRepositoryIds,
-          sourceTextMaxCountPerLocale,
-          cronExpression,
-          excludedLocaleTagsByRepositoryId,
-          null);
+      Map<Long, String> relatedStringsTypeByRepositoryId,
+      String translateType) {
+
+    public String resolveRelatedStringsType(Repository repository, String requestedType) {
+      if (requestedType != null && !requestedType.isBlank()) {
+        return AiTranslateRelatedStringsProvider.Type.fromString(requestedType.trim()).name();
+      }
+      return repository == null || relatedStringsTypeByRepositoryId == null
+          ? AiTranslateDefaults.RELATED_STRINGS_TYPE
+          : relatedStringsTypeByRepositoryId.getOrDefault(
+              repository.getId(), AiTranslateDefaults.RELATED_STRINGS_TYPE);
     }
   }
 
@@ -75,7 +70,8 @@ public class AiTranslateAutomationConfigService {
           DEFAULT_SOURCE_TEXT_MAX_COUNT_PER_LOCALE,
           null,
           Map.of(),
-          Map.of());
+          Map.of(),
+          AiTranslateDefaults.TRANSLATE_TYPE);
     }
 
     List<Long> repositoryIds = decodeRepositoryIds(entity.getRepositoryIdsJson());
@@ -88,7 +84,8 @@ public class AiTranslateAutomationConfigService {
         normalizeSourceTextMaxCountPerLocale(entity.getSourceTextMaxCountPerLocale()),
         sanitizeStoredCronExpression(entity.getCronExpression()),
         decodeLocaleExclusions(entity.getExcludedLocaleTagsByRepositoryIdJson()),
-        decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson()));
+        decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson()),
+        Objects.requireNonNullElse(entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE));
   }
 
   /** Explicit requests, including NONE, take precedence over saved repository defaults. */
@@ -99,15 +96,7 @@ public class AiTranslateAutomationConfigService {
     Repository repository = repositoryRepository.findByName(repositoryName);
     return repository == null
         ? AiTranslateDefaults.RELATED_STRINGS_TYPE
-        : resolveRelatedStringsType(getConfig(), repository);
-  }
-
-  /** Resolves against the same saved configuration snapshot used for an automation sweep. */
-  public String resolveRelatedStringsType(Config config, Repository repository) {
-    Map<Long, String> overrides = config.relatedStringsTypeByRepositoryId();
-    return overrides == null
-        ? AiTranslateDefaults.RELATED_STRINGS_TYPE
-        : overrides.getOrDefault(repository.getId(), AiTranslateDefaults.RELATED_STRINGS_TYPE);
+        : getConfig().resolveRelatedStringsType(repository, null);
   }
 
   public ZonedDateTime getLastModifiedDate() {
@@ -141,6 +130,15 @@ public class AiTranslateAutomationConfigService {
             ? savedRelatedStringsTypes
             : normalizeRelatedStringsTypes(
                 config.relatedStringsTypeByRepositoryId(), savedRelatedStringsTypes);
+    if (config.translateType() != null) {
+      AiTranslateType type = AiTranslateType.fromString(config.translateType().trim());
+      if (type != AiTranslateType.TARGET_ONLY_NEW
+          && type != AiTranslateType.TARGET_ONLY_DOCUMENT_V1) {
+        throw new IllegalArgumentException(
+            "Unsupported automation translation type: " + type.name());
+      }
+      entity.setTranslateType(type.name());
+    }
     entity.setEnabled(config.enabled());
     entity.setRepositoryIdsJson(objectMapper.writeValueAsStringUnchecked(normalizedRepositoryIds));
     entity.setExcludedRepositoryIdsJson(
@@ -161,7 +159,8 @@ public class AiTranslateAutomationConfigService {
         entity.getSourceTextMaxCountPerLocale(),
         entity.getCronExpression(),
         normalizedLocaleExclusions,
-        normalizedRelatedStringsTypes);
+        normalizedRelatedStringsTypes,
+        Objects.requireNonNullElse(entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE));
   }
 
   private Map<Long, String> decodeRelatedStringsTypes(String json) {

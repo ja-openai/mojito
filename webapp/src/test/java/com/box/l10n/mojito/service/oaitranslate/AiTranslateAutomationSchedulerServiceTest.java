@@ -19,8 +19,6 @@ import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.TM;
-import com.box.l10n.mojito.json.ObjectMapper;
-import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService.AiTranslateInput;
 import com.box.l10n.mojito.service.pollableTask.PollableFutureTaskResult;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
@@ -52,13 +50,7 @@ public class AiTranslateAutomationSchedulerServiceTest {
 
   @Before
   public void setUp() {
-    aiTranslateAutomationConfigService =
-        Mockito.spy(
-            new AiTranslateAutomationConfigService(
-                Mockito.mock(AiTranslateAutomationConfigRepository.class),
-                new ObjectMapper(),
-                repositoryRepository,
-                Mockito.mock(LocaleService.class)));
+    aiTranslateAutomationConfigService = Mockito.mock(AiTranslateAutomationConfigService.class);
     aiTranslateAutomationSchedulerService =
         new AiTranslateAutomationSchedulerService(
             aiTranslateAutomationConfigService,
@@ -121,7 +113,8 @@ public class AiTranslateAutomationSchedulerServiceTest {
             25,
             "0 0 * * * ?",
             Map.of(),
-            Map.of(1L, "ASSET", 2L, "ID_PREFIX", 4L, "NONE"));
+            Map.of(1L, "ASSET", 2L, "ID_PREFIX", 4L, "NONE"),
+            "TARGET_ONLY_DOCUMENT_V1");
     when(aiTranslateAutomationConfigService.getConfig()).thenReturn(snapshot);
     when(repositoryRepository.findByDeletedFalseAndHiddenFalseOrderByNameAsc())
         .thenReturn(
@@ -137,8 +130,6 @@ public class AiTranslateAutomationSchedulerServiceTest {
 
     assertEquals(4, result.scheduledRepositoryCount());
     verify(aiTranslateAutomationConfigService).getConfig();
-    verify(aiTranslateAutomationConfigService, times(4))
-        .resolveRelatedStringsType(eq(snapshot), any(Repository.class));
     ArgumentCaptor<AiTranslateInput> inputCaptor = ArgumentCaptor.forClass(AiTranslateInput.class);
     verify(aiTranslateService, times(4)).aiTranslateAsync(inputCaptor.capture(), anyString());
     assertEquals(
@@ -153,11 +144,12 @@ public class AiTranslateAutomationSchedulerServiceTest {
             eq(requestedByUserId),
             any(PollableTask.class),
             eq("gpt-test"),
-            eq(AiTranslateDefaults.TRANSLATE_TYPE),
+            eq("TARGET_ONLY_DOCUMENT_V1"),
             contextCaptor.capture(),
             eq(25));
     for (int i = 0; i < inputCaptor.getAllValues().size(); i++) {
       AiTranslateInput input = inputCaptor.getAllValues().get(i);
+      assertEquals("TARGET_ONLY_DOCUMENT_V1", input.translateType());
       assertEquals(input.repositoryName(), repositoryCaptor.getAllValues().get(i).getName());
       assertEquals(input.relatedStringsType(), contextCaptor.getAllValues().get(i));
     }
@@ -385,7 +377,9 @@ public class AiTranslateAutomationSchedulerServiceTest {
         excludedRepositoryIds,
         25,
         "0 0 * * * ?",
-        excludedLocaleTagsByRepositoryId);
+        excludedLocaleTagsByRepositoryId,
+        null,
+        AiTranslateDefaults.TRANSLATE_TYPE);
   }
 
   private Repository repository(Long id, String name) {

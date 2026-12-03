@@ -1,4 +1,5 @@
 export type ApiAiTranslateAutomationConfig = {
+  translateType?: string;
   enabled: boolean;
   repositoryIds: number[];
   excludedRepositoryIds: number[];
@@ -9,6 +10,7 @@ export type ApiAiTranslateAutomationConfig = {
 };
 
 export type ApiAiTranslateAutomationConfigUpdate = {
+  translateType?: string;
   enabled: boolean;
   repositoryIds: number[];
   excludedRepositoryIds: number[];

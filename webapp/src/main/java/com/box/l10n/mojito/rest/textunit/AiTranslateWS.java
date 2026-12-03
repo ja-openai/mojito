@@ -5,11 +5,13 @@ import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.security.AuditorAwareImpl;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService.Config;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateDefaults;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService.AiTranslateInput;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateType;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import java.util.List;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class AiTranslateWS {
@@ -50,7 +53,7 @@ public class AiTranslateWS {
         aiTranslateConfigurationProperties.getResponses().getReasoningEffort(),
         aiTranslateConfigurationProperties.getResponses().getTextVerbosity(),
         AiTranslateDefaults.RELATED_STRINGS_TYPE,
-        AiTranslateDefaults.TRANSLATE_TYPE,
+        aiTranslateAutomationConfigService.getConfig().translateType(),
         AiTranslateDefaults.STATUS_FILTER,
         AiTranslateDefaults.IMPORT_STATUS);
   }
@@ -60,15 +63,25 @@ public class AiTranslateWS {
   public ProtoAiTranslateResponse aiTranslate(
       @RequestBody ProtoAiTranslateRequest protoAiTranslateRequest) {
 
-    AiTranslateInput aiTranslateInput = toAiTranslateInput(protoAiTranslateRequest);
+    Repository repository =
+        repositoryRepository.findByName(protoAiTranslateRequest.repositoryName());
+    Config config = aiTranslateAutomationConfigService.getConfig();
+    AiTranslateInput aiTranslateInput;
+    try {
+      aiTranslateInput = toAiTranslateInput(protoAiTranslateRequest, config, repository);
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+    }
     PollableFuture<Void> pollableFuture = aiTranslateService.aiTranslateAsync(aiTranslateInput);
     PollableTask pollableTask = pollableFuture.getPollableTask();
-    recordManualRun(protoAiTranslateRequest, aiTranslateInput.relatedStringsType(), pollableTask);
+    recordManualRun(repository, aiTranslateInput, pollableTask);
 
     return new ProtoAiTranslateResponse(pollableTask);
   }
 
-  private AiTranslateInput toAiTranslateInput(ProtoAiTranslateRequest protoAiTranslateRequest) {
+  private AiTranslateInput toAiTranslateInput(
+      ProtoAiTranslateRequest protoAiTranslateRequest, Config config, Repository repository) {
+    String requestedType = protoAiTranslateRequest.translateType();
     return new AiTranslateInput(
         protoAiTranslateRequest.repositoryName(),
         protoAiTranslateRequest.targetBcp47tags(),
@@ -77,9 +90,10 @@ public class AiTranslateWS {
         protoAiTranslateRequest.useBatch(),
         protoAiTranslateRequest.useModel(),
         protoAiTranslateRequest.promptSuffix(),
-        aiTranslateAutomationConfigService.resolveRelatedStringsType(
-            protoAiTranslateRequest.repositoryName(), protoAiTranslateRequest.relatedStringsType()),
-        protoAiTranslateRequest.translateType(),
+        config.resolveRelatedStringsType(repository, protoAiTranslateRequest.relatedStringsType()),
+        requestedType == null || requestedType.isBlank()
+            ? config.translateType()
+            : AiTranslateType.fromString(requestedType.trim()).name(),
         protoAiTranslateRequest.statusFilter(),
         protoAiTranslateRequest.importStatus(),
         protoAiTranslateRequest.reasoningEffort(),
@@ -97,11 +111,7 @@ public class AiTranslateWS {
   }
 
   private void recordManualRun(
-      ProtoAiTranslateRequest protoAiTranslateRequest,
-      String relatedStringsType,
-      PollableTask pollableTask) {
-    Repository repository =
-        repositoryRepository.findByName(protoAiTranslateRequest.repositoryName());
+      Repository repository, AiTranslateInput input, PollableTask pollableTask) {
     if (repository == null || Boolean.TRUE.equals(repository.getDeleted())) {
       return;
     }
@@ -111,20 +121,12 @@ public class AiTranslateWS {
         repository,
         auditorAwareImpl.getCurrentAuditor().map(user -> user.getId()).orElse(null),
         pollableTask,
-        getModel(protoAiTranslateRequest),
-        getValueOrDefault(
-            protoAiTranslateRequest.translateType(), AiTranslateDefaults.TRANSLATE_TYPE),
-        relatedStringsType,
-        protoAiTranslateRequest.sourceTextMaxCountPerLocale());
-  }
-
-  private String getModel(ProtoAiTranslateRequest protoAiTranslateRequest) {
-    return getValueOrDefault(
-        protoAiTranslateRequest.useModel(), aiTranslateConfigurationProperties.getModelName());
-  }
-
-  private String getValueOrDefault(String value, String defaultValue) {
-    return value == null || value.isBlank() ? defaultValue : value;
+        input.useModel() == null || input.useModel().isBlank()
+            ? aiTranslateConfigurationProperties.getModelName()
+            : input.useModel(),
+        input.translateType(),
+        input.relatedStringsType(),
+        input.sourceTextMaxCountPerLocale());
   }
 
   public record ProtoAiTranslateRequest(

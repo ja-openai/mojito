@@ -1,6 +1,7 @@
 package com.box.l10n.mojito.rest.textunit;
 
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService.Config;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationCronSchedulerService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationSchedulerService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
@@ -44,46 +45,33 @@ public class AiTranslateAutomationWS {
 
   @RequestMapping(method = RequestMethod.GET, value = "/api/ai-translate/automation")
   @ResponseStatus(HttpStatus.OK)
-  public AutomationConfigResponse getAutomationConfig() {
-    var config = aiTranslateAutomationConfigService.getConfig();
-    return new AutomationConfigResponse(
+  public AutomationConfig getAutomationConfig() {
+    return response(aiTranslateAutomationConfigService.getConfig());
+  }
+
+  @RequestMapping(method = RequestMethod.PUT, value = "/api/ai-translate/automation")
+  @ResponseStatus(HttpStatus.OK)
+  public AutomationConfig updateAutomationConfig(@RequestBody AutomationConfig request) {
+    Config updated;
+    try {
+      updated = aiTranslateAutomationConfigService.updateConfig(request.settings());
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+    aiTranslateAutomationCronSchedulerService.syncConfig(updated);
+    return response(updated);
+  }
+
+  private AutomationConfig response(Config config) {
+    return new AutomationConfig(
         config.enabled(),
         config.repositoryIds(),
         config.excludedRepositoryIds(),
         config.sourceTextMaxCountPerLocale(),
         config.cronExpression(),
         config.excludedLocaleTagsByRepositoryId(),
-        config.relatedStringsTypeByRepositoryId());
-  }
-
-  @RequestMapping(method = RequestMethod.PUT, value = "/api/ai-translate/automation")
-  @ResponseStatus(HttpStatus.OK)
-  public AutomationConfigResponse updateAutomationConfig(
-      @RequestBody AutomationConfigRequest request) {
-    AiTranslateAutomationConfigService.Config updated;
-    try {
-      updated =
-          aiTranslateAutomationConfigService.updateConfig(
-              new AiTranslateAutomationConfigService.Config(
-                  request.enabled(),
-                  request.repositoryIds(),
-                  request.excludedRepositoryIds(),
-                  request.sourceTextMaxCountPerLocale(),
-                  request.cronExpression(),
-                  request.excludedLocaleTagsByRepositoryId(),
-                  request.relatedStringsTypeByRepositoryId()));
-    } catch (IllegalArgumentException ex) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
-    }
-    aiTranslateAutomationCronSchedulerService.syncConfig(updated);
-    return new AutomationConfigResponse(
-        updated.enabled(),
-        updated.repositoryIds(),
-        updated.excludedRepositoryIds(),
-        updated.sourceTextMaxCountPerLocale(),
-        updated.cronExpression(),
-        updated.excludedLocaleTagsByRepositoryId(),
-        updated.relatedStringsTypeByRepositoryId());
+        config.relatedStringsTypeByRepositoryId(),
+        config.translateType());
   }
 
   @RequestMapping(method = RequestMethod.POST, value = "/api/ai-translate/automation/run")
@@ -173,23 +161,27 @@ public class AiTranslateAutomationWS {
         .toList();
   }
 
-  public record AutomationConfigRequest(
+  public record AutomationConfig(
       boolean enabled,
       List<Long> repositoryIds,
       List<Long> excludedRepositoryIds,
       int sourceTextMaxCountPerLocale,
       String cronExpression,
       Map<Long, List<String>> excludedLocaleTagsByRepositoryId,
-      Map<Long, String> relatedStringsTypeByRepositoryId) {}
-
-  public record AutomationConfigResponse(
-      boolean enabled,
-      List<Long> repositoryIds,
-      List<Long> excludedRepositoryIds,
-      int sourceTextMaxCountPerLocale,
-      String cronExpression,
-      Map<Long, List<String>> excludedLocaleTagsByRepositoryId,
-      Map<Long, String> relatedStringsTypeByRepositoryId) {}
+      Map<Long, String> relatedStringsTypeByRepositoryId,
+      String translateType) {
+    Config settings() {
+      return new Config(
+          enabled,
+          repositoryIds,
+          excludedRepositoryIds,
+          sourceTextMaxCountPerLocale,
+          cronExpression,
+          excludedLocaleTagsByRepositoryId,
+          relatedStringsTypeByRepositoryId,
+          translateType);
+    }
+  }
 
   public record RunAutomationResponse(int scheduledRepositoryCount) {}
 

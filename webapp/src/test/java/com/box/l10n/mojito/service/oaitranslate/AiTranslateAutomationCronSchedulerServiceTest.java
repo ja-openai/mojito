@@ -51,7 +51,9 @@ public class AiTranslateAutomationCronSchedulerServiceTest {
             java.util.List.of(),
             100,
             "0 0 0 * * ?",
-            java.util.Map.of());
+            java.util.Map.of(),
+            null,
+            AiTranslateDefaults.TRANSLATE_TYPE);
     when(quartzSchedulerManager.getScheduler(DEFAULT_SCHEDULER_NAME)).thenReturn(scheduler);
     when(scheduler.checkExists(aiTranslateAutomationCronJobDetail.getKey())).thenReturn(false);
     when(scheduler.checkExists(any(org.quartz.TriggerKey.class))).thenReturn(false);

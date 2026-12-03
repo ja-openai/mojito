@@ -38,7 +38,7 @@ public class AiTranslateWSTest {
     ws.aiTranslateService = mock(AiTranslateService.class);
     ws.repositoryRepository = mock(RepositoryRepository.class);
     ws.aiTranslateConfigurationProperties = new AiTranslateConfigurationProperties();
-    configureSavedContext(ws, Map.of());
+    configureSavedContext(ws, Map.of()).setTranslateType("TARGET_ONLY_DOCUMENT_V1");
     ws.aiTranslateRunService = mock(AiTranslateRunService.class);
     ws.auditorAwareImpl = mock(AuditorAwareImpl.class);
 
@@ -66,7 +66,7 @@ public class AiTranslateWSTest {
             "model-name",
             null,
             "USAGES",
-            "TARGET_ONLY_NEW",
+            "WITH_REVIEW",
             "FOR_TRANSLATION",
             "REVIEW_NEEDED",
             null,
@@ -86,6 +86,7 @@ public class AiTranslateWSTest {
         ArgumentCaptor.forClass(AiTranslateService.AiTranslateInput.class);
     verify(ws.aiTranslateService).aiTranslateAsync(input.capture());
     assertEquals("USAGES", input.getValue().relatedStringsType());
+    assertEquals("WITH_REVIEW", input.getValue().translateType());
 
     verify(ws.aiTranslateRunService)
         .createScheduledRun(
@@ -94,7 +95,7 @@ public class AiTranslateWSTest {
             eq(5L),
             eq(pollableTask),
             eq("model-name"),
-            eq("TARGET_ONLY_NEW"),
+            eq("WITH_REVIEW"),
             eq("USAGES"),
             eq(25));
   }
@@ -105,7 +106,7 @@ public class AiTranslateWSTest {
     ws.aiTranslateService = mock(AiTranslateService.class);
     ws.repositoryRepository = mock(RepositoryRepository.class);
     ws.aiTranslateConfigurationProperties = new AiTranslateConfigurationProperties();
-    configureSavedContext(ws, Map.of());
+    configureSavedContext(ws, Map.of()).setTranslateType("TARGET_ONLY_DOCUMENT_V1");
     ws.aiTranslateRunService = mock(AiTranslateRunService.class);
     ws.auditorAwareImpl = mock(AuditorAwareImpl.class);
 
@@ -152,6 +153,8 @@ public class AiTranslateWSTest {
     verify(ws.aiTranslateService).aiTranslateAsync(input.capture());
     assertEquals("USAGES", input.getValue().relatedStringsType());
 
+    assertEquals("TARGET_ONLY_DOCUMENT_V1", input.getValue().translateType());
+    assertEquals("TARGET_ONLY_DOCUMENT_V1", ws.getConfig().translateType());
     verify(ws.aiTranslateRunService)
         .createScheduledRun(
             eq(AiTranslateRun.TriggerSource.MANUAL),
@@ -159,7 +162,7 @@ public class AiTranslateWSTest {
             isNull(),
             eq(pollableTask),
             eq("default-model"),
-            eq(AiTranslateDefaults.TRANSLATE_TYPE),
+            eq("TARGET_ONLY_DOCUMENT_V1"),
             eq(AiTranslateDefaults.RELATED_STRINGS_TYPE),
             eq(25));
   }
@@ -232,7 +235,8 @@ public class AiTranslateWSTest {
     }
   }
 
-  private void configureSavedContext(AiTranslateWS ws, Map<Long, String> overrides) {
+  private AiTranslateAutomationConfigEntity configureSavedContext(
+      AiTranslateWS ws, Map<Long, String> overrides) {
     AiTranslateAutomationConfigRepository configRepository =
         mock(AiTranslateAutomationConfigRepository.class);
     ObjectMapper mapper = new ObjectMapper();
@@ -242,5 +246,6 @@ public class AiTranslateWSTest {
     ws.aiTranslateAutomationConfigService =
         new AiTranslateAutomationConfigService(
             configRepository, mapper, ws.repositoryRepository, mock(LocaleService.class));
+    return config;
   }
 }

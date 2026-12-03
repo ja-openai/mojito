@@ -29,6 +29,17 @@ public class AiTranslateAutomationConfigEntity extends AuditableEntity {
   @Column(name = "cron_expression", length = 255)
   private String cronExpression;
 
+  @Column(name = "translate_type", length = 64)
+  private String translateType;
+
+  public String getTranslateType() {
+    return translateType;
+  }
+
+  public void setTranslateType(String translateType) {
+    this.translateType = translateType;
+  }
+
   public boolean isEnabled() {
     return enabled;
   }
