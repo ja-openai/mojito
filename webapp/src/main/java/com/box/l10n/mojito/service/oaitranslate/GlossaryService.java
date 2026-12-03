@@ -236,11 +236,8 @@ public class GlossaryService {
       GlossaryTrie glossaryTrie, Glossary glossary, String repositoryName, String bcp47Locale) {
     Asset canonicalAsset =
         glossary == null ? null : glossaryStorageService.ensureCanonicalAsset(glossary);
-    com.box.l10n.mojito.entity.Repository sourceRepository =
-        glossary == null
-            ? repositoryRepository.findByName(repositoryName)
-            : glossary.getBackingRepository();
-    Locale sourceLocale = sourceRepository == null ? null : sourceRepository.getSourceLocale();
+    Locale sourceLocale =
+        glossary == null ? null : glossary.getBackingRepository().getSourceLocale();
     List<TextUnitDTO> textUnitDTOForGlossary =
         getTextUnitDTOForGlossary(canonicalAsset, sourceLocale, repositoryName, bcp47Locale);
     Map<String, TextUnitDTO> localizedTextUnitByTermKey =
@@ -298,8 +295,7 @@ public class GlossaryService {
               targetComment,
               doNotTranslate,
               caseSensitive,
-              evidenceByTmTextUnitId.getOrDefault(textUnitDTO.getTmTextUnitId(), List.of())),
-          sourceLocale == null ? null : sourceLocale.getBcp47Tag());
+              evidenceByTmTextUnitId.getOrDefault(textUnitDTO.getTmTextUnitId(), List.of())));
     }
 
     return glossaryTrie;
@@ -527,22 +523,13 @@ public class GlossaryService {
     CharTrie<GlossaryTerm> glossaryTrieSensitive = new CharTrie<>(true);
     CharTrie<GlossaryTerm> glossaryTrieInsensitive = new CharTrie<>(false);
     Set<Long> loadedTermIds = new HashSet<>();
-    Set<Long> englishTermIds = new HashSet<>();
 
     public boolean addTerm(GlossaryTerm term) {
-      return addTerm(term, null);
-    }
-
-    public boolean addTerm(GlossaryTerm term, String sourceLocale) {
       if (!loadedTermIds.add(term.tmTextUnitId())) {
         return false;
       }
 
       glossaryTrieSensitive.addTerm(term);
-      if (sourceLocale != null
-          && java.util.Locale.forLanguageTag(sourceLocale).getLanguage().equals("en")) {
-        englishTermIds.add(term.tmTextUnitId());
-      }
 
       if (!term.caseSensitive()) {
         glossaryTrieInsensitive.addTerm(term);
@@ -563,8 +550,7 @@ public class GlossaryService {
       Map<MatchKey, MatchedGlossaryTerm> matchesByKey = new LinkedHashMap<>();
 
       for (CharTrie.Match<GlossaryTerm> match :
-          glossaryTrieSensitive.findMatches(
-              matchText.text(), term -> englishTermIds.contains(term.tmTextUnitId()))) {
+          glossaryTrieSensitive.findGlossaryMatches(matchText.text())) {
         int startIndex = matchText.sourceStartIndex(match.startIndex());
         int endIndex = matchText.sourceEndIndex(match.endIndex());
         MatchKey key = new MatchKey(match.term(), startIndex, endIndex);
@@ -581,8 +567,7 @@ public class GlossaryService {
       }
 
       for (CharTrie.Match<GlossaryTerm> match :
-          glossaryTrieInsensitive.findMatches(
-              matchText.text(), term -> englishTermIds.contains(term.tmTextUnitId()))) {
+          glossaryTrieInsensitive.findGlossaryMatches(matchText.text())) {
         int startIndex = matchText.sourceStartIndex(match.startIndex());
         int endIndex = matchText.sourceEndIndex(match.endIndex());
         MatchKey key = new MatchKey(match.term(), startIndex, endIndex);

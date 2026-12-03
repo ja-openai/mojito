@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -77,8 +78,8 @@ public class GlossaryServiceTest {
   public void findMatches_englishPluralPreservesCanonicalTermAndFullSpan() {
     GlossaryTrie trie = new GlossaryTrie();
     GlossaryTerm widget = term(1, "widget", false);
-    trie.addTerm(widget, "en-US");
-    trie.addTerm(term(2, "account", false), "en");
+    trie.addTerm(widget);
+    trie.addTerm(term(2, "account", false));
 
     List<MatchedGlossaryTerm> matches = trie.findMatches("Widgets and accounts");
 
@@ -95,13 +96,13 @@ public class GlossaryServiceTest {
   @Test
   public void findMatches_pluralFallbackRespectsBoundariesCasingAndExcludedEndings() {
     GlossaryTrie trie = new GlossaryTrie();
-    trie.addTerm(term(1, "Widget", true), "en");
-    trie.addTerm(term(2, "category", false), "en");
-    trie.addTerm(term(3, "child", false), "en");
-    trie.addTerm(term(4, "clas", false), "en");
-    trie.addTerm(term(5, "bu", false), "en");
-    trie.addTerm(term(6, "axi", false), "en");
-    trie.addTerm(term(7, "éclair", false), "en");
+    trie.addTerm(term(1, "Widget", true));
+    trie.addTerm(term(2, "category", false));
+    trie.addTerm(term(3, "child", false));
+    trie.addTerm(term(4, "clas", false));
+    trie.addTerm(term(5, "bu", false));
+    trie.addTerm(term(6, "axi", false));
+    trie.addTerm(term(7, "éclair", false));
 
     assertMatches(trie, "Widgets");
     assertNoMatch(trie, "widgets WIDGETS SuperWidgets Widgetsmith");
@@ -109,23 +110,11 @@ public class GlossaryServiceTest {
   }
 
   @Test
-  public void findMatches_pluralFallbackRequiresEnglishSourceLocale() {
-    GlossaryTrie trie = new GlossaryTrie();
-    trie.addTerm(term(1, "widget", false), "en-GB");
-    trie.addTerm(term(2, "compte", false), "fr");
-    trie.addTerm(term(3, "account", false));
-
-    assertMatches(trie, "widgets");
-    assertNoMatch(trie, "comptes accounts");
-    assertEquals(2, trie.findMatches("compte account").size());
-  }
-
-  @Test
   public void findMatches_literalPluralWinsOverSingularFallback() {
     GlossaryTrie trie = new GlossaryTrie();
-    trie.addTerm(term(1, "widget", false), "en");
+    trie.addTerm(term(1, "widget", false));
     GlossaryTerm widgets = term(2, "widgets", false);
-    trie.addTerm(widgets, "en");
+    trie.addTerm(widgets);
 
     assertEquals(
         List.of(new MatchedGlossaryTerm(widgets, MatchType.CASE_INSENSITIVE, 0, 7, "WIDGETS")),
@@ -136,7 +125,7 @@ public class GlossaryServiceTest {
   public void findMatches_pluralPhraseAcrossInlineTagsKeepsOriginalOffsets() {
     GlossaryTrie trie = new GlossaryTrie();
     GlossaryTerm term = term(1, "service account", false);
-    trie.addTerm(term, "en");
+    trie.addTerm(term);
     String source = "Use service <b>accounts</b> now";
 
     assertEquals(
@@ -149,37 +138,6 @@ public class GlossaryServiceTest {
                 "service <b>accounts")),
         trie.findMatches(source));
     assertNoMatch(trie, "service<br/>accounts <span title=\"service accounts\">none</span>");
-  }
-
-  @Test
-  public void loadedGlossaryUsesSourceLocaleForPluralFallbackRegardlessOfTargetLocale() {
-    TextUnitSearcher searcher = mock(TextUnitSearcher.class);
-    GlossaryRepository repository = mock(GlossaryRepository.class);
-    GlossaryStorageService storage = mock(GlossaryStorageService.class);
-    GlossaryService service =
-        glossaryService(searcher, repository, storage, new SimpleMeterRegistry());
-    Glossary glossary = glossary(201L, "Terms", "terms-glossary");
-    com.box.l10n.mojito.entity.Locale sourceLocale = new com.box.l10n.mojito.entity.Locale();
-    sourceLocale.setBcp47Tag("en");
-    glossary.getBackingRepository().setSourceLocale(sourceLocale);
-    when(repository.findEnabledByRepositoryId(77L)).thenReturn(List.of(glossary));
-    when(storage.ensureCanonicalAsset(glossary)).thenReturn(asset(301L));
-    when(searcher.search(any(TextUnitSearcherParameters.class)))
-        .thenReturn(List.of(textUnitDTO(11L, "widget")));
-
-    assertEquals(
-        MatchType.PLURAL_CANDIDATE,
-        service
-            .findMatchesForRepositoryAndLocale(77L, null, null, "fr", "widgets", null)
-            .get(0)
-            .matchType());
-
-    sourceLocale.setBcp47Tag("fr");
-    // Use a different target locale to compile a fresh matcher for the non-English source.
-    assertTrue(
-        service
-            .findMatchesForRepositoryAndLocale(77L, null, null, "en", "widgets", null)
-            .isEmpty());
   }
 
   @Test
@@ -335,7 +293,10 @@ public class GlossaryServiceTest {
     trie.addTerm(term(1, "Start trial", false));
 
     assertNoMatch(trie, "re<link>Start</link> trial");
-    assertNoMatch(trie, "<link>Start trial</link>s");
+    assertNoMatch(trie, "<link>Start trial</link>ist");
+    assertEquals(
+        MatchType.PLURAL_CANDIDATE,
+        trie.findMatches("<link>Start trial</link>s").getFirst().matchType());
     assertMatches(trie, "<link>Start trial</link>.");
     assertMatches(trie, "Sta<strong>rt</strong> trial");
   }
@@ -1038,6 +999,7 @@ public class GlossaryServiceTest {
 
     GlossaryTrie trie = glossaryService.loadGlossaryTrieForLocale("legacy-glossary", "he");
 
+    verify(glossaryService.repositoryRepository, never()).findByName("legacy-glossary");
     GlossaryTerm term = trie.findMatches("Create").getFirst().glossaryTerm();
     assertEquals("יצירה", term.target());
     assertEquals("Hebrew translation comment", term.targetComment());
@@ -1063,11 +1025,12 @@ public class GlossaryServiceTest {
             new SimpleMeterRegistry(),
             new GlossaryCacheConfigurationProperties());
     Glossary glossary = glossary(201L, "Core", "core-glossary");
-    com.box.l10n.mojito.entity.Locale sourceLocale = locale(1L, "en-US");
+    com.box.l10n.mojito.entity.Locale sourceLocale = mock(com.box.l10n.mojito.entity.Locale.class);
+    when(sourceLocale.getId()).thenReturn(1L);
     com.box.l10n.mojito.entity.Locale targetLocale = locale(2L, "fr-FR");
     glossary.getBackingRepository().setSourceLocale(sourceLocale);
-    TextUnitDTO sourceTextUnit = usedTextUnitDTO(11L, "Settings");
-    TextUnitDTO targetTextUnit = usedTextUnitDTO(11L, "Settings");
+    TextUnitDTO sourceTextUnit = usedTextUnitDTO(11L, "Setting");
+    TextUnitDTO targetTextUnit = usedTextUnitDTO(11L, "Setting");
     targetTextUnit.setTarget("Paramètres");
     targetTextUnit.setIncludedInLocalizedFile(true);
     TextUnitDTO unusedTextUnit = textUnitDTO(12L, "Removed term");
@@ -1086,7 +1049,9 @@ public class GlossaryServiceTest {
 
     List<MatchedGlossaryTerm> matches = glossaryTrie.findMatches("Open Settings");
     assertEquals(1, matches.size());
+    assertEquals(MatchType.PLURAL_CANDIDATE, matches.get(0).matchType());
     assertEquals("Paramètres", matches.get(0).glossaryTerm().target());
+    verify(sourceLocale, never()).getBcp47Tag();
     assertTrue(glossaryTrie.findMatches("Removed term").isEmpty());
     verify(textUnitDTOsCacheService)
         .getTextUnitDTOsForAssetAndLocale(301L, 1L, true, UpdateType.ALWAYS);

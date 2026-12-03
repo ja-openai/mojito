@@ -243,15 +243,13 @@ Current matching is lexical:
 
 - exact / case-sensitive behavior when requested
 - case-insensitive matching
-- English-source glossaries also try a deliberately oversimplified trailing-`s`
-  plural fallback (for example, `widget` matches `widgets`). This quick win only
-  considers a final ASCII word with at least two letters before the `s`, skips
-  endings `ss`/`us`/`is`, and retains word boundaries and term case sensitivity.
-  Literal matches for the same span take precedence. Results carry
-  `PLURAL_CANDIDATE`, the canonical term, and the full plural span; AI review is
-  told that this is a heuristic requiring contextual judgment. This does not
-  handle irregular plurals or `-ies`, and can still confuse `news` with `new`.
-  Non-English or unknown source locales retain literal matching.
+- All glossaries try a simple trailing-`s` match, such as `widget` in `widgets`.
+  The final word must contain at least two ASCII letters before the `s`. The
+  matcher skips `ss`/`us`/`is` endings and respects word boundaries and case
+  sensitivity. Literal matches for the same span take precedence. AI review
+  receives the canonical term, the full plural span, and the `PLURAL_CANDIDATE`
+  label so it can judge the match in context. The rule can match `new` in `news`
+  and misses irregular plurals and `-ies` forms.
 - matched spans and matched text are carried in the result
 - inline tag syntax is ignored when matching visible source text, so a term such
   as `Start trial` also matches `Start <link>trial</link>`; tag names and attribute

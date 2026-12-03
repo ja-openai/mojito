@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
 
 public class CharTrie<T extends CharTrie.Term> {
 
@@ -39,10 +38,14 @@ public class CharTrie<T extends CharTrie.Term> {
   }
 
   public List<Match<T>> findMatches(String text) {
-    return findMatches(text, term -> false);
+    return findMatches(text, false);
   }
 
-  List<Match<T>> findMatches(String text, Predicate<T> allowEnglishPlural) {
+  List<Match<T>> findGlossaryMatches(String text) {
+    return findMatches(text, true);
+  }
+
+  private List<Match<T>> findMatches(String text, boolean includeSimplePlurals) {
     List<Match<T>> matches = new ArrayList<>();
     String originalText = text;
     if (!caseSensitive) {
@@ -56,16 +59,15 @@ public class CharTrie<T extends CharTrie.Term> {
         if (cur == null) break;
         if (!cur.terms().isEmpty()) {
           boolean exact = isBoundaryMatch(originalText, i, j + 1);
-          boolean plural = !exact && isEnglishPluralMatch(originalText, i, j + 1);
+          boolean plural =
+              !exact && includeSimplePlurals && isEnglishPluralMatch(originalText, i, j + 1);
           if (!exact && !plural) {
             continue;
           }
           int endIndex = j + (plural ? 2 : 1);
           String matchedText = originalText.substring(i, endIndex);
           for (T term : cur.terms()) {
-            if (exact || allowEnglishPlural.test(term)) {
-              matches.add(new Match<>(term, i, endIndex, matchedText));
-            }
+            matches.add(new Match<>(term, i, endIndex, matchedText));
           }
         }
       }
