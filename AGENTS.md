@@ -7,6 +7,7 @@ Purpose
   to rediscover it on every task.
 
 General Guidance
+- Follow the [development guidelines](dev-docs/development-guidelines.md) for implementation and review.
 - Default to minimal, purposeful changes; avoid gratuitous complexity.
 - Prefer existing Mojito patterns over new abstractions. Read nearby code before
   editing shared services, controllers, or frontend page patterns.

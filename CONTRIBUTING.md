@@ -9,7 +9,7 @@ the React/Vite frontend, tests, and optional Codex-assisted setup.
 
 1. Open an issue or discuss substantial changes with the maintainers first.
 2. Create a focused branch from the current default branch.
-3. Follow the repository conventions in [`AGENTS.md`](AGENTS.md).
+3. Follow the [development guidelines](dev-docs/development-guidelines.md) and the repository conventions in [`AGENTS.md`](AGENTS.md).
 4. Add or update tests that cover your change.
 5. Run the relevant Java and frontend checks before opening a pull request.
 6. Explain the change, its motivation, and its verification in the pull request.
