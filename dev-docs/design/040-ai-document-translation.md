@@ -395,10 +395,11 @@ and output allowance still have separate costs and limits. Optional integrity
 repair retains the bounded document JSON but appends candidate/error data
 separately; the limit is not a cap on the complete repair request.
 
-Keep complete selected units. Partition an oversized selection into bounded
-requests; fail an individually oversized selected unit explicitly rather than
-silently truncating its source, target, or instructions. Apply the selection
-policy above to the remaining budget and restore original order wherever that
+If a selected unit exceeds the limit on its own, omit its optional usage
+locations from the request. Those locations still guide the choice of nearby
+reference strings. Partition oversized groups into bounded requests and fail
+explicitly if a selected unit still exceeds the limit. Keep its source, target,
+and instructions intact. Apply the selection policy above to the remaining budget and restore original order wherever that
 order is established. Preserve verified structure metadata and file occurrences
 on retained units; deterministic ordering of unknown-position rows is not reading
 order.

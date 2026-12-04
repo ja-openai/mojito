@@ -130,6 +130,31 @@ public class AiTranslateDocumentRequestTest {
   }
 
   @Test
+  public void oversizedUsageListStillProvidesSameFileContextForSelectedText() {
+    String path = "views/greeting.xml";
+    var occurrences = new ArrayList<AiTranslateDocumentContextProvider.Occurrence>();
+    for (int line = 1; line <= 1_000; line++) {
+      occurrences.add(new AiTranslateDocumentContextProvider.Occurrence(path, line, 1));
+    }
+    Unit greeting =
+        new Unit(1L, -1, null, "Hello", null, null, "missing", null, occurrences, false);
+    Unit neighbor = located(2, "Welcome", path, 1_001, 1);
+    Unit unrelated = located(3, "x".repeat(32_768), "other.xml", 1, 1);
+    Snapshot snapshot =
+        new Snapshot(
+            10L, 20L, "SOURCE_USAGES", List.of(greeting, neighbor, unrelated), 3, true, 30L, null);
+
+    var request = builder.build("fr", snapshot, List.of(selected(greeting))).getFirst();
+
+    assertThat(request.selectedTextUnitIds()).containsExactly(1L);
+    assertThat(request.document().units())
+        .extracting(AiTranslateDocumentRequest.Unit::source)
+        .containsExactly("Hello", "Welcome");
+    assertThat(request.document().units().getFirst().occurrences()).isEmpty();
+    assertThat(bytes(request)).isLessThanOrEqualTo(AiTranslateDocumentRequest.MAX_INPUT_BYTES);
+  }
+
+  @Test
   public void unavailableInventoryDoesNotPretendSelectedTextIsWholeAsset() {
     Unit selected = unit(99, -1, "Selected", null);
     Snapshot unavailable = new Snapshot(10L, 20L, "UNKNOWN", List.of(), -1, false, null, null);
