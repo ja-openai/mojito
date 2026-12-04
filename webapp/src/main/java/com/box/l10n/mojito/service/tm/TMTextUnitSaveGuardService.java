@@ -16,15 +16,17 @@ import org.springframework.web.server.ResponseStatusException;
 /** Keeps an editor's exact current-target comparison and write under one parent/current lock. */
 @Service
 public class TMTextUnitSaveGuardService {
-  private final UserService users;
+  private final UserService userService;
   private final EntityManager entityManager;
-  private final TMTextUnitCurrentVariantRepository currents;
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
 
   public TMTextUnitSaveGuardService(
-      UserService users, EntityManager entityManager, TMTextUnitCurrentVariantRepository currents) {
-    this.users = users;
+      UserService userService,
+      EntityManager entityManager,
+      TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository) {
+    this.userService = userService;
     this.entityManager = entityManager;
-    this.currents = currents;
+    this.tmTextUnitCurrentVariantRepository = tmTextUnitCurrentVariantRepository;
   }
 
   // TextUnitWS supplies READ_COMMITTED, so a waiter sees the preceding writer's committed target.
@@ -38,7 +40,7 @@ public class TMTextUnitSaveGuardService {
         || (expectedVariantId != null && expectedVariantId <= 0)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid translation baseline");
     }
-    users.checkUserCanEditLocale(localeId);
+    userService.checkUserCanEditLocale(localeId);
     // A missing current row cannot be locked. All guarded first saves and generated candidates
     // therefore lock the text-unit parent first, including before checking an absent baseline.
     var unit = entityManager.find(TMTextUnit.class, unitId, LockModeType.PESSIMISTIC_WRITE);
@@ -46,7 +48,8 @@ public class TMTextUnitSaveGuardService {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Text unit not found");
     }
     entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    var current = currents.findForUpdateByLocaleIdAndTmTextUnitId(localeId, unitId);
+    var current =
+        tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(localeId, unitId);
     if (current != null) entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
     Long currentVariantId =
         current == null || current.getTmTextUnitVariant() == null

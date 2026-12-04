@@ -18,19 +18,19 @@ import org.springframework.web.server.ResponseStatusException;
 /** Shared incident identity for REST/MCP reports and routed agent findings. */
 @Service
 public class TranslationIncidentIntakeService {
-  private final TranslationIncidentRepository incidents;
-  private final AgentReviewStateService reviewedStates;
-  private final TMTextUnitCurrentVariantRepository currentVariants;
+  private final TranslationIncidentRepository translationIncidentRepository;
+  private final AgentReviewStateService agentReviewStateService;
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
   private final EntityManager entityManager;
 
   public TranslationIncidentIntakeService(
-      TranslationIncidentRepository incidents,
-      AgentReviewStateService reviewedStates,
-      TMTextUnitCurrentVariantRepository currentVariants,
+      TranslationIncidentRepository translationIncidentRepository,
+      AgentReviewStateService agentReviewStateService,
+      TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository,
       EntityManager entityManager) {
-    this.incidents = incidents;
-    this.reviewedStates = reviewedStates;
-    this.currentVariants = currentVariants;
+    this.translationIncidentRepository = translationIncidentRepository;
+    this.agentReviewStateService = agentReviewStateService;
+    this.tmTextUnitCurrentVariantRepository = tmTextUnitCurrentVariantRepository;
     this.entityManager = entityManager;
   }
 
@@ -50,7 +50,7 @@ public class TranslationIncidentIntakeService {
         throw new ResponseStatusException(HttpStatus.CONFLICT, "Reported string no longer exists");
       entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
       var currentRow =
-          currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(
+          tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
               incident.getResolvedLocaleId(), unit.getId());
       if (currentRow != null) entityManager.refresh(currentRow, LockModeType.PESSIMISTIC_WRITE);
       TMTextUnitVariant current = currentRow == null ? null : currentRow.getTmTextUnitVariant();
@@ -80,7 +80,8 @@ public class TranslationIncidentIntakeService {
       incident.setSelectedTmTextUnitCurrentVariantId(
           currentRow == null ? null : currentRow.getId());
       String state = state(incident);
-      if (reviewedStates.isReviewed(incident.getReviewTeamId(), incident.getReviewType(), state)) {
+      if (agentReviewStateService.isReviewed(
+          incident.getReviewTeamId(), incident.getReviewType(), state)) {
         throw new ResponseStatusException(
             HttpStatus.CONFLICT,
             "This exact translation has already been reviewed by this team. Use Review again for an"
@@ -117,7 +118,7 @@ public class TranslationIncidentIntakeService {
 
   private TranslationIncident findLegacyPending(TranslationIncident incoming) {
     for (TranslationIncident candidate :
-        incidents.findRecentOpenForString(
+        translationIncidentRepository.findRecentOpenForString(
             incoming.getSelectedTmTextUnitId(),
             incoming.getResolvedLocaleId(),
             org.springframework.data.domain.PageRequest.of(0, 100))) {
@@ -148,7 +149,7 @@ public class TranslationIncidentIntakeService {
   public TranslationIncident saveOrReuse(TranslationIncident incident) {
     if (incident.getActiveIntakeFingerprint() != null) {
       TranslationIncident existing =
-          incidents
+          translationIncidentRepository
               .findByActiveIntakeFingerprint(incident.getActiveIntakeFingerprint())
               .orElse(null);
       if (existing != null) return existing;
@@ -157,7 +158,7 @@ public class TranslationIncidentIntakeService {
         if (legacy != null) return legacy;
       }
     }
-    return incidents.save(incident);
+    return translationIncidentRepository.save(incident);
   }
 
   public static String state(TranslationIncident incident) {

@@ -33,24 +33,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class GuardedTranslationCorrectionTransactionService {
 
   private final ReviewProjectTextUnitRepository reviewProjectTextUnitRepository;
-  private final TMTextUnitCurrentVariantRepository currentVariantRepository;
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
   private final UserRepository userRepository;
   private final TMService tmService;
-  private final TMTextUnitIntegrityCheckService integrityCheckService;
+  private final TMTextUnitIntegrityCheckService tmTextUnitIntegrityCheckService;
   private final EntityManager entityManager;
 
   public GuardedTranslationCorrectionTransactionService(
       ReviewProjectTextUnitRepository reviewProjectTextUnitRepository,
-      TMTextUnitCurrentVariantRepository currentVariantRepository,
+      TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository,
       UserRepository userRepository,
       TMService tmService,
-      TMTextUnitIntegrityCheckService integrityCheckService,
+      TMTextUnitIntegrityCheckService tmTextUnitIntegrityCheckService,
       EntityManager entityManager) {
     this.reviewProjectTextUnitRepository = Objects.requireNonNull(reviewProjectTextUnitRepository);
-    this.currentVariantRepository = Objects.requireNonNull(currentVariantRepository);
+    this.tmTextUnitCurrentVariantRepository =
+        Objects.requireNonNull(tmTextUnitCurrentVariantRepository);
     this.userRepository = Objects.requireNonNull(userRepository);
     this.tmService = Objects.requireNonNull(tmService);
-    this.integrityCheckService = Objects.requireNonNull(integrityCheckService);
+    this.tmTextUnitIntegrityCheckService = Objects.requireNonNull(tmTextUnitIntegrityCheckService);
     this.entityManager = Objects.requireNonNull(entityManager);
   }
 
@@ -103,7 +104,7 @@ public class GuardedTranslationCorrectionTransactionService {
     // Match review saves: the stable parent precedes the current-translation lock.
     entityManager.lock(tmTextUnit, LockModeType.PESSIMISTIC_WRITE);
     TMTextUnitCurrentVariant current =
-        currentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
+        tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
             locale.getId(), tmTextUnit.getId());
     if (current == null || current.getTmTextUnitVariant() == null) {
       return conflict(
@@ -155,7 +156,7 @@ public class GuardedTranslationCorrectionTransactionService {
 
     // Reattach the locked current row after clearing the initial identity snapshot.
     current =
-        currentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
+        tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
             locale.getId(), tmTextUnit.getId());
     if (current == null || current.getTmTextUnitVariant() == null) {
       return conflict(
@@ -190,7 +191,7 @@ public class GuardedTranslationCorrectionTransactionService {
           "Replacement would not change the stored target");
     }
     try {
-      integrityCheckService.checkTMTextUnitIntegrityForLocale(
+      tmTextUnitIntegrityCheckService.checkTMTextUnitIntegrityForLocale(
           tmTextUnit.getId(), normalizedReplacement, locale.getBcp47Tag());
     } catch (IntegrityCheckException exception) {
       throw new CorrectionExecutionException(
@@ -356,7 +357,8 @@ public class GuardedTranslationCorrectionTransactionService {
             .findGuardedCorrectionIdentityForUpdateById(reviewProjectTextUnitId)
             .orElse(null);
     TMTextUnitCurrentVariant current =
-        currentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(localeId, tmTextUnitId);
+        tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
+            localeId, tmTextUnitId);
     if (textUnit == null
         || textUnit.getReviewProject() == null
         || textUnit.getReviewProject().getLocale() == null

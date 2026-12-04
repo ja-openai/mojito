@@ -32,17 +32,18 @@ public class BadTranslationMutationService {
   private final TMService tmService;
   private final TMTextUnitVariantCommentService tmTextUnitVariantCommentService;
   private final EntityManager entityManager;
-  private final TMTextUnitCurrentVariantRepository currentVariants;
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
 
   public BadTranslationMutationService(
       TMService tmService,
       TMTextUnitVariantCommentService tmTextUnitVariantCommentService,
       EntityManager entityManager,
-      TMTextUnitCurrentVariantRepository currentVariants) {
+      TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository) {
     this.tmService = Objects.requireNonNull(tmService);
     this.tmTextUnitVariantCommentService = Objects.requireNonNull(tmTextUnitVariantCommentService);
     this.entityManager = Objects.requireNonNull(entityManager);
-    this.currentVariants = Objects.requireNonNull(currentVariants);
+    this.tmTextUnitCurrentVariantRepository =
+        Objects.requireNonNull(tmTextUnitCurrentVariantRepository);
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
@@ -67,7 +68,7 @@ public class BadTranslationMutationService {
     }
     entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
     var current =
-        currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(
+        tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
             locale.id(), candidate.tmTextUnitId());
     if (current == null) {
       throw staleCandidate();

@@ -64,18 +64,23 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
   @Autowired private LocaleService localeService;
   @Autowired private ReviewProjectRepository reviewProjectRepository;
   @Autowired private ReviewProjectTextUnitRepository reviewProjectTextUnitRepository;
-  @Autowired private TMTextUnitCurrentVariantRepository currentVariantRepository;
-  @Autowired private TMTextUnitVariantRepository variantRepository;
+  @Autowired private TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
+  @Autowired private TMTextUnitVariantRepository tmTextUnitVariantRepository;
   @Autowired private UserService userService;
   @Autowired private UserRepository userRepository;
-  @Autowired private PlatformTransactionManager transactionManager;
-  @Autowired private GuardedTranslationCorrectionTransactionService transactionService;
+  @Autowired private PlatformTransactionManager platformTransactionManager;
+
+  @Autowired
+  private GuardedTranslationCorrectionTransactionService
+      guardedTranslationCorrectionTransactionService;
 
   @Test
   public void appliesAndVerifiesTheDurablyStoredCurrentVariant() throws Exception {
     Fixture fixture = createFixture();
 
-    ItemResult result = transactionService.apply(0, fixture.correction(), fixture.operatorUserId());
+    ItemResult result =
+        guardedTranslationCorrectionTransactionService.apply(
+            0, fixture.correction(), fixture.operatorUserId());
 
     assertThat(result.outcome()).isEqualTo(Outcome.APPLIED);
     assertThat(result.stored().target()).isEqualTo(CORRECTION_TARGET);
@@ -83,7 +88,7 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
     assertThat(result.verification().verified()).isTrue();
 
     TMTextUnitCurrentVariant stored =
-        currentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
+        tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
             fixture.localeId(), fixture.tmTextUnitId());
     assertThat(stored.getId()).isEqualTo(result.stored().currentVariantRowId());
     assertThat(stored.getTmTextUnitVariant().getId()).isEqualTo(result.stored().variantId());
@@ -97,21 +102,23 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
       throws Exception {
     Fixture fixture = createSourceLocaleFixture();
 
-    ItemResult result = transactionService.apply(0, fixture.correction(), fixture.operatorUserId());
+    ItemResult result =
+        guardedTranslationCorrectionTransactionService.apply(
+            0, fixture.correction(), fixture.operatorUserId());
 
     assertThat(result.outcome()).isEqualTo(Outcome.CONFLICT);
     assertThat(result.code()).isEqualTo("SOURCE_LOCALE_CORRECTION_FORBIDDEN");
     assertThat(result.stored()).isNull();
 
     TMTextUnitCurrentVariant stored =
-        currentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
+        tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
             fixture.localeId(), fixture.tmTextUnitId());
     assertThat(stored.getTmTextUnitVariant().getId())
         .isEqualTo(fixture.correction().expectedCurrentVariantId());
     assertThat(stored.getTmTextUnitVariant().getContent())
         .isEqualTo(fixture.correction().expectedOldTarget());
     assertThat(
-            variantRepository.findAllByTmTextUnit_IdAndLocale_IdOrderByCreatedDateDesc(
+            tmTextUnitVariantRepository.findAllByTmTextUnit_IdAndLocale_IdOrderByCreatedDateDesc(
                 fixture.tmTextUnitId(), fixture.localeId()))
         .extracting(TMTextUnitVariant::getContent)
         .doesNotContain(SOURCE_CORRECTION_TARGET);
@@ -125,20 +132,21 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
       Fixture fixture = createTerminologyFixture(type);
 
       ItemResult result =
-          transactionService.apply(0, fixture.correction(), fixture.operatorUserId());
+          guardedTranslationCorrectionTransactionService.apply(
+              0, fixture.correction(), fixture.operatorUserId());
 
       assertThat(result.outcome()).as(type.name()).isEqualTo(Outcome.CONFLICT);
       assertThat(result.code()).isEqualTo("UNSUPPORTED_REVIEW_PROJECT_TYPE");
       assertThat(result.stored()).isNull();
 
       TMTextUnitCurrentVariant stored =
-          currentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
+          tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
               fixture.localeId(), fixture.tmTextUnitId());
       assertThat(stored.getTmTextUnitVariant().getId())
           .isEqualTo(fixture.correction().expectedCurrentVariantId());
       assertThat(stored.getTmTextUnitVariant().getContent()).isEqualTo(OLD_TARGET);
       assertThat(
-              variantRepository.findAllByTmTextUnit_IdAndLocale_IdOrderByCreatedDateDesc(
+              tmTextUnitVariantRepository.findAllByTmTextUnit_IdAndLocale_IdOrderByCreatedDateDesc(
                   fixture.tmTextUnitId(), fixture.localeId()))
           .extracting(TMTextUnitVariant::getContent)
           .doesNotContain(CORRECTION_TARGET);
@@ -167,8 +175,9 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
                                 entityManager.find(TMTextUnit.class, fixture.tmTextUnitId()),
                                 LockModeType.PESSIMISTIC_WRITE);
                             TMTextUnitCurrentVariant locked =
-                                currentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
-                                    fixture.localeId(), fixture.tmTextUnitId());
+                                tmTextUnitCurrentVariantRepository
+                                    .findForUpdateByLocaleIdAndTmTextUnitId(
+                                        fixture.localeId(), fixture.tmTextUnitId());
                             writerLockHeld.countDown();
                             await(releaseWriter);
 
@@ -199,7 +208,8 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
           executor.submit(
               () -> {
                 correctionStarted.countDown();
-                return transactionService.apply(0, fixture.correction(), fixture.operatorUserId());
+                return guardedTranslationCorrectionTransactionService.apply(
+                    0, fixture.correction(), fixture.operatorUserId());
               });
       assertThat(correctionStarted.await(5, SECONDS)).isTrue();
 
@@ -218,12 +228,12 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
       assertThat(result.verification().verified()).isFalse();
 
       TMTextUnitCurrentVariant stored =
-          currentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
+          tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
               fixture.localeId(), fixture.tmTextUnitId());
       assertThat(stored.getTmTextUnitVariant().getId()).isEqualTo(writerVariantId);
       assertThat(stored.getTmTextUnitVariant().getContent()).isEqualTo(NEWER_TRANSLATOR_TARGET);
       assertThat(
-              variantRepository.findAllByTmTextUnit_IdAndLocale_IdOrderByCreatedDateDesc(
+              tmTextUnitVariantRepository.findAllByTmTextUnit_IdAndLocale_IdOrderByCreatedDateDesc(
                   fixture.tmTextUnitId(), fixture.localeId()))
           .extracting(TMTextUnitVariant::getContent)
           .doesNotContain(CORRECTION_TARGET);
@@ -272,7 +282,8 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
           executor.submit(
               () -> {
                 correctionStarted.countDown();
-                return transactionService.apply(0, fixture.correction(), fixture.operatorUserId());
+                return guardedTranslationCorrectionTransactionService.apply(
+                    0, fixture.correction(), fixture.operatorUserId());
               });
       assertThat(correctionStarted.await(5, SECONDS)).isTrue();
 
@@ -290,11 +301,11 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
           .isEqualTo(renamed);
 
       TMTextUnitCurrentVariant stored =
-          currentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
+          tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
               fixture.localeId(), fixture.tmTextUnitId());
       assertThat(stored.getTmTextUnitVariant().getContent()).isEqualTo(OLD_TARGET);
       assertThat(
-              variantRepository.findAllByTmTextUnit_IdAndLocale_IdOrderByCreatedDateDesc(
+              tmTextUnitVariantRepository.findAllByTmTextUnit_IdAndLocale_IdOrderByCreatedDateDesc(
                   fixture.tmTextUnitId(), fixture.localeId()))
           .extracting(TMTextUnitVariant::getContent)
           .doesNotContain(CORRECTION_TARGET);
@@ -340,7 +351,7 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
     String replacementTarget;
     if (useSourceLocale) {
       oldVariant =
-          currentVariantRepository
+          tmTextUnitCurrentVariantRepository
               .findByLocale_IdAndTmTextUnit_Id(locale.getId(), textUnit.getId())
               .getTmTextUnitVariant();
       expectedOldTarget = textUnit.getContent();
@@ -392,7 +403,7 @@ public class GuardedTranslationCorrectionTransactionServiceDbTest extends Servic
   }
 
   private TransactionTemplate requiresNewTransaction() {
-    TransactionTemplate template = new TransactionTemplate(transactionManager);
+    TransactionTemplate template = new TransactionTemplate(platformTransactionManager);
     template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     return template;
   }

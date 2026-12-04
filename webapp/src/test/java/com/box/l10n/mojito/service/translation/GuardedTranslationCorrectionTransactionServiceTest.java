@@ -44,7 +44,9 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
     Fixture fixture = new Fixture();
     Correction correction = fixture.correction("ancien", "cafe\u0301");
 
-    ItemResult result = fixture.service.apply(4, correction, fixture.operator.getId());
+    ItemResult result =
+        fixture.guardedTranslationCorrectionTransactionService.apply(
+            4, correction, fixture.operator.getId());
 
     assertThat(result.index()).isEqualTo(4);
     assertThat(result.outcome()).isEqualTo(Outcome.APPLIED);
@@ -55,7 +57,7 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
     assertThat(result.verification().verified()).isTrue();
     assertThat(result.stored().includedInLocalizedFile()).isFalse();
 
-    verify(fixture.integrityCheckService)
+    verify(fixture.tmTextUnitIntegrityCheckService)
         .checkTMTextUnitIntegrityForLocale(fixture.textUnit.getId(), "caf\u00e9", "fr-FR");
     verify(fixture.tmService)
         .addTMTextUnitCurrentVariantWithResult(
@@ -72,7 +74,7 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
             eq(fixture.operator));
     verify(fixture.entityManager).flush();
     verify(fixture.entityManager, times(2)).clear();
-    verify(fixture.currentVariantRepository, times(3))
+    verify(fixture.tmTextUnitCurrentVariantRepository, times(3))
         .findForUpdateByLocaleIdAndTmTextUnitId(fixture.locale.getId(), fixture.textUnit.getId());
   }
 
@@ -81,12 +83,16 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
     Fixture fixture = new Fixture();
     fixture.repository.setSourceLocale(fixture.locale);
 
-    ItemResult result = fixture.service.apply(0, fixture.correction("ancien", "caf\u00e9"), 9L);
+    ItemResult result =
+        fixture.guardedTranslationCorrectionTransactionService.apply(
+            0, fixture.correction("ancien", "caf\u00e9"), 9L);
 
     assertThat(result.outcome()).isEqualTo(Outcome.CONFLICT);
     assertThat(result.code()).isEqualTo("SOURCE_LOCALE_CORRECTION_FORBIDDEN");
     verifyNoInteractions(
-        fixture.currentVariantRepository, fixture.integrityCheckService, fixture.tmService);
+        fixture.tmTextUnitCurrentVariantRepository,
+        fixture.tmTextUnitIntegrityCheckService,
+        fixture.tmService);
   }
 
   @Test
@@ -99,12 +105,16 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
       Fixture fixture = new Fixture();
       fixture.reviewProject.setType(type);
 
-      ItemResult result = fixture.service.apply(0, fixture.correction("ancien", "caf\u00e9"), 9L);
+      ItemResult result =
+          fixture.guardedTranslationCorrectionTransactionService.apply(
+              0, fixture.correction("ancien", "caf\u00e9"), 9L);
 
       assertThat(result.outcome()).as(type.name()).isEqualTo(Outcome.CONFLICT);
       assertThat(result.code()).isEqualTo("UNSUPPORTED_REVIEW_PROJECT_TYPE");
       verifyNoInteractions(
-          fixture.currentVariantRepository, fixture.integrityCheckService, fixture.tmService);
+          fixture.tmTextUnitCurrentVariantRepository,
+          fixture.tmTextUnitIntegrityCheckService,
+          fixture.tmService);
     }
   }
 
@@ -119,7 +129,9 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
       Fixture fixture = new Fixture();
       fixture.reviewProject.setType(type);
 
-      ItemResult result = fixture.service.apply(0, fixture.correction("ancien", "cafe\u0301"), 9L);
+      ItemResult result =
+          fixture.guardedTranslationCorrectionTransactionService.apply(
+              0, fixture.correction("ancien", "cafe\u0301"), 9L);
 
       assertThat(result.outcome()).as(type.name()).isEqualTo(Outcome.APPLIED);
     }
@@ -155,7 +167,9 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
 
     for (TestCase testCase : cases) {
       Fixture fixture = new Fixture();
-      ItemResult result = fixture.service.apply(0, testCase.correction(), 9L);
+      ItemResult result =
+          fixture.guardedTranslationCorrectionTransactionService.apply(
+              0, testCase.correction(), 9L);
       assertThat(result.outcome()).as(testCase.expectedCode()).isEqualTo(Outcome.CONFLICT);
       assertThat(result.code()).isEqualTo(testCase.expectedCode());
       verifyNoInteractions(fixture.reviewProjectTextUnitRepository, fixture.tmService);
@@ -167,7 +181,8 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
     Fixture fixture = new Fixture();
     Correction correction = new Correction(2L, 3L, 1L, "repo", "fr-FR", 6L, 10L, "old", null);
 
-    ItemResult result = fixture.service.apply(0, correction, 9L);
+    ItemResult result =
+        fixture.guardedTranslationCorrectionTransactionService.apply(0, correction, 9L);
 
     assertThat(result.outcome()).isEqualTo(Outcome.ERROR);
     assertThat(result.code()).isEqualTo("MISSING_REPLACEMENT_TARGET");
@@ -205,7 +220,9 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
 
     for (TestCase testCase : cases) {
       Fixture fixture = new Fixture();
-      ItemResult result = fixture.service.apply(0, testCase.correction(), 9L);
+      ItemResult result =
+          fixture.guardedTranslationCorrectionTransactionService.apply(
+              0, testCase.correction(), 9L);
       assertThat(result.outcome()).as(testCase.expectedCode()).isEqualTo(Outcome.CONFLICT);
       assertThat(result.code()).isEqualTo(testCase.expectedCode());
       verify(fixture.tmService, never())
@@ -246,12 +263,14 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
             fixture.reviewProjectTextUnit.getId()))
         .thenReturn(Optional.of(reloadedReviewTextUnit));
 
-    ItemResult result = fixture.service.apply(0, fixture.correction("ancien", "replacement"), 9L);
+    ItemResult result =
+        fixture.guardedTranslationCorrectionTransactionService.apply(
+            0, fixture.correction("ancien", "replacement"), 9L);
 
     assertThat(result.outcome()).isEqualTo(Outcome.CONFLICT);
     assertThat(result.code()).isEqualTo("REPOSITORY_NAME_MISMATCH");
     verify(fixture.entityManager).clear();
-    verifyNoInteractions(fixture.integrityCheckService, fixture.tmService);
+    verifyNoInteractions(fixture.tmTextUnitIntegrityCheckService, fixture.tmService);
   }
 
   @Test
@@ -260,11 +279,12 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
     fixture.previousVariant.setContent("caf\u00e9");
     Correction correction = fixture.correction("cafe\u0301", "corrected");
 
-    ItemResult result = fixture.service.apply(0, correction, 9L);
+    ItemResult result =
+        fixture.guardedTranslationCorrectionTransactionService.apply(0, correction, 9L);
 
     assertThat(result.outcome()).isEqualTo(Outcome.CONFLICT);
     assertThat(result.code()).isEqualTo("EXPECTED_OLD_TARGET_MISMATCH");
-    verifyNoInteractions(fixture.integrityCheckService, fixture.tmService);
+    verifyNoInteractions(fixture.tmTextUnitIntegrityCheckService, fixture.tmService);
   }
 
   @Test
@@ -273,22 +293,25 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
     fixture.previousVariant.setContent("caf\u00e9");
     Correction correction = fixture.correction("caf\u00e9", "cafe\u0301");
 
-    ItemResult result = fixture.service.apply(0, correction, 9L);
+    ItemResult result =
+        fixture.guardedTranslationCorrectionTransactionService.apply(0, correction, 9L);
 
     assertThat(result.outcome()).isEqualTo(Outcome.CONFLICT);
     assertThat(result.code()).isEqualTo("REPLACEMENT_NORMALIZES_TO_CURRENT_TARGET");
-    verifyNoInteractions(fixture.integrityCheckService, fixture.tmService);
+    verifyNoInteractions(fixture.tmTextUnitIntegrityCheckService, fixture.tmService);
   }
 
   @Test
   public void integrityFailureIsAWriteFreeSafeError() {
     Fixture fixture = new Fixture();
     Mockito.doThrow(new IntegrityCheckException("sensitive target details"))
-        .when(fixture.integrityCheckService)
+        .when(fixture.tmTextUnitIntegrityCheckService)
         .checkTMTextUnitIntegrityForLocale(fixture.textUnit.getId(), "replacement", "fr-FR");
 
     assertThatThrownBy(
-            () -> fixture.service.apply(0, fixture.correction("ancien", "replacement"), 9L))
+            () ->
+                fixture.guardedTranslationCorrectionTransactionService.apply(
+                    0, fixture.correction("ancien", "replacement"), 9L))
         .isInstanceOf(
             GuardedTranslationCorrectionTransactionService.CorrectionExecutionException.class)
         .hasMessage("Replacement failed translation integrity checks");
@@ -301,7 +324,9 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
     fixture.writtenVariant.setStatus(TMTextUnitVariant.Status.APPROVED);
 
     assertThatThrownBy(
-            () -> fixture.service.apply(0, fixture.correction("ancien", "caf\u00e9"), 9L))
+            () ->
+                fixture.guardedTranslationCorrectionTransactionService.apply(
+                    0, fixture.correction("ancien", "caf\u00e9"), 9L))
         .isInstanceOf(
             GuardedTranslationCorrectionTransactionService.CorrectionExecutionException.class)
         .hasMessage("Stored correction did not pass read-after-write verification");
@@ -315,11 +340,11 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
 
     private final ReviewProjectTextUnitRepository reviewProjectTextUnitRepository =
         Mockito.mock(ReviewProjectTextUnitRepository.class);
-    private final TMTextUnitCurrentVariantRepository currentVariantRepository =
+    private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository =
         Mockito.mock(TMTextUnitCurrentVariantRepository.class);
     private final UserRepository userRepository = Mockito.mock(UserRepository.class);
     private final TMService tmService = Mockito.mock(TMService.class);
-    private final TMTextUnitIntegrityCheckService integrityCheckService =
+    private final TMTextUnitIntegrityCheckService tmTextUnitIntegrityCheckService =
         Mockito.mock(TMTextUnitIntegrityCheckService.class);
     private final EntityManager entityManager = Mockito.mock(EntityManager.class);
 
@@ -337,7 +362,8 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
     private final TMTextUnitVariant writtenVariant = new TMTextUnitVariant();
     private final TMTextUnitCurrentVariant rereadCurrent = new TMTextUnitCurrentVariant();
 
-    private final GuardedTranslationCorrectionTransactionService service;
+    private final GuardedTranslationCorrectionTransactionService
+        guardedTranslationCorrectionTransactionService;
 
     private Fixture() {
       repository.setId(1L);
@@ -386,7 +412,7 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
           .thenReturn(Optional.of(reviewProjectTextUnit));
       when(reviewProjectTextUnitRepository.findGuardedCorrectionIdentityForUpdateById(3L))
           .thenReturn(Optional.of(reviewProjectTextUnit));
-      when(currentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(7L, 6L))
+      when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(7L, 6L))
           .thenReturn(current, current, rereadCurrent);
       when(userRepository.findById(9L)).thenReturn(Optional.of(operator));
       when(tmService.addTMTextUnitCurrentVariantWithResult(
@@ -403,13 +429,13 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
               eq(operator)))
           .thenReturn(new AddTMTextUnitCurrentVariantResult(true, rereadCurrent));
 
-      service =
+      guardedTranslationCorrectionTransactionService =
           new GuardedTranslationCorrectionTransactionService(
               reviewProjectTextUnitRepository,
-              currentVariantRepository,
+              tmTextUnitCurrentVariantRepository,
               userRepository,
               tmService,
-              integrityCheckService,
+              tmTextUnitIntegrityCheckService,
               entityManager);
     }
 

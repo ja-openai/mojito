@@ -31,40 +31,41 @@ import org.springframework.web.server.ResponseStatusException;
 /** Fill missing targets only, preserving human work under concurrent imports and editor saves. */
 @Service
 public class ContentTranslationCandidateService {
-  private final UserService users;
-  private final RepositoryLocaleRepository locales;
+  private final UserService userService;
+  private final RepositoryLocaleRepository repositoryLocaleRepository;
   private final EntityManager entityManager;
-  private final TMTextUnitCurrentVariantRepository currents;
-  private final ContentTranslationCandidateQueries queries;
-  private final TMTextUnitIntegrityCheckService integrity;
-  private final TMService tm;
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
+  private final ContentTranslationCandidateQueries contentTranslationCandidateQueries;
+  private final TMTextUnitIntegrityCheckService tmTextUnitIntegrityCheckService;
+  private final TMService tmService;
 
   public ContentTranslationCandidateService(
-      UserService users,
-      RepositoryLocaleRepository locales,
+      UserService userService,
+      RepositoryLocaleRepository repositoryLocaleRepository,
       EntityManager entityManager,
-      TMTextUnitCurrentVariantRepository currents,
-      ContentTranslationCandidateQueries queries,
-      TMTextUnitIntegrityCheckService integrity,
-      TMService tm) {
-    this.users = users;
-    this.locales = locales;
+      TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository,
+      ContentTranslationCandidateQueries contentTranslationCandidateQueries,
+      TMTextUnitIntegrityCheckService tmTextUnitIntegrityCheckService,
+      TMService tmService) {
+    this.userService = userService;
+    this.repositoryLocaleRepository = repositoryLocaleRepository;
     this.entityManager = entityManager;
-    this.currents = currents;
-    this.queries = queries;
-    this.integrity = integrity;
-    this.tm = tm;
+    this.tmTextUnitCurrentVariantRepository = tmTextUnitCurrentVariantRepository;
+    this.contentTranslationCandidateQueries = contentTranslationCandidateQueries;
+    this.tmTextUnitIntegrityCheckService = tmTextUnitIntegrityCheckService;
+    this.tmService = tmService;
   }
 
   @Transactional(readOnly = true)
   public ContentTranslationCandidate.Source source(Long repositoryId, Long branchId, Long assetId) {
-    if (!users.isCurrentUserAdminOrPm())
+    if (!userService.isCurrentUserAdminOrPm())
       throw new AccessDeniedException(
           "Candidate source lookup requires an administrator or project manager");
     if (!positive(repositoryId) || !positive(branchId) || !positive(assetId))
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Select a repository, branch, and content asset");
-    var source = queries.findCurrentSource(repositoryId, branchId, assetId);
+    var source =
+        contentTranslationCandidateQueries.findCurrentSource(repositoryId, branchId, assetId);
     if (source == null)
       throw new ResponseStatusException(
           HttpStatus.NOT_FOUND, "Content asset has no successful extraction on this branch");
@@ -74,12 +75,13 @@ public class ContentTranslationCandidateService {
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public ContentTranslationCandidate.Result create(
       Long repositoryId, ContentTranslationCandidate request) {
-    if (!users.isCurrentUserAdminOrPm())
+    if (!userService.isCurrentUserAdminOrPm())
       throw new AccessDeniedException(
           "Candidate import requires an administrator or project manager");
     validateRequest(repositoryId, request);
-    users.checkUserCanEditLocale(request.localeId());
-    var locale = locales.findByRepositoryIdAndLocaleId(repositoryId, request.localeId());
+    userService.checkUserCanEditLocale(request.localeId());
+    var locale =
+        repositoryLocaleRepository.findByRepositoryIdAndLocaleId(repositoryId, request.localeId());
     if (locale == null || locale.getParentLocale() == null)
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Select a configured target locale");
@@ -102,29 +104,35 @@ public class ContentTranslationCandidateService {
         || !Objects.equals(unit.getContent(), request.expectedSource()))
       throw conflict("Source identity changed; refresh candidates");
     var current =
-        currents.findForUpdateByLocaleIdAndTmTextUnitId(request.localeId(), request.tmTextUnitId());
+        tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
+            request.localeId(), request.tmTextUnitId());
     if (current != null) entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
-    if (current != null || queries.hasTargetHistory(request.tmTextUnitId(), request.localeId()))
+    if (current != null
+        || contentTranslationCandidateQueries.hasTargetHistory(
+            request.tmTextUnitId(), request.localeId()))
       throw conflict("A translation or translation history already exists; review it instead");
     var extraction =
-        queries.lockCurrentExtraction(repositoryId, request.branchId(), request.assetId());
+        contentTranslationCandidateQueries.lockCurrentExtraction(
+            repositoryId, request.branchId(), request.assetId());
     if (extraction == null
         || !Objects.equals(extraction.id(), request.expectedAssetExtractionId())
         || !Objects.equals(extraction.contentMd5(), request.expectedAssetContentMd5())
-        || !queries.containsUnit(extraction.id(), request.assetId(), request.tmTextUnitId()))
+        || !contentTranslationCandidateQueries.containsUnit(
+            extraction.id(), request.assetId(), request.tmTextUnitId()))
       throw conflict("The branch extraction changed; refresh candidates");
 
     String target = NormalizationUtils.normalize(request.target());
     validateContent(unit, target, locale.getLocale().getBcp47Tag());
     try {
       // Unlike interactive manager overrides, generated candidates always run configured checks.
-      integrity.checkTMTextUnitIntegrity(unit.getId(), target, request.localeId());
+      tmTextUnitIntegrityCheckService.checkTMTextUnitIntegrity(
+          unit.getId(), target, request.localeId());
     } catch (IntegrityCheckException exception) {
       throw new ResponseStatusException(
           HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage(), exception);
     }
     var saved =
-        tm.addTMTextUnitCurrentVariant(
+        tmService.addTMTextUnitCurrentVariant(
             unit.getId(),
             request.localeId(),
             target,

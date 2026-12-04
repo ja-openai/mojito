@@ -30,16 +30,19 @@ public class BadTranslationMutationServiceTest {
   private final TMService tmService = Mockito.mock(TMService.class);
   private final TMTextUnitVariantCommentService tmTextUnitVariantCommentService =
       Mockito.mock(TMTextUnitVariantCommentService.class);
-  private final EntityManager entities = mock(EntityManager.class);
-  private final TMTextUnitCurrentVariantRepository currents =
+  private final EntityManager entityManager = mock(EntityManager.class);
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository =
       mock(TMTextUnitCurrentVariantRepository.class);
   private final TMTextUnit unit = new TMTextUnit();
   private final TMTextUnitCurrentVariant current = new TMTextUnitCurrentVariant();
   private ThreadBoundTransactionAdvice transactionAdvice;
 
-  private final BadTranslationMutationService service =
+  private final BadTranslationMutationService badTranslationMutationService =
       new BadTranslationMutationService(
-          tmService, tmTextUnitVariantCommentService, entities, currents);
+          tmService,
+          tmTextUnitVariantCommentService,
+          entityManager,
+          tmTextUnitCurrentVariantRepository);
 
   @Before
   public void setUp() {
@@ -55,8 +58,10 @@ public class BadTranslationMutationServiceTest {
     variant.setStatus(TMTextUnitVariant.Status.APPROVED);
     variant.setIncludedInLocalizedFile(true);
     current.setTmTextUnitVariant(variant);
-    when(entities.find(TMTextUnit.class, 41L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unit);
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(7L, 41L)).thenReturn(current);
+    when(entityManager.find(TMTextUnit.class, 41L, LockModeType.PESSIMISTIC_WRITE))
+        .thenReturn(unit);
+    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(7L, 41L))
+        .thenReturn(current);
   }
 
   @After
@@ -93,7 +98,7 @@ public class BadTranslationMutationServiceTest {
         .thenReturn(auditComment);
 
     BadTranslationMutationService.RejectMutationResult result =
-        service.rejectTranslation(candidate, locale, "audit note");
+        badTranslationMutationService.rejectTranslation(candidate, locale, "audit note");
 
     assertThat(result.previousTmTextUnitCurrentVariantId()).isEqualTo(52L);
     assertThat(result.previousTmTextUnitVariantId()).isEqualTo(63L);
@@ -104,11 +109,13 @@ public class BadTranslationMutationServiceTest {
     assertThat(result.auditCommentId()).isEqualTo(1001L);
     assertThat(result.updatedCurrentVariant()).isTrue();
 
-    var order = inOrder(entities, currents, tmService);
-    order.verify(entities).find(TMTextUnit.class, 41L, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(entities).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(currents).findForUpdateByLocaleIdAndTmTextUnitId(7L, 41L);
-    order.verify(entities).refresh(current, LockModeType.PESSIMISTIC_WRITE);
+    var order = inOrder(entityManager, tmTextUnitCurrentVariantRepository, tmService);
+    order.verify(entityManager).find(TMTextUnit.class, 41L, LockModeType.PESSIMISTIC_WRITE);
+    order.verify(entityManager).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
+    order
+        .verify(tmTextUnitCurrentVariantRepository)
+        .findForUpdateByLocaleIdAndTmTextUnitId(7L, 41L);
+    order.verify(entityManager).refresh(current, LockModeType.PESSIMISTIC_WRITE);
     order
         .verify(tmService)
         .addTMTextUnitCurrentVariantWithResult(
@@ -132,7 +139,7 @@ public class BadTranslationMutationServiceTest {
               current.setTmTextUnitVariant(replacement);
               return null;
             })
-        .when(entities)
+        .when(entityManager)
         .refresh(current, LockModeType.PESSIMISTIC_WRITE);
 
     assertStale();
@@ -156,14 +163,15 @@ public class BadTranslationMutationServiceTest {
     current.setId(52L);
     current.setTmTextUnitVariant(null);
     assertStale();
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(7L, 41L)).thenReturn(null);
+    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(7L, 41L))
+        .thenReturn(null);
     assertStale();
   }
 
   private void assertStale() {
     assertThatThrownBy(
             () ->
-                service.rejectTranslation(
+                badTranslationMutationService.rejectTranslation(
                     candidate(), new BadTranslationLookupService.LocaleRef(7L, "hr"), "audit note"))
         .isInstanceOfSatisfying(
             ResponseStatusException.class,

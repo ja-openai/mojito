@@ -33,19 +33,26 @@ import org.springframework.web.server.ResponseStatusException;
 public class ContentTranslationCandidateServiceTest {
   private ThreadBoundTransactionAdvice transactionAdvice;
   private static final String SOURCE_MD5 = "0123456789abcdef0123456789abcdef";
-  private final UserService users = mock(UserService.class);
-  private final RepositoryLocaleRepository locales = mock(RepositoryLocaleRepository.class);
+  private final UserService userService = mock(UserService.class);
+  private final RepositoryLocaleRepository repositoryLocaleRepository =
+      mock(RepositoryLocaleRepository.class);
   private final EntityManager entityManager = mock(EntityManager.class);
-  private final TMTextUnitCurrentVariantRepository currents =
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository =
       mock(TMTextUnitCurrentVariantRepository.class);
-  private final ContentTranslationCandidateQueries queries =
+  private final ContentTranslationCandidateQueries contentTranslationCandidateQueries =
       mock(ContentTranslationCandidateQueries.class);
-  private final TMTextUnitIntegrityCheckService integrity =
+  private final TMTextUnitIntegrityCheckService tmTextUnitIntegrityCheckService =
       mock(TMTextUnitIntegrityCheckService.class);
-  private final TMService tm = mock(TMService.class);
-  private final ContentTranslationCandidateService service =
+  private final TMService tmService = mock(TMService.class);
+  private final ContentTranslationCandidateService contentTranslationCandidateService =
       new ContentTranslationCandidateService(
-          users, locales, entityManager, currents, queries, integrity, tm);
+          userService,
+          repositoryLocaleRepository,
+          entityManager,
+          tmTextUnitCurrentVariantRepository,
+          contentTranslationCandidateQueries,
+          tmTextUnitIntegrityCheckService,
+          tmService);
   private final TMTextUnit unit = new TMTextUnit();
   private final RepositoryLocale targetLocale = new RepositoryLocale();
 
@@ -54,7 +61,7 @@ public class ContentTranslationCandidateServiceTest {
     var transactions = mock(PlatformTransactionManager.class);
     when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
     transactionAdvice = new ThreadBoundTransactionAdvice(transactions);
-    when(users.isCurrentUserAdminOrPm()).thenReturn(true);
+    when(userService.isCurrentUserAdminOrPm()).thenReturn(true);
     Locale en = new Locale();
     en.setId(10L);
     en.setBcp47Tag("en");
@@ -75,12 +82,13 @@ public class ContentTranslationCandidateServiceTest {
     targetLocale.setLocale(fr);
     targetLocale.setParentLocale(new RepositoryLocale());
     targetLocale.setRepository(repository);
-    when(locales.findByRepositoryIdAndLocaleId(1L, 11L)).thenReturn(targetLocale);
+    when(repositoryLocaleRepository.findByRepositoryIdAndLocaleId(1L, 11L))
+        .thenReturn(targetLocale);
     when(entityManager.find(TMTextUnit.class, 3L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unit);
-    when(queries.lockCurrentExtraction(1L, 4L, 2L))
+    when(contentTranslationCandidateQueries.lockCurrentExtraction(1L, 4L, 2L))
         .thenReturn(new ContentTranslationCandidateQueries.ExtractionSnapshot(5L, SOURCE_MD5));
-    when(queries.containsUnit(5L, 2L, 3L)).thenReturn(true);
-    when(tm.addTMTextUnitCurrentVariant(
+    when(contentTranslationCandidateQueries.containsUnit(5L, 2L, 3L)).thenReturn(true);
+    when(tmService.addTMTextUnitCurrentVariant(
             eq(3L),
             eq(11L),
             anyString(),
@@ -123,48 +131,65 @@ public class ContentTranslationCandidateServiceTest {
   public void readsExactSourceRevisionWithoutReadingTargetsOrWriting() {
     var source =
         new ContentTranslationCandidate.Source(1L, 4L, 2L, "content/index.mdx", 5L, SOURCE_MD5);
-    when(queries.findCurrentSource(1L, 4L, 2L)).thenReturn(source);
-    assertThat(service.source(1L, 4L, 2L)).isEqualTo(source);
-    verifyNoInteractions(entityManager, currents, locales, integrity, tm);
+    when(contentTranslationCandidateQueries.findCurrentSource(1L, 4L, 2L)).thenReturn(source);
+    assertThat(contentTranslationCandidateService.source(1L, 4L, 2L)).isEqualTo(source);
+    verifyNoInteractions(
+        entityManager,
+        tmTextUnitCurrentVariantRepository,
+        repositoryLocaleRepository,
+        tmTextUnitIntegrityCheckService,
+        tmService);
   }
 
   @Test
   public void rejectsUnauthorizedAndInvalidSourceLookupsBeforeReading() {
-    when(users.isCurrentUserAdminOrPm()).thenReturn(false);
-    assertThatThrownBy(() -> service.source(1L, 4L, 2L)).isInstanceOf(AccessDeniedException.class);
-    when(users.isCurrentUserAdminOrPm()).thenReturn(true);
-    assertThatThrownBy(() -> service.source(1L, 0L, 2L))
+    when(userService.isCurrentUserAdminOrPm()).thenReturn(false);
+    assertThatThrownBy(() -> contentTranslationCandidateService.source(1L, 4L, 2L))
+        .isInstanceOf(AccessDeniedException.class);
+    when(userService.isCurrentUserAdminOrPm()).thenReturn(true);
+    assertThatThrownBy(() -> contentTranslationCandidateService.source(1L, 0L, 2L))
         .isInstanceOfSatisfying(
             ResponseStatusException.class,
             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-    verifyNoInteractions(queries, entityManager, tm);
+    verifyNoInteractions(contentTranslationCandidateQueries, entityManager, tmService);
   }
 
   @Test
   public void rejectsMissingOrUnsupportedSourceRevision() {
-    assertThatThrownBy(() -> service.source(1L, 4L, 2L))
+    assertThatThrownBy(() -> contentTranslationCandidateService.source(1L, 4L, 2L))
         .isInstanceOfSatisfying(
             ResponseStatusException.class,
             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
-    verifyNoInteractions(entityManager, tm);
+    verifyNoInteractions(entityManager, tmService);
   }
 
   @Test
   public void savesOnlyAfterLockedAbsentBaselineAndIntegrityChecks() {
-    var result = service.create(1L, request());
+    var result = contentTranslationCandidateService.create(1L, request());
     assertThat(result.tmTextUnitVariantId()).isEqualTo(20L);
     assertThat(result.status()).isEqualTo(TMTextUnitVariant.Status.REVIEW_NEEDED);
-    var order = inOrder(users, entityManager, currents, queries, integrity, tm);
-    order.verify(users).checkUserCanEditLocale(11L);
+    var order =
+        inOrder(
+            userService,
+            entityManager,
+            tmTextUnitCurrentVariantRepository,
+            contentTranslationCandidateQueries,
+            tmTextUnitIntegrityCheckService,
+            tmService);
+    order.verify(userService).checkUserCanEditLocale(11L);
     order.verify(entityManager).find(TMTextUnit.class, 3L, LockModeType.PESSIMISTIC_WRITE);
     order.verify(entityManager).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(currents).findForUpdateByLocaleIdAndTmTextUnitId(11L, 3L);
-    order.verify(queries).hasTargetHistory(3L, 11L);
-    order.verify(queries).lockCurrentExtraction(1L, 4L, 2L);
-    order.verify(queries).containsUnit(5L, 2L, 3L);
-    order.verify(integrity).checkTMTextUnitIntegrity(3L, "Une page tranquille", 11L);
     order
-        .verify(tm)
+        .verify(tmTextUnitCurrentVariantRepository)
+        .findForUpdateByLocaleIdAndTmTextUnitId(11L, 3L);
+    order.verify(contentTranslationCandidateQueries).hasTargetHistory(3L, 11L);
+    order.verify(contentTranslationCandidateQueries).lockCurrentExtraction(1L, 4L, 2L);
+    order.verify(contentTranslationCandidateQueries).containsUnit(5L, 2L, 3L);
+    order
+        .verify(tmTextUnitIntegrityCheckService)
+        .checkTMTextUnitIntegrity(3L, "Une page tranquille", 11L);
+    order
+        .verify(tmService)
         .addTMTextUnitCurrentVariant(
             3L,
             11L,
@@ -177,45 +202,47 @@ public class ContentTranslationCandidateServiceTest {
 
   @Test
   public void deniesNonManagersAndLocalePermissionsBeforeReadingOrWriting() {
-    when(users.isCurrentUserAdminOrPm()).thenReturn(false);
-    assertThatThrownBy(() -> service.create(1L, request()))
+    when(userService.isCurrentUserAdminOrPm()).thenReturn(false);
+    assertThatThrownBy(() -> contentTranslationCandidateService.create(1L, request()))
         .isInstanceOf(AccessDeniedException.class);
-    verifyNoInteractions(entityManager, queries, tm);
-    when(users.isCurrentUserAdminOrPm()).thenReturn(true);
-    doThrow(new AccessDeniedException("locale")).when(users).checkUserCanEditLocale(11L);
-    assertThatThrownBy(() -> service.create(1L, request()))
+    verifyNoInteractions(entityManager, contentTranslationCandidateQueries, tmService);
+    when(userService.isCurrentUserAdminOrPm()).thenReturn(true);
+    doThrow(new AccessDeniedException("locale")).when(userService).checkUserCanEditLocale(11L);
+    assertThatThrownBy(() -> contentTranslationCandidateService.create(1L, request()))
         .isInstanceOf(AccessDeniedException.class);
-    verifyNoInteractions(entityManager, queries, tm);
+    verifyNoInteractions(entityManager, contentTranslationCandidateQueries, tmService);
   }
 
   @Test
   public void rejectsUnknownAndSourceLocales() {
-    when(locales.findByRepositoryIdAndLocaleId(1L, 11L)).thenReturn(null);
+    when(repositoryLocaleRepository.findByRepositoryIdAndLocaleId(1L, 11L)).thenReturn(null);
     fails(HttpStatus.BAD_REQUEST, request());
-    when(locales.findByRepositoryIdAndLocaleId(1L, 11L)).thenReturn(targetLocale);
+    when(repositoryLocaleRepository.findByRepositoryIdAndLocaleId(1L, 11L))
+        .thenReturn(targetLocale);
     targetLocale.setParentLocale(null);
     fails(HttpStatus.BAD_REQUEST, request());
-    verifyNoInteractions(entityManager, queries, tm);
+    verifyNoInteractions(entityManager, contentTranslationCandidateQueries, tmService);
   }
 
   @Test
   public void rejectsCurrentRowsIncludingBlankAndNullVariants() {
     var current = new TMTextUnitCurrentVariant();
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(11L, 3L)).thenReturn(current);
+    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(11L, 3L))
+        .thenReturn(current);
     fails(HttpStatus.CONFLICT, request());
     var blank = new TMTextUnitVariant();
     blank.setContent("");
     current.setTmTextUnitVariant(blank);
     fails(HttpStatus.CONFLICT, request());
     verify(entityManager, times(2)).refresh(current, LockModeType.PESSIMISTIC_WRITE);
-    verifyNoInteractions(tm);
+    verifyNoInteractions(tmService);
   }
 
   @Test
   public void rejectsHistoricalHumanWorkEvenWhenCurrentPointerWasRemoved() {
-    when(queries.hasTargetHistory(3L, 11L)).thenReturn(true);
+    when(contentTranslationCandidateQueries.hasTargetHistory(3L, 11L)).thenReturn(true);
     fails(HttpStatus.CONFLICT, request());
-    verifyNoInteractions(tm);
+    verifyNoInteractions(tmService);
   }
 
   @Test
@@ -229,33 +256,33 @@ public class ContentTranslationCandidateServiceTest {
     unit.setContent(expected.expectedSource());
     unit.getAsset().getRepository().setId(9L);
     fails(HttpStatus.CONFLICT, expected);
-    verifyNoInteractions(tm);
+    verifyNoInteractions(tmService);
   }
 
   @Test
   public void rejectsChangedExtractionAndRemovedMembership() {
-    when(queries.lockCurrentExtraction(1L, 4L, 2L))
+    when(contentTranslationCandidateQueries.lockCurrentExtraction(1L, 4L, 2L))
         .thenReturn(new ContentTranslationCandidateQueries.ExtractionSnapshot(6L, SOURCE_MD5));
     fails(HttpStatus.CONFLICT, request());
-    when(queries.lockCurrentExtraction(1L, 4L, 2L))
+    when(contentTranslationCandidateQueries.lockCurrentExtraction(1L, 4L, 2L))
         .thenReturn(
             new ContentTranslationCandidateQueries.ExtractionSnapshot(
                 5L, "abcdef0123456789abcdef0123456789"));
     fails(HttpStatus.CONFLICT, request());
-    when(queries.lockCurrentExtraction(1L, 4L, 2L))
+    when(contentTranslationCandidateQueries.lockCurrentExtraction(1L, 4L, 2L))
         .thenReturn(new ContentTranslationCandidateQueries.ExtractionSnapshot(5L, SOURCE_MD5));
-    when(queries.containsUnit(5L, 2L, 3L)).thenReturn(false);
+    when(contentTranslationCandidateQueries.containsUnit(5L, 2L, 3L)).thenReturn(false);
     fails(HttpStatus.CONFLICT, request());
-    verifyNoInteractions(tm);
+    verifyNoInteractions(tmService);
   }
 
   @Test
   public void generatedCandidatesCannotBypassConfiguredIntegrityAsAdmin() {
     doThrow(new IntegrityCheckException("protected token"))
-        .when(integrity)
+        .when(tmTextUnitIntegrityCheckService)
         .checkTMTextUnitIntegrity(anyLong(), anyString(), anyLong());
     fails(HttpStatus.UNPROCESSABLE_ENTITY, request());
-    verifyNoInteractions(tm);
+    verifyNoInteractions(tmService);
   }
 
   @Test
@@ -269,7 +296,7 @@ public class ContentTranslationCandidateServiceTest {
         HttpStatus.BAD_REQUEST,
         new ContentTranslationCandidate(
             4L, 2L, 3L, 11L, "title", unit.getContent(), 5L, SOURCE_MD5, 20L, "Bonjour"));
-    verifyNoInteractions(tm);
+    verifyNoInteractions(tmService);
   }
 
   @Test
@@ -279,7 +306,7 @@ public class ContentTranslationCandidateServiceTest {
           HttpStatus.BAD_REQUEST,
           new ContentTranslationCandidate(
               4L, 2L, 3L, 11L, "title", unit.getContent(), 5L, hash, null, "Bonjour"));
-    verifyNoInteractions(tm);
+    verifyNoInteractions(tmService);
   }
 
   @Test
@@ -347,7 +374,7 @@ public class ContentTranslationCandidateServiceTest {
   }
 
   private void fails(HttpStatus status, ContentTranslationCandidate request) {
-    assertThatThrownBy(() -> service.create(1L, request))
+    assertThatThrownBy(() -> contentTranslationCandidateService.create(1L, request))
         .isInstanceOfSatisfying(
             ResponseStatusException.class,
             exception -> assertThat(exception.getStatusCode()).isEqualTo(status));

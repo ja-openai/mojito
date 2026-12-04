@@ -23,12 +23,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 public class TMTextUnitSaveGuardServiceTest {
   private ThreadBoundTransactionAdvice transactionAdvice;
-  private final UserService users = mock(UserService.class);
-  private final EntityManager entities = mock(EntityManager.class);
-  private final TMTextUnitCurrentVariantRepository currents =
+  private final UserService userService = mock(UserService.class);
+  private final EntityManager entityManager = mock(EntityManager.class);
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository =
       mock(TMTextUnitCurrentVariantRepository.class);
-  private final TMTextUnitSaveGuardService guard =
-      new TMTextUnitSaveGuardService(users, entities, currents);
+  private final TMTextUnitSaveGuardService tmTextUnitSaveGuardService =
+      new TMTextUnitSaveGuardService(
+          userService, entityManager, tmTextUnitCurrentVariantRepository);
   private final TMTextUnit unit = new TMTextUnit();
 
   @SuppressWarnings("unchecked")
@@ -39,7 +40,7 @@ public class TMTextUnitSaveGuardServiceTest {
     var transactions = mock(PlatformTransactionManager.class);
     when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
     transactionAdvice = new ThreadBoundTransactionAdvice(transactions);
-    when(entities.find(TMTextUnit.class, 1L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unit);
+    when(entityManager.find(TMTextUnit.class, 1L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unit);
   }
 
   @After
@@ -51,21 +52,22 @@ public class TMTextUnitSaveGuardServiceTest {
   public void absentBaselineIsCheckedUnderParentLockBeforeWriting() {
     TextUnitDTO saved = new TextUnitDTO();
     when(write.get()).thenReturn(saved);
-    assertThat(guard.save(1L, 2L, null, write)).isSameAs(saved);
-    var order = inOrder(users, entities, currents, write);
-    order.verify(users).checkUserCanEditLocale(2L);
-    order.verify(entities).find(TMTextUnit.class, 1L, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(entities).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(currents).findForUpdateByLocaleIdAndTmTextUnitId(2L, 1L);
+    assertThat(tmTextUnitSaveGuardService.save(1L, 2L, null, write)).isSameAs(saved);
+    var order = inOrder(userService, entityManager, tmTextUnitCurrentVariantRepository, write);
+    order.verify(userService).checkUserCanEditLocale(2L);
+    order.verify(entityManager).find(TMTextUnit.class, 1L, LockModeType.PESSIMISTIC_WRITE);
+    order.verify(entityManager).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
+    order.verify(tmTextUnitCurrentVariantRepository).findForUpdateByLocaleIdAndTmTextUnitId(2L, 1L);
     order.verify(write).get();
   }
 
   @Test
   public void acceptsOnlyTheExactCurrentVariantAndRefreshesLockedEntity() {
     var current = current(9L);
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(2L, 1L)).thenReturn(current);
-    guard.save(1L, 2L, 9L, write);
-    verify(entities).refresh(current, LockModeType.PESSIMISTIC_WRITE);
+    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(2L, 1L))
+        .thenReturn(current);
+    tmTextUnitSaveGuardService.save(1L, 2L, 9L, write);
+    verify(entityManager).refresh(current, LockModeType.PESSIMISTIC_WRITE);
     verify(write).get();
     reset(write);
     conflict(8L);
@@ -77,9 +79,10 @@ public class TMTextUnitSaveGuardServiceTest {
   public void removedTranslationConflictsWithItsOldBaselineButCanBeRecreated() {
     conflict(9L);
     var tombstone = new TMTextUnitCurrentVariant();
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(2L, 1L)).thenReturn(tombstone);
+    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(2L, 1L))
+        .thenReturn(tombstone);
     conflict(9L);
-    guard.save(1L, 2L, null, write);
+    tmTextUnitSaveGuardService.save(1L, 2L, null, write);
     verify(write).get();
     reset(write);
     var recreated = new TMTextUnitVariant();
@@ -91,18 +94,18 @@ public class TMTextUnitSaveGuardServiceTest {
 
   @Test
   public void authorizationAndInvalidBaselineCannotInvokeWriter() {
-    doThrow(new AccessDeniedException("denied")).when(users).checkUserCanEditLocale(2L);
-    assertThatThrownBy(() -> guard.save(1L, 2L, null, write))
+    doThrow(new AccessDeniedException("denied")).when(userService).checkUserCanEditLocale(2L);
+    assertThatThrownBy(() -> tmTextUnitSaveGuardService.save(1L, 2L, null, write))
         .isInstanceOf(AccessDeniedException.class);
-    assertThatThrownBy(() -> guard.save(1L, 2L, -1L, write))
+    assertThatThrownBy(() -> tmTextUnitSaveGuardService.save(1L, 2L, -1L, write))
         .isInstanceOfSatisfying(
             ResponseStatusException.class,
             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-    verifyNoInteractions(entities, currents, write);
+    verifyNoInteractions(entityManager, tmTextUnitCurrentVariantRepository, write);
   }
 
   private void conflict(Long baseline) {
-    assertThatThrownBy(() -> guard.save(1L, 2L, baseline, write))
+    assertThatThrownBy(() -> tmTextUnitSaveGuardService.save(1L, 2L, baseline, write))
         .isInstanceOfSatisfying(
             ResponseStatusException.class,
             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));

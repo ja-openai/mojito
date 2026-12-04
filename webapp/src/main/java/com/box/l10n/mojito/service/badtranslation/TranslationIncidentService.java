@@ -201,8 +201,8 @@ public class TranslationIncidentService {
   private final AuditorAwareImpl auditorAwareImpl;
   private final ServerConfig serverConfig;
   private final ObjectMapper objectMapper;
-  private final TranslationIncidentIntakeService intake;
-  private final TransactionTemplate reportTransactions;
+  private final TranslationIncidentIntakeService translationIncidentIntakeService;
+  private final TransactionTemplate transactionTemplate;
   private final com.box.l10n.mojito.service.team.TeamService teamService;
 
   public TranslationIncidentService(
@@ -217,7 +217,7 @@ public class TranslationIncidentService {
       AuditorAwareImpl auditorAwareImpl,
       ServerConfig serverConfig,
       @Qualifier("fail_on_unknown_properties_false") ObjectMapper objectMapper,
-      TranslationIncidentIntakeService intake,
+      TranslationIncidentIntakeService translationIncidentIntakeService,
       com.box.l10n.mojito.service.team.TeamService teamService,
       PlatformTransactionManager transactionManager) {
     this.translationIncidentRepository = Objects.requireNonNull(translationIncidentRepository);
@@ -233,11 +233,12 @@ public class TranslationIncidentService {
     this.auditorAwareImpl = Objects.requireNonNull(auditorAwareImpl);
     this.serverConfig = Objects.requireNonNull(serverConfig);
     this.objectMapper = Objects.requireNonNull(objectMapper);
-    this.intake = Objects.requireNonNull(intake);
+    this.translationIncidentIntakeService =
+        Objects.requireNonNull(translationIncidentIntakeService);
     this.teamService = Objects.requireNonNull(teamService);
-    reportTransactions = new TransactionTemplate(transactionManager);
-    reportTransactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    reportTransactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    transactionTemplate = new TransactionTemplate(transactionManager);
+    transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    transactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
   }
 
   @Transactional(readOnly = true)
@@ -304,7 +305,7 @@ public class TranslationIncidentService {
   public IncidentDetail createIncident(CreateIncidentRequest request) {
     TranslationIncident incident = new TranslationIncident();
     try {
-      return reportTransactions.execute(status -> createIncident(request, incident));
+      return transactionTemplate.execute(status -> createIncident(request, incident));
     } catch (RuntimeException failure) {
       String fingerprint = incident.getActiveIntakeFingerprint();
       if (fingerprint == null
@@ -313,7 +314,7 @@ public class TranslationIncidentService {
               failure, TranslationIncident.ACTIVE_INTAKE_CONSTRAINT)) {
         throw failure;
       }
-      return reportTransactions.execute(
+      return transactionTemplate.execute(
           status ->
               translationIncidentRepository
                   .findByActiveIntakeFingerprint(fingerprint)
@@ -367,7 +368,8 @@ public class TranslationIncidentService {
           validatedRequest.sourceReference());
     }
 
-    return toDetail(intake.create(incident, validatedRequest.concernKey()));
+    return toDetail(
+        translationIncidentIntakeService.create(incident, validatedRequest.concernKey()));
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
