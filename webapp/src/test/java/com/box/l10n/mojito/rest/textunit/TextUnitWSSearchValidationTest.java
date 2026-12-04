@@ -34,6 +34,7 @@ import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitIntegrityCheckService;
 import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
+import com.box.l10n.mojito.service.tm.search.SearchType;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcherParameters;
 import com.box.l10n.mojito.service.tm.search.TextUnitTextSearch;
@@ -57,16 +58,29 @@ public class TextUnitWSSearchValidationTest {
   TextUnitWS textUnitWS = new TextUnitWS();
 
   @Test
+  public void mapsTheEmptyStringMarkerOnlyForExactTextSearch() {
+    TextUnitSearchBody body = new TextUnitSearchBody();
+    String marker = "\\u0000";
+    body.setSource(marker);
+    body.setTarget(marker);
+
+    TextUnitSearcherParameters exact = body.toParameters();
+    assertEquals("", exact.getSource());
+    assertEquals("", exact.getTarget());
+
+    body.setSearchType(SearchType.CONTAINS);
+    TextUnitSearcherParameters contains = body.toParameters();
+    assertEquals(marker, contains.getSource());
+    assertEquals(marker, contains.getTarget());
+  }
+
+  @Test
   public void mapsStableOrderingOnlyWhenRequested() throws Exception {
-    assertFalse(
-        textUnitWS
-            .textUnitSearchBodyToTextUnitSearcherParameters(new TextUnitSearchBody())
-            .isOrderedByTextUnitID());
+    assertFalse(new TextUnitSearchBody().toParameters().isOrderedByTextUnitID());
     TextUnitSearchBody body =
         new ObjectMapper().readValue("{\"orderedByTextUnitId\":true}", TextUnitSearchBody.class);
 
-    assertTrue(
-        textUnitWS.textUnitSearchBodyToTextUnitSearcherParameters(body).isOrderedByTextUnitID());
+    assertTrue(body.toParameters().isOrderedByTextUnitID());
   }
 
   @Test
@@ -77,8 +91,7 @@ public class TextUnitWSSearchValidationTest {
     body.setTmTextUnitVariantCreatedBefore(ZonedDateTime.parse("2024-01-01T00:00:00Z"));
     body.setTmTextUnitVariantCreatedAfter(ZonedDateTime.parse("2023-12-01T00:00:00Z"));
 
-    TextUnitSearcherParameters parameters =
-        textUnitWS.textUnitSearchBodyToTextUnitSearcherParameters(body);
+    TextUnitSearcherParameters parameters = body.toParameters();
 
     assertEquals(
         ZonedDateTime.parse("2024-01-01T00:00:00Z"),
@@ -110,8 +123,7 @@ public class TextUnitWSSearchValidationTest {
     textSearch.setPredicates(Arrays.asList(sourcePredicate, targetPredicate, commentPredicate));
     body.setTextSearch(textSearch);
 
-    TextUnitSearcherParameters parameters =
-        textUnitWS.textUnitSearchBodyToTextUnitSearcherParameters(body);
+    TextUnitSearcherParameters parameters = body.toParameters();
 
     assertEquals(TextUnitTextSearchBooleanOperator.OR, parameters.getTextSearch().getOperator());
     assertEquals(3, parameters.getTextSearch().getPredicates().size());

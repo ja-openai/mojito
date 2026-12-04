@@ -3,6 +3,7 @@ package com.box.l10n.mojito.rest.textunit;
 import com.box.l10n.mojito.service.tm.search.GlossaryStatusFilter;
 import com.box.l10n.mojito.service.tm.search.SearchType;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
+import com.box.l10n.mojito.service.tm.search.TextUnitSearcherParameters;
 import com.box.l10n.mojito.service.tm.search.TextUnitTextSearch;
 import com.box.l10n.mojito.service.tm.search.UsedFilter;
 import java.time.ZonedDateTime;
@@ -35,6 +36,42 @@ class TextUnitSearchBody {
   Integer limit = 10;
   Integer offset = 0;
   boolean orderedByTextUnitId = false;
+
+  TextUnitSearcherParameters toParameters() {
+    TextUnitSearcherParameters parameters = new TextUnitSearcherParameters();
+    parameters.setSearchType(searchType);
+    parameters.setRepositoryIds(repositoryIds);
+    parameters.setRepositoryNames(repositoryNames);
+    parameters.setTmTextUnitIds(tmTextUnitIds);
+    parameters.setTextSearch(textSearch);
+    parameters.setName(name);
+    parameters.setSource(searchText(source));
+    parameters.setTarget(searchText(target));
+    parameters.setAssetPath(assetPath);
+    parameters.setAssetTextUnitUsages(assetTextUnitUsages);
+    parameters.setPluralFormOther(pluralFormOther);
+    parameters.setPluralFormsFiltered(pluralFormFiltered);
+    parameters.setPluralFormsExcluded(pluralFormExcluded);
+    parameters.setLocaleTags(localeTags);
+    parameters.setUsedFilter(usedFilter);
+    parameters.setStatusFilter(statusFilter);
+    parameters.setGlossaryStatusFilter(glossaryStatusFilter);
+    parameters.setDoNotTranslateFilter(doNotTranslateFilter);
+    parameters.setTmTextUnitCreatedBefore(tmTextUnitCreatedBefore);
+    parameters.setTmTextUnitCreatedAfter(tmTextUnitCreatedAfter);
+    parameters.setTmTextUnitVariantCreatedBefore(tmTextUnitVariantCreatedBefore);
+    parameters.setTmTextUnitVariantCreatedAfter(tmTextUnitVariantCreatedAfter);
+    parameters.setBranchId(branchId);
+    parameters.setLimit(limit);
+    parameters.setOffset(offset);
+    parameters.setOrderByTextUnitID(orderedByTextUnitId);
+    return parameters;
+  }
+
+  private String searchText(String value) {
+    // Exact searches use a literal backslash-u0000 to request the empty string.
+    return searchType == SearchType.EXACT && "\\u0000".equals(value) ? "" : value;
+  }
 
   public ArrayList<Long> getRepositoryIds() {
     return repositoryIds;

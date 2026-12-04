@@ -36,7 +36,6 @@ import com.box.l10n.mojito.service.tm.TMTextUnitSaveGuardService;
 import com.box.l10n.mojito.service.tm.TMTextUnitStatisticService;
 import com.box.l10n.mojito.service.tm.importer.BulkImportLineageService;
 import com.box.l10n.mojito.service.tm.importer.TextUnitBatchImporterService;
-import com.box.l10n.mojito.service.tm.search.SearchType;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitAndWordCount;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
@@ -171,8 +170,7 @@ public class TextUnitWS {
       throws InvalidTextUnitSearchParameterException {
     checkMandatoryParamatersForSearch(textUnitSearchBody);
 
-    TextUnitSearcherParameters textUnitSearcherParameters =
-        textUnitSearchBodyToTextUnitSearcherParameters(textUnitSearchBody);
+    TextUnitSearcherParameters textUnitSearcherParameters = textUnitSearchBody.toParameters();
     applySharedSearchAndCountParameters(textUnitSearcherParameters);
 
     List<TextUnitDTO> search = textUnitSearcher.search(textUnitSearcherParameters);
@@ -365,8 +363,7 @@ public class TextUnitWS {
 
     textUnitSearchBody.setLimit(null); // reset default value to count
 
-    TextUnitSearcherParameters textUnitSearcherParameters =
-        textUnitSearchBodyToTextUnitSearcherParameters(textUnitSearchBody);
+    TextUnitSearcherParameters textUnitSearcherParameters = textUnitSearchBody.toParameters();
     applySharedSearchAndCountParameters(textUnitSearcherParameters);
 
     TextUnitAndWordCount countTextUnitAndWordCount =
@@ -402,59 +399,6 @@ public class TextUnitWS {
       throw new InvalidTextUnitSearchParameterException(
           "repositoryIds[], repositoryNames[] or tmTextUnitIds[] must be provided");
     }
-  }
-
-  TextUnitSearcherParameters textUnitSearchBodyToTextUnitSearcherParameters(
-      TextUnitSearchBody textUnitSearchBody) throws InvalidTextUnitSearchParameterException {
-
-    TextUnitSearcherParameters textUnitSearcherParameters = new TextUnitSearcherParameters();
-
-    textUnitSearcherParameters.setSearchType(textUnitSearchBody.getSearchType());
-    textUnitSearcherParameters.setRepositoryIds(textUnitSearchBody.getRepositoryIds());
-    textUnitSearcherParameters.setRepositoryNames(textUnitSearchBody.getRepositoryNames());
-    textUnitSearcherParameters.setTmTextUnitIds(textUnitSearchBody.getTmTextUnitIds());
-    textUnitSearcherParameters.setTextSearch(textUnitSearchBody.getTextSearch());
-    textUnitSearcherParameters.setName(textUnitSearchBody.getName());
-    textUnitSearcherParameters.setSource(
-        emptyOrString(textUnitSearchBody.getSource(), textUnitSearchBody.searchType));
-    textUnitSearcherParameters.setTarget(
-        emptyOrString(textUnitSearchBody.getTarget(), textUnitSearchBody.searchType));
-    textUnitSearcherParameters.setAssetPath(textUnitSearchBody.getAssetPath());
-    textUnitSearcherParameters.setAssetTextUnitUsages(textUnitSearchBody.getAssetTextUnitUsages());
-    textUnitSearcherParameters.setPluralFormOther(textUnitSearchBody.getPluralFormOther());
-    textUnitSearcherParameters.setPluralFormsFiltered(textUnitSearchBody.isPluralFormFiltered());
-    textUnitSearcherParameters.setPluralFormsExcluded(textUnitSearchBody.isPluralFormExcluded());
-    textUnitSearcherParameters.setLocaleTags(textUnitSearchBody.getLocaleTags());
-    textUnitSearcherParameters.setUsedFilter(textUnitSearchBody.getUsedFilter());
-    textUnitSearcherParameters.setStatusFilter(textUnitSearchBody.getStatusFilter());
-    textUnitSearcherParameters.setGlossaryStatusFilter(
-        textUnitSearchBody.getGlossaryStatusFilter());
-    textUnitSearcherParameters.setDoNotTranslateFilter(
-        textUnitSearchBody.getDoNotTranslateFilter());
-    textUnitSearcherParameters.setTmTextUnitCreatedBefore(
-        textUnitSearchBody.getTmTextUnitCreatedBefore());
-    textUnitSearcherParameters.setTmTextUnitCreatedAfter(
-        textUnitSearchBody.getTmTextUnitCreatedAfter());
-    textUnitSearcherParameters.setTmTextUnitVariantCreatedBefore(
-        textUnitSearchBody.getTmTextUnitVariantCreatedBefore());
-    textUnitSearcherParameters.setTmTextUnitVariantCreatedAfter(
-        textUnitSearchBody.getTmTextUnitVariantCreatedAfter());
-    textUnitSearcherParameters.setBranchId(textUnitSearchBody.getBranchId());
-    textUnitSearcherParameters.setLimit(textUnitSearchBody.getLimit());
-    textUnitSearcherParameters.setOffset(textUnitSearchBody.getOffset());
-    textUnitSearcherParameters.setOrderByTextUnitID(textUnitSearchBody.isOrderedByTextUnitId());
-
-    return textUnitSearcherParameters;
-  }
-
-  /**
-   * To search for the empty string, allow to pass \0000 unicode escape sequence to EXACT search. It
-   * will convert that character into the empty string
-   */
-  String emptyOrString(String string, SearchType searchType) {
-    return string != null && SearchType.EXACT.equals(searchType) && string.equals("\\u0000")
-        ? ""
-        : string;
   }
 
   /** Saves the current translation, optionally recording feedback on the exact reviewed variant. */
