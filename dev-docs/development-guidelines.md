@@ -28,9 +28,9 @@ Validate requests at the web-service boundary. Enforce a model’s document-size
 
 Check the deployed behavior and the closest existing API. Reproduce a data issue through the supported write path, and build fixtures that respect the schema and the extractor’s text-unit identity rules. A search can return one row per matching locale. Apply the requested locale, target, and status filters before collecting distinct source IDs.
 
-Reuse values already loaded in a batch and write only changed rows. Use a repository-interface query for simple lookups. Reuse the existing searcher and its typed Criteria for composed filters. Explain the need for a new persistence mechanism or a change to a shared table.
+Reuse values already loaded in a batch and write only changed rows. Use a repository method for a fixed lookup. For dynamic filters, reuse the existing searcher where it fits or build typed Criteria predicates with the generated entity metamodel. For example, `loadCurrent` fetches the requested translation pairs in one read. It groups text-unit IDs by locale and combines the groups with `OR`, so a unit requested in French cannot accidentally match a German translation. See [IncidentReviewBatchService](../webapp/src/main/java/com/box/l10n/mojito/service/agentreview/IncidentReviewBatchService.java).
 
-Map each Mojito-owned table as a Hibernate entity. Hibernate creates the embedded HSQL tables from those mappings. Keep production DDL in Flyway migrations and put embedded seed rows in `db/hsql/data.sql`.
+Explain the need for a new persistence mechanism or a change to a shared table. Map each Mojito-owned table as a Hibernate entity. Hibernate creates the embedded HSQL tables from those mappings. Keep production DDL in Flyway migrations and put embedded seed rows in `db/hsql/data.sql`.
 
 ## Database locks
 
@@ -40,7 +40,9 @@ When a feature leads you to propose changing an existing table's schema, indexes
 
 Prefer optimistic concurrency for ordinary edits. For stale edits, update only if the stored value or version still matches what the caller read. For duplicate inserts, use a unique constraint on the business key where appropriate. When proposing a blocking lock such as `SELECT … FOR UPDATE`, explain the race, why optimistic checks are insufficient, which rows it would lock, who else writes them, and how long the outer transaction would hold them.
 
-Test competing writers on the target database engine in CI or a dedicated integration run. Check the conflict outcome and that an unrelated writer can still finish. Keep the existing `SKIP LOCKED` queue claim so workers can take different jobs. Evaluate lease updates and other coordination separately.
+For competing workers that should skip busy rows, put an explicit `FOR UPDATE SKIP LOCKED` in the claim query. The async job queue uses this to claim jobs. Incident assignment uses it in `claimAvailableByIds` on MySQL and PostgreSQL. Embedded HSQLDB lacks `SKIP LOCKED`, so incident tests there use the same ordinary read as preview. See [the queue claim SQL](../webapp/src/main/java/com/box/l10n/mojito/queue/AsyncJobQueueJdbcDialect.java) and [the incident repository](../webapp/src/main/java/com/box/l10n/mojito/service/badtranslation/TranslationIncidentRepository.java).
+
+Test competing writers on the target engine in CI or a dedicated integration run. For a claim, hold one candidate row on the first connection. On a second connection, verify that the worker claims another candidate while the first lock is still held. See `manualSelectionAssignsAvailableIncidentWhileAnotherIsLocked` in [IncidentReviewManualBatchDbTest](../webapp/src/test/java/com/box/l10n/mojito/service/agentreview/IncidentReviewManualBatchDbTest.java). Evaluate lease updates and other coordination separately.
 
 ## Transactions and asynchronous work
 
