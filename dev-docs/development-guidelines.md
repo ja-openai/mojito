@@ -12,6 +12,10 @@ Reserve changes to `Application.java` and other shared startup or configuration 
 
 Use Spring and Jackson the way comparable Mojito features already use them. Put a business rule in the endpoint or service that owns it. If the existing framework behavior itself needs to change, show the maintainer how it works today, which callers would change, and how they would migrate. Get maintainer review of that proposal and land the infrastructure work in its own commit before a feature depends on it.
 
+## Java dependency names
+
+Name injected fields and their constructor parameters after the full Java type name in lower camel case. For example, use `assetTextUnitToTMTextUnitRepository` for a dependency of type `AssetTextUnitToTMTextUnitRepository`. Use the same convention for test dependencies.
+
 ## API and service boundaries
 
 Before adding an endpoint or request field, trace the calling client and show what it cannot do with the existing API. For example, Workbench already selects source rows by passing the repository's source locale in `localeTags`. A bulk action should reuse that search. Keep a necessary wire change with its callers, update each affected typed client, and test the request the client sends.
