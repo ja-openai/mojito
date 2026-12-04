@@ -152,34 +152,7 @@ final class AppleStringsdictSourceSkeleton {
         new AppleStringsdictSourceSkeleton(skeleton.source(), encoding, Map.of());
     scanner.removedMessages = removed;
     scanner.scan();
-    String source = skeleton.source();
-    StringBuilder result = new StringBuilder(source.length());
-    int previous = 0;
-    for (Removal removal : scanner.removals) {
-      int start = removal.start();
-      while (start > previous
-          && (source.charAt(start - 1) == ' ' || source.charAt(start - 1) == '\t')) {
-        start--;
-      }
-      if (start > previous
-          && source.charAt(start - 1) != '\n'
-          && source.charAt(start - 1) != '\r') {
-        start = removal.start();
-      }
-      result.append(source, previous, start);
-      previous = removal.end();
-      while (previous < source.length()
-          && (source.charAt(previous) == ' ' || source.charAt(previous) == '\t')) {
-        previous++;
-      }
-      if (previous < source.length() && source.charAt(previous) == '\r') {
-        previous++;
-      }
-      if (previous < source.length() && source.charAt(previous) == '\n') {
-        previous++;
-      }
-    }
-    return encoding.encode(result.append(source, previous, source.length()).toString());
+    return removeRanges(skeleton.source(), encoding, scanner.removals);
   }
 
   static byte[] removeEntries(LocalizationSourceSkeleton skeleton, Set<String> removed) {
@@ -200,10 +173,14 @@ final class AppleStringsdictSourceSkeleton {
       entries.add(entryRemoval(skeleton.source(), valueStart, valueEnd));
     }
     entries.sort(java.util.Comparator.comparingInt(Removal::start));
-    String source = skeleton.source();
+    return removeRanges(skeleton.source(), encoding, entries);
+  }
+
+  private static byte[] removeRanges(
+      String source, SourceSkeletonEncoding encoding, List<Removal> removals) {
     StringBuilder result = new StringBuilder(source.length());
     int previous = 0;
-    for (Removal removal : entries) {
+    for (Removal removal : removals) {
       int start = removal.start();
       while (start > previous
           && (source.charAt(start - 1) == ' ' || source.charAt(start - 1) == '\t')) {
