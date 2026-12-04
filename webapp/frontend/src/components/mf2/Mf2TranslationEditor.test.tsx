@@ -234,6 +234,37 @@ describe('Mf2TranslationEditor', () => {
     }
   });
 
+  it('inserts guillemets next to a protected placeholder and restores editor focus', async () => {
+    const restoreRangeGeometry = installRangeGeometryMock();
+    const user = userEvent.setup();
+    const onTargetChange = vi.fn();
+    const target = 'Titre {$name}';
+
+    try {
+      render(
+        <Mf2TranslationEditor source={target} target={target} onTargetChange={onTargetChange} />,
+      );
+      const editor = screen.getByRole('textbox', { name: 'Target Message' });
+      editor.focus();
+      placeCaret(editor, 0);
+      await user.click(screen.getByRole('button', { name: 'Characters' }));
+      await user.click(screen.getByRole('button', { name: 'Left guillemet' }));
+      expect(onTargetChange).toHaveBeenLastCalledWith('«Titre {$name}');
+      expect(editor).toHaveFocus();
+      expect(window.getSelection()?.anchorOffset).toBe(1);
+
+      placeCaret(editor, '«Titre'.length);
+      await user.click(screen.getByRole('button', { name: 'Characters' }));
+      await user.click(screen.getByRole('button', { name: 'Right guillemet' }));
+      expect(onTargetChange).toHaveBeenLastCalledWith('«Titre» {$name}');
+      expect(editor.querySelector('[data-placeholder="name"]')).toHaveTextContent('{$name}');
+      expect(editor).toHaveFocus();
+      expect(window.getSelection()?.anchorOffset).toBe('«Titre»'.length);
+    } finally {
+      restoreRangeGeometry();
+    }
+  });
+
   it('promotes a controlled empty target into flat locale plural forms', async () => {
     const user = userEvent.setup();
     const onTargetChange = vi.fn();

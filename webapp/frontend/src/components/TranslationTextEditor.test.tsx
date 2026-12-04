@@ -296,6 +296,8 @@ describe('TranslationTextEditor', () => {
       [
         { label: 'No-break space', text: '\u00a0' },
         { label: 'Word joiner', text: '\u2060' },
+        { label: 'Left guillemet', text: '\u00ab' },
+        { label: 'Right guillemet', text: '\u00bb' },
       ].map((tool) => ({ ...mode, ...tool })),
     ),
   )(

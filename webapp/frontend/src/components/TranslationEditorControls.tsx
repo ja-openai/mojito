@@ -159,6 +159,18 @@ const TEXT_TOOL_GROUPS: Array<{ label: string; tools: SpecialTextTool[] }> = [
         text: '\u2019',
         title: 'Insert a typographic apostrophe.',
       },
+      {
+        code: '«',
+        label: 'Left guillemet',
+        text: '«',
+        title: 'Insert a left-pointing double angle quotation mark.',
+      },
+      {
+        code: '»',
+        label: 'Right guillemet',
+        text: '»',
+        title: 'Insert a right-pointing double angle quotation mark.',
+      },
     ],
   },
   {

@@ -16,6 +16,10 @@ Click in the translation and place the caret before using a system shortcut.
 These shortcuts operate your computer's tools directly; Mojito's menu provides
 instructions for opening them.
 
+To enter « or », choose **Characters > Left guillemet** or **Characters > Right
+guillemet**. Each inserts one quotation mark at the caret or replaces the
+selected text. Use **Characters > No-break space** to keep adjacent words together.
+
 ## Insert a word joiner
 
 Place the caret between the characters you want to keep together, then choose
