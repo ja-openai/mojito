@@ -285,7 +285,8 @@ public class AndroidFilter extends XMLFilter {
     unescapedSourceString = sourceString.trim();
     unescapedSourceString = unescapeUtils.replaceEscapedUnicode(unescapedSourceString);
 
-    if (StringUtils.startsWith(unescapedSourceString, "\"")
+    if (unescapedSourceString.length() >= 2
+        && StringUtils.startsWith(unescapedSourceString, "\"")
         && StringUtils.endsWith(unescapedSourceString, "\"")) {
       unescapedSourceString =
           unescapedSourceString.substring(1, unescapedSourceString.length() - 1);

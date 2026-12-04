@@ -59,6 +59,15 @@ public class AndroidFilterTest {
   }
 
   @Test
+  public void preservesNativeBoldInAQuotedResource() {
+    assertEquals(
+        "<resources><string name=\"item\"><b>Bonjour</b></string></resources>",
+        localizeMarkup(
+            "<resources><string name=\"item\">\"<b>Hello</b>\"</string></resources>",
+            "<b>Bonjour</b>"));
+  }
+
+  @Test
   public void keepsIntentionallyEscapedFormattedHtmlAsText() {
     assertEquals(
         "<resources><string name=\"item\">&lt;b>Supprimer %1$s&lt;/b></string></resources>",
