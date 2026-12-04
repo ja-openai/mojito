@@ -16,8 +16,8 @@ import org.junit.Test;
 
 public class AiTranslateDocumentRequestTest {
 
-  private final ObjectMapper mapper = new ObjectMapper();
-  private final AiTranslateDocumentRequest builder = new AiTranslateDocumentRequest(mapper);
+  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final AiTranslateDocumentRequest builder = new AiTranslateDocumentRequest(objectMapper);
 
   @Test
   public void smallUnorderedVirtualAssetIncludesFullBilingualContext() {
@@ -78,7 +78,7 @@ public class AiTranslateDocumentRequestTest {
     int limit = bytes(retain(full, 2L, 3L, 99L));
 
     CompletionDocumentInput result =
-        new AiTranslateDocumentRequest(mapper, limit, 64)
+        new AiTranslateDocumentRequest(objectMapper, limit, 64)
             .build("fr", snapshot, List.of(selected(added)))
             .getFirst();
 
@@ -117,7 +117,7 @@ public class AiTranslateDocumentRequestTest {
     int limit = bytes(retain(full, 99L, 1L, 2L));
 
     CompletionDocumentInput result =
-        new AiTranslateDocumentRequest(mapper, limit, 64)
+        new AiTranslateDocumentRequest(objectMapper, limit, 64)
             .build("fr", snapshot, List.of(selected(selected)))
             .getFirst();
 
@@ -207,7 +207,7 @@ public class AiTranslateDocumentRequestTest {
     assertThat(input.document().omittedUnitCount()).isZero();
     assertThat(input.document().sourceRevision()).isEqualTo("revision-one");
     assertThat(input.document().branchId()).isEqualTo(30L);
-    assertThat(mapper.valueToTree(input).has("textUnitsToTranslate")).isFalse();
+    assertThat(objectMapper.valueToTree(input).has("textUnitsToTranslate")).isFalse();
   }
 
   @Test
@@ -339,7 +339,7 @@ public class AiTranslateDocumentRequestTest {
     int limit = bytes(retain(full, 5L, 6L));
 
     CompletionDocumentInput bounded =
-        new AiTranslateDocumentRequest(mapper, limit, 64)
+        new AiTranslateDocumentRequest(objectMapper, limit, 64)
             .build("fr", snapshot, List.of(selected(units.getLast())))
             .getFirst();
 
@@ -362,7 +362,7 @@ public class AiTranslateDocumentRequestTest {
     int limit = bytes(retain(full, 2L, 3L));
 
     CompletionDocumentInput bounded =
-        new AiTranslateDocumentRequest(mapper, limit, 64)
+        new AiTranslateDocumentRequest(objectMapper, limit, 64)
             .build("fr", snapshot, List.of(selected(selected)))
             .getFirst();
 
@@ -385,7 +385,7 @@ public class AiTranslateDocumentRequestTest {
     int limit = bytes(retain(full, 1L, 4L, 5L, 6L));
 
     CompletionDocumentInput bounded =
-        new AiTranslateDocumentRequest(mapper, limit, 64)
+        new AiTranslateDocumentRequest(objectMapper, limit, 64)
             .build("fr", snapshot, List.of(selected(units.get(4))))
             .getFirst();
 
@@ -403,7 +403,7 @@ public class AiTranslateDocumentRequestTest {
     int limit = bytes(retain(full, 2L, 3L));
 
     CompletionDocumentInput bounded =
-        new AiTranslateDocumentRequest(mapper, limit, 64)
+        new AiTranslateDocumentRequest(objectMapper, limit, 64)
             .build("fr", snapshot, List.of(selected(units.get(2))))
             .getFirst();
 
@@ -420,15 +420,15 @@ public class AiTranslateDocumentRequestTest {
     CompletionDocumentInput input =
         builder.build("fr", snapshot(selected), List.of(selected(selected))).getFirst();
     int exactBytes =
-        mapper.writeValueAsStringUnchecked(input).getBytes(StandardCharsets.UTF_8).length;
+        objectMapper.writeValueAsStringUnchecked(input).getBytes(StandardCharsets.UTF_8).length;
 
     assertThat(
-            new AiTranslateDocumentRequest(mapper, exactBytes, 64)
+            new AiTranslateDocumentRequest(objectMapper, exactBytes, 64)
                 .build("fr", snapshot(selected), List.of(selected(selected))))
         .containsExactly(input);
     assertThatThrownBy(
             () ->
-                new AiTranslateDocumentRequest(mapper, exactBytes - 1, 64)
+                new AiTranslateDocumentRequest(objectMapper, exactBytes - 1, 64)
                     .build("fr", snapshot(selected), List.of(selected(selected))))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("exceeds the request size limit");
@@ -439,7 +439,7 @@ public class AiTranslateDocumentRequestTest {
     List<Unit> units = paragraphs(5, 40);
 
     List<CompletionDocumentInput> requests =
-        new AiTranslateDocumentRequest(mapper, 32_768, 2)
+        new AiTranslateDocumentRequest(objectMapper, 32_768, 2)
             .build(
                 "fr",
                 snapshot(units.toArray(Unit[]::new)),
@@ -499,7 +499,7 @@ public class AiTranslateDocumentRequestTest {
     int limit = bytes(retain(full, 1L, 2L));
 
     List<CompletionDocumentInput> requests =
-        new AiTranslateDocumentRequest(mapper, limit, 64)
+        new AiTranslateDocumentRequest(objectMapper, limit, 64)
             .build(
                 "fr",
                 snapshot,
@@ -581,7 +581,7 @@ public class AiTranslateDocumentRequestTest {
   }
 
   private int bytes(CompletionDocumentInput input) {
-    return mapper.writeValueAsBytes(input).length;
+    return objectMapper.writeValueAsBytes(input).length;
   }
 
   private static CompletionDocumentInput retain(CompletionDocumentInput input, Long... ids) {

@@ -69,7 +69,7 @@ public class AiTranslateQualityTest {
     selected.setAssetPath("virtual-copy");
     Fixture fixture = new Fixture("fr", selected);
     var provider = mock(AiTranslateDocumentContextProvider.class);
-    fixture.service.documentContextProvider = provider;
+    fixture.service.aiTranslateDocumentContextProvider = provider;
     when(provider.load(any(), any(), any(), any()))
         .thenReturn(
             java.util.Optional.of(
@@ -119,7 +119,7 @@ public class AiTranslateQualityTest {
     TextUnitDTO selected = documentTextUnit(99L, "New item", null);
     Fixture fixture = new Fixture("fr", selected);
     var provider = mock(AiTranslateDocumentContextProvider.class);
-    fixture.service.documentContextProvider = provider;
+    fixture.service.aiTranslateDocumentContextProvider = provider;
     when(provider.load(any(), any(), any(), any())).thenReturn(java.util.Optional.empty());
     fixture.respondWith(
         request ->
@@ -213,7 +213,7 @@ public class AiTranslateQualityTest {
                             2L, "current", "Current", null, "Current", null, null, null, null,
                             null)),
                     Map.of())));
-    fixture.service.documentContextProvider =
+    fixture.service.aiTranslateDocumentContextProvider =
         new AiTranslateDocumentContextProvider(queries, blobs);
     fixture.respondWith(
         request -> {
@@ -249,8 +249,8 @@ public class AiTranslateQualityTest {
         fixture.translationInput(AiTranslateType.TARGET_ONLY_DOCUMENT_V1, "ASSET", false, "file"),
         task);
 
-    verify(fixture.service.documentContextProvider, never()).load(51L, 5L, 10L, 20L);
-    verify(fixture.service.documentContextProvider).load(50L, 5L, 10L, 20L);
+    verify(fixture.service.aiTranslateDocumentContextProvider, never()).load(51L, 5L, 10L, 20L);
+    verify(fixture.service.aiTranslateDocumentContextProvider).load(50L, 5L, 10L, 20L);
     assertThat(fixture.requests).hasSize(1);
   }
 
@@ -421,7 +421,7 @@ public class AiTranslateQualityTest {
   private static void documentContext(
       Fixture fixture, List<AiTranslateDocumentContextProvider.Unit> units) {
     var provider = mock(AiTranslateDocumentContextProvider.class);
-    fixture.service.documentContextProvider = provider;
+    fixture.service.aiTranslateDocumentContextProvider = provider;
     when(provider.load(any(), any(), any(), any()))
         .thenReturn(
             java.util.Optional.of(
@@ -514,7 +514,8 @@ public class AiTranslateQualityTest {
                 contextTextUnit(3L, extraction, "screen.title", "Title", "title.ts:1"),
                 contextTextUnit(4L, extraction, "footer.help", "Help", "footer.ts:1")));
 
-    fixture.service.documentContextProvider = mock(AiTranslateDocumentContextProvider.class);
+    fixture.service.aiTranslateDocumentContextProvider =
+        mock(AiTranslateDocumentContextProvider.class);
     JsonNode input;
     if (batch) {
       input = fixture.batchInput(type, requestedMode);
@@ -536,7 +537,8 @@ public class AiTranslateQualityTest {
       assertThat(repair.instructions()).startsWith(type.getPrompt());
     }
 
-    verify(fixture.service.documentContextProvider, never()).load(any(), any(), any(), any());
+    verify(fixture.service.aiTranslateDocumentContextProvider, never())
+        .load(any(), any(), any(), any());
     assertThat(input.has("document")).isFalse();
     assertThat(input.at("/textUnitsToTranslate/0/relatedStrings"))
         .as("related context in %s payload", batch ? "legacy batch" : "no-batch")

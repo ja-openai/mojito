@@ -7,18 +7,18 @@ import org.springframework.stereotype.Component;
 /** Canonical record serialization used for immutable request fingerprints and receipts. */
 @Component
 public class SourceChangeJson {
-  private final ObjectMapper mapper;
+  private final ObjectMapper objectMapper;
 
-  public SourceChangeJson(ObjectMapper mapper) {
-    this.mapper = mapper;
+  public SourceChangeJson(ObjectMapper objectMapper) {
+    this.objectMapper = objectMapper;
   }
 
   public String write(Object value) {
-    return mapper.writeValueAsStringUnchecked(value);
+    return objectMapper.writeValueAsStringUnchecked(value);
   }
 
   public <T> T read(String json, Class<T> type) {
-    return mapper.readValueUnchecked(json, type);
+    return objectMapper.readValueUnchecked(json, type);
   }
 
   public String hash(Object value) {

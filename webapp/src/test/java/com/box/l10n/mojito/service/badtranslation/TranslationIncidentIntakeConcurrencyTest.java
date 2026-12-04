@@ -81,8 +81,8 @@ public class TranslationIncidentIntakeConcurrencyTest {
   private final LocalContainerEntityManagerFactoryBean factory =
       new LocalContainerEntityManagerFactoryBean();
   private final EntityManager lookup = mock(EntityManager.class);
-  private JdbcTemplate jdbc;
-  private TranslationIncidentRepository incidents;
+  private JdbcTemplate jdbcTemplate;
+  private TranslationIncidentRepository translationIncidentRepository;
   private TransactionTemplate transaction;
   private JpaTransactionManager manager;
   private ThreadBoundTransactionAdvice advice;
@@ -95,7 +95,7 @@ public class TranslationIncidentIntakeConcurrencyTest {
                 "jdbc:hsqldb:mem:intake-" + UUID.randomUUID() + ";hsqldb.tx=mvcc", "sa", "")
             : new DriverManagerDataSource(
                 database.getJdbcUrl(), database.getUsername(), database.getPassword());
-    jdbc = new JdbcTemplate(dataSource);
+    jdbcTemplate = new JdbcTemplate(dataSource);
     factory.setDataSource(dataSource);
     factory.setManagedTypes(PersistenceManagedTypes.of(TranslationIncident.class.getName()));
     factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
@@ -103,11 +103,11 @@ public class TranslationIncidentIntakeConcurrencyTest {
     factory.afterPropertiesSet();
     if (database != null) {
       String key = TranslationIncident.ACTIVE_INTAKE_CONSTRAINT;
-      jdbc.execute(
+      jdbcTemplate.execute(
           "alter table translation_incident drop "
               + (engine.equals("MySQL") ? "index " : "constraint ")
               + key);
-      jdbc.execute(
+      jdbcTemplate.execute(
           "create unique index " + key + " on translation_incident(active_intake_fingerprint)");
     }
     manager = new JpaTransactionManager(factory.getObject());
@@ -116,7 +116,7 @@ public class TranslationIncidentIntakeConcurrencyTest {
     transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     var entities = SharedEntityManagerCreator.createSharedEntityManager(factory.getObject());
-    incidents =
+    translationIncidentRepository =
         new JpaRepositoryFactory(entities).getRepository(TranslationIncidentRepository.class);
   }
 
@@ -124,7 +124,7 @@ public class TranslationIncidentIntakeConcurrencyTest {
   public void tearDown() {
     if (advice != null) advice.close();
     factory.destroy();
-    if (database == null) jdbc.execute("shutdown");
+    if (database == null) jdbcTemplate.execute("shutdown");
   }
 
   @Test
@@ -132,10 +132,13 @@ public class TranslationIncidentIntakeConcurrencyTest {
     var bothRead = new CyclicBarrier(2);
     var reads = new AtomicInteger();
     var racing =
-        mock(TranslationIncidentRepository.class, AdditionalAnswers.delegatesTo(incidents));
+        mock(
+            TranslationIncidentRepository.class,
+            AdditionalAnswers.delegatesTo(translationIncidentRepository));
     doAnswer(
             call -> {
-              var result = incidents.findByActiveIntakeFingerprint(call.getArgument(0));
+              var result =
+                  translationIncidentRepository.findByActiveIntakeFingerprint(call.getArgument(0));
               if (reads.incrementAndGet() <= 2) {
                 assertThat(result).isEmpty();
                 bothRead.await(10, TimeUnit.SECONDS);
@@ -161,7 +164,7 @@ public class TranslationIncidentIntakeConcurrencyTest {
       first.join(5_000);
       second.join(5_000);
     }
-    assertThat(incidents.count()).isOne();
+    assertThat(translationIncidentRepository.count()).isOne();
     assertThat(reads.get()).isEqualTo(3);
     verifyNoInteractions(lookup);
   }
@@ -170,11 +173,12 @@ public class TranslationIncidentIntakeConcurrencyTest {
   public void differentReportsInOneLocaleCanCommitIndependently() {
     transaction.executeWithoutResult(
         first -> {
-          create(incidents, "title");
-          transaction.executeWithoutResult(second -> create(incidents, "subtitle"));
+          create(translationIncidentRepository, "title");
+          transaction.executeWithoutResult(
+              second -> create(translationIncidentRepository, "subtitle"));
           first.setRollbackOnly();
         });
-    assertThat(incidents.findAll())
+    assertThat(translationIncidentRepository.findAll())
         .extracting(TranslationIncident::getStringId)
         .containsExactly("subtitle");
     verifyNoInteractions(lookup);
@@ -182,8 +186,9 @@ public class TranslationIncidentIntakeConcurrencyTest {
 
   @Test
   public void unrelatedUniqueViolationKeepsItsOriginalFailure() {
-    jdbc.execute("create unique index different_key on translation_incident (observed_locale)");
-    var service = reportService(incidents);
+    jdbcTemplate.execute(
+        "create unique index different_key on translation_incident (observed_locale)");
+    var service = reportService(translationIncidentRepository);
     service.createIncident(request("title"));
     assertThatThrownBy(() -> service.createIncident(request("subtitle")))
         .isNotInstanceOf(ResponseStatusException.class)

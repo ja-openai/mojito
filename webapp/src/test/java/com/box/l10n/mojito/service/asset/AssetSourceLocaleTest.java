@@ -20,26 +20,27 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 public class AssetSourceLocaleTest extends ServiceTestBase {
   @Rule public TestIdWatcher testIdWatcher = new TestIdWatcher();
-  @Autowired RepositoryService repositories;
-  @Autowired LocaleService locales;
+  @Autowired RepositoryService repositoryService;
+  @Autowired LocaleService localeService;
   @Autowired AssetService assetService;
-  @Autowired AssetRepository assets;
-  @Autowired VirtualAssetService virtualAssets;
-  @Autowired AssetContentService contents;
-  @Autowired AssetExtractionService extractions;
-  @Autowired AssetTextUnitToTMTextUnitRepository mappings;
-  @Autowired TMService tm;
+  @Autowired AssetRepository assetRepository;
+  @Autowired VirtualAssetService virtualAssetService;
+  @Autowired AssetContentService assetContentService;
+  @Autowired AssetExtractionService assetExtractionService;
+  @Autowired AssetTextUnitToTMTextUnitRepository assetTextUnitToTMTextUnitRepository;
+  @Autowired TMService tmService;
 
   @Test
   public void extractionReusesExistingTextUnitInRepositorySourceLocale() throws Exception {
     Repository repository = createGermanRepository();
     Asset asset = assetService.createAsset(repository.getId(), "sample.properties", false);
     long id =
-        tm.addTMTextUnit(repository.getTm().getId(), asset.getId(), "action", "Weiter", null)
+        tmService
+            .addTMTextUnit(repository.getTm().getId(), asset.getId(), "action", "Weiter", null)
             .getId();
 
-    var content = contents.createAssetContent(asset, "action=Weiter\n");
-    extractions.processAssetAsync(content.getId(), null, null, null, null).get();
+    var content = assetContentService.createAssetContent(asset, "action=Weiter\n");
+    assetExtractionService.processAssetAsync(content.getId(), null, null, null, null).get();
 
     assertActiveTextUnit(asset.getId(), id);
   }
@@ -50,27 +51,29 @@ public class AssetSourceLocaleTest extends ServiceTestBase {
     VirtualAsset virtualAsset = new VirtualAsset();
     virtualAsset.setRepositoryId(repository.getId());
     virtualAsset.setPath("sample");
-    long assetId = virtualAssets.createOrUpdateVirtualAsset(virtualAsset).getId();
+    long assetId = virtualAssetService.createOrUpdateVirtualAsset(virtualAsset).getId();
     long id =
-        tm.addTMTextUnit(repository.getTm().getId(), assetId, "action", "Weiter", null).getId();
+        tmService
+            .addTMTextUnit(repository.getTm().getId(), assetId, "action", "Weiter", null)
+            .getId();
 
     VirtualAssetTextUnit unit = new VirtualAssetTextUnit();
     unit.setName("action");
     unit.setContent("Weiter");
-    virtualAssets.addTextUnits(assetId, List.of(unit)).get();
+    virtualAssetService.addTextUnits(assetId, List.of(unit)).get();
 
     assertActiveTextUnit(assetId, id);
   }
 
   private Repository createGermanRepository() throws RepositoryNameAlreadyUsedException {
-    return repositories.createRepository(
-        testIdWatcher.getEntityName("repository"), "", locales.findByBcp47Tag("de"), false);
+    return repositoryService.createRepository(
+        testIdWatcher.getEntityName("repository"), "", localeService.findByBcp47Tag("de"), false);
   }
 
   private void assertActiveTextUnit(long assetId, long expectedId) {
-    Asset asset = assets.findById(assetId).orElseThrow();
+    Asset asset = assetRepository.findById(assetId).orElseThrow();
     assertThat(
-            mappings.findUsedMappingsByAssetExtractionId(
+            assetTextUnitToTMTextUnitRepository.findUsedMappingsByAssetExtractionId(
                 asset.getLastSuccessfulAssetExtraction().getId()))
         .extracting(AssetTextUnitToTMTextUnitRepository.UsedMapping::tmTextUnitId)
         .containsExactly(expectedId);

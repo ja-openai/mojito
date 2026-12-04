@@ -25,13 +25,14 @@ public class AiTranslateDocumentContextProvider {
   static final int MAX_UNITS = 2000;
   static final int MAX_CHARACTERS = 256_000;
 
-  private final AiTranslateDocumentContextQueries queries;
-  private final AssetContentBlobStorage blobs;
+  private final AiTranslateDocumentContextQueries aiTranslateDocumentContextQueries;
+  private final AssetContentBlobStorage assetContentBlobStorage;
 
   public AiTranslateDocumentContextProvider(
-      AiTranslateDocumentContextQueries queries, AssetContentBlobStorage blobs) {
-    this.queries = queries;
-    this.blobs = blobs;
+      AiTranslateDocumentContextQueries aiTranslateDocumentContextQueries,
+      AssetContentBlobStorage assetContentBlobStorage) {
+    this.aiTranslateDocumentContextQueries = aiTranslateDocumentContextQueries;
+    this.assetContentBlobStorage = assetContentBlobStorage;
   }
 
   public Optional<Snapshot> load(Long assetId, Long branchId, Long repositoryId, Long localeId) {
@@ -39,7 +40,7 @@ public class AiTranslateDocumentContextProvider {
       return Optional.empty();
     }
     // Branchless virtual assets use their current extraction; ordinary branch contexts stay scoped.
-    var loaded = queries.load(repositoryId, assetId, branchId, localeId);
+    var loaded = aiTranslateDocumentContextQueries.load(repositoryId, assetId, branchId, localeId);
     if (loaded.isEmpty()) return Optional.empty();
     var data = loaded.get();
     var metadata = data.metadata();
@@ -134,7 +135,8 @@ public class AiTranslateDocumentContextProvider {
       return Optional.empty();
     }
     var source =
-        blobs.get(metadata.assetId(), metadata.branchId(), metadata.sourceRevision(), false);
+        assetContentBlobStorage.get(
+            metadata.assetId(), metadata.branchId(), metadata.sourceRevision(), false);
     if (source.isEmpty() || source.get().length() > MAX_CHARACTERS) return Optional.empty();
     MdxDocument document;
     try {

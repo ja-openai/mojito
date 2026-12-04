@@ -52,7 +52,8 @@ public class AgentReviewProjectServiceTest {
   private final TMTextUnit unit = new TMTextUnit();
   private final TMTextUnitVariant current = new TMTextUnitVariant();
   private final TMTextUnitCurrentVariant currentRow = new TMTextUnitCurrentVariant();
-  private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+  private final PlatformTransactionManager platformTransactionManager =
+      mock(PlatformTransactionManager.class);
   private AgentReviewProjectService service;
 
   @Before
@@ -131,7 +132,8 @@ public class AgentReviewProjectServiceTest {
     TypedQuery<Long> projectIds = mock(TypedQuery.class, RETURNS_SELF);
     when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(projectIds);
     when(projectIds.getResultList()).thenReturn(List.of());
-    when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+    when(platformTransactionManager.getTransaction(any()))
+        .thenReturn(new SimpleTransactionStatus());
     service =
         new AgentReviewProjectService(
             reviews,
@@ -145,7 +147,7 @@ public class AgentReviewProjectServiceTest {
             reviewProjects,
             mock(ReviewProjectRepository.class),
             mock(UserService.class),
-            transactions,
+            platformTransactionManager,
             "TRANSLATION_QUALITY");
     ReflectionTestUtils.setField(service, "entityManager", entityManager);
   }
@@ -161,15 +163,15 @@ public class AgentReviewProjectServiceTest {
 
     assertThat(service.routeRun(1L).errors()).isEmpty();
 
-    var order = inOrder(transactions, runs, incidentIntake);
-    order.verify(transactions).getTransaction(any());
+    var order = inOrder(platformTransactionManager, runs, incidentIntake);
+    order.verify(platformTransactionManager).getTransaction(any());
     order.verify(runs).findForUpdateById(1L);
     order.verify(incidentIntake).saveOrReuse(any());
-    order.verify(transactions).rollback(any());
-    order.verify(transactions).getTransaction(any());
+    order.verify(platformTransactionManager).rollback(any());
+    order.verify(platformTransactionManager).getTransaction(any());
     order.verify(runs).findForUpdateById(1L);
     order.verify(incidentIntake).saveOrReuse(any());
-    order.verify(transactions).commit(any());
+    order.verify(platformTransactionManager).commit(any());
     assertThat(proposal.getIncidentId()).isEqualTo(winner.getId());
     assertThat(winner.getReviewFindingId()).isEqualTo(proposal.getFindingId());
   }

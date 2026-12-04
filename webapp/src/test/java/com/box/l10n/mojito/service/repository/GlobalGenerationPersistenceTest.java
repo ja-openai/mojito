@@ -14,28 +14,28 @@ import org.springframework.test.context.jdbc.Sql;
     properties = "spring.datasource.url=jdbc:hsqldb:mem:global-generation-persistence")
 public class GlobalGenerationPersistenceTest extends ServiceTestBase {
 
-  @Autowired GlobalGenerationService service;
-  @Autowired GlobalGenerationSettingsRepository settings;
+  @Autowired GlobalGenerationService globalGenerationService;
+  @Autowired GlobalGenerationSettingsRepository globalGenerationSettingsRepository;
 
   @After
   public void clearSettings() {
-    settings.deleteAll();
+    globalGenerationSettingsRepository.deleteAll();
   }
 
   @Test
   public void emptyInstallationPersistsExclusionsOnTheFirstExplicitSave() {
-    assertEquals(0, settings.count());
-    assertEquals(List.of(), service.getExcludedLocaleTags());
-    assertEquals(0, settings.count());
+    assertEquals(0, globalGenerationSettingsRepository.count());
+    assertEquals(List.of(), globalGenerationService.getExcludedLocaleTags());
+    assertEquals(0, globalGenerationSettingsRepository.count());
 
-    service.updateExcludedLocaleTags(List.of("fr-FR"));
-    assertEquals(List.of("fr-FR"), service.getExcludedLocaleTags());
-    assertEquals(1, settings.count());
+    globalGenerationService.updateExcludedLocaleTags(List.of("fr-FR"));
+    assertEquals(List.of("fr-FR"), globalGenerationService.getExcludedLocaleTags());
+    assertEquals(1, globalGenerationSettingsRepository.count());
 
-    service.updateExcludedLocaleTags(List.of("de-DE"));
-    assertEquals(List.of("de-DE"), service.getExcludedLocaleTags());
-    service.updateExcludedLocaleTags(List.of());
-    assertEquals(List.of(), service.getExcludedLocaleTags());
+    globalGenerationService.updateExcludedLocaleTags(List.of("de-DE"));
+    assertEquals(List.of("de-DE"), globalGenerationService.getExcludedLocaleTags());
+    globalGenerationService.updateExcludedLocaleTags(List.of());
+    assertEquals(List.of(), globalGenerationService.getExcludedLocaleTags());
   }
 
   @Test
@@ -46,6 +46,6 @@ public class GlobalGenerationPersistenceTest extends ServiceTestBase {
           values (1, '["fr-FR","de-DE"]');
           """)
   public void readsExclusionsStoredByAnExistingV129Installation() {
-    assertEquals(List.of("fr-FR", "de-DE"), service.getExcludedLocaleTags());
+    assertEquals(List.of("fr-FR", "de-DE"), globalGenerationService.getExcludedLocaleTags());
   }
 }

@@ -124,7 +124,7 @@ public class ReviewProjectService {
   private final ReviewProjectAssignmentWindowRepository reviewProjectAssignmentWindowRepository;
   private final ReviewProjectAssignmentWindowService reviewProjectAssignmentWindowService;
   private final ReviewProjectTimeSpentStatService reviewProjectTimeSpentStatService;
-  private final ApplicationEventPublisher events;
+  private final ApplicationEventPublisher applicationEventPublisher;
   private final TeamSlackNotificationService teamSlackNotificationService;
   private final QuartzPollableTaskScheduler quartzPollableTaskScheduler;
   private final ReviewFeatureRepository reviewFeatureRepository;
@@ -167,7 +167,7 @@ public class ReviewProjectService {
       ReviewProjectAssignmentWindowRepository reviewProjectAssignmentWindowRepository,
       ReviewProjectAssignmentWindowService reviewProjectAssignmentWindowService,
       ReviewProjectTimeSpentStatService reviewProjectTimeSpentStatService,
-      ApplicationEventPublisher events,
+      ApplicationEventPublisher applicationEventPublisher,
       TeamSlackNotificationService teamSlackNotificationService,
       QuartzPollableTaskScheduler quartzPollableTaskScheduler,
       ReviewFeatureRepository reviewFeatureRepository,
@@ -206,7 +206,7 @@ public class ReviewProjectService {
     this.reviewProjectAssignmentWindowRepository = reviewProjectAssignmentWindowRepository;
     this.reviewProjectAssignmentWindowService = reviewProjectAssignmentWindowService;
     this.reviewProjectTimeSpentStatService = reviewProjectTimeSpentStatService;
-    this.events = events;
+    this.applicationEventPublisher = applicationEventPublisher;
     this.teamSlackNotificationService = teamSlackNotificationService;
     this.quartzPollableTaskScheduler = quartzPollableTaskScheduler;
     this.reviewFeatureRepository = reviewFeatureRepository;
@@ -4572,7 +4572,8 @@ public class ReviewProjectService {
     }
 
     if (assignmentDefaults.team() != null && !projectIds.isEmpty()) {
-      events.publishEvent(new ReviewProjectRequestCreated(reviewProjectRequest.getId()));
+      applicationEventPublisher.publishEvent(
+          new ReviewProjectRequestCreated(reviewProjectRequest.getId()));
     }
 
     List<String> distinctCreatedLocaleTags =

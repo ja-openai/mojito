@@ -95,7 +95,7 @@ public class AiTranslateService {
 
   @Autowired AiTranslateBatchRepairService batchRepairService;
 
-  @Autowired AiTranslateDocumentContextProvider documentContextProvider;
+  @Autowired AiTranslateDocumentContextProvider aiTranslateDocumentContextProvider;
 
   static final String METADATA__TEXT_UNIT_DTOS__BLOB_ID = "textUnitDTOs";
   static final Integer MAX_COMPLETION_TOKENS = null;
@@ -382,7 +382,7 @@ public class AiTranslateService {
     record DocumentKey(Long assetId, Long branchId) {}
 
     Map<Long, AiTranslateDocumentContextProvider.Snapshot> contexts = new HashMap<>();
-    if (documentContextProvider == null) {
+    if (aiTranslateDocumentContextProvider == null) {
       return contexts;
     }
     Map<DocumentKey, Optional<AiTranslateDocumentContextProvider.Snapshot>> snapshots =
@@ -393,7 +393,7 @@ public class AiTranslateService {
           snapshots.computeIfAbsent(
               new DocumentKey(unit.getAssetId(), unit.getBranchId()),
               key ->
-                  documentContextProvider.load(
+                  aiTranslateDocumentContextProvider.load(
                       key.assetId(), key.branchId(), repositoryId, localeId));
       snapshot
           .filter(

@@ -154,7 +154,8 @@ public class ReviewProjectServiceTest {
       Mockito.mock(ReviewProjectAssignmentWindowService.class);
   private final ReviewProjectTimeSpentStatService reviewProjectTimeSpentStatService =
       Mockito.mock(ReviewProjectTimeSpentStatService.class);
-  private final ApplicationEventPublisher events = Mockito.mock(ApplicationEventPublisher.class);
+  private final ApplicationEventPublisher applicationEventPublisher =
+      Mockito.mock(ApplicationEventPublisher.class);
   private final TeamSlackNotificationService teamSlackNotificationService =
       Mockito.mock(TeamSlackNotificationService.class);
   private final QuartzPollableTaskScheduler quartzPollableTaskScheduler =
@@ -207,7 +208,7 @@ public class ReviewProjectServiceTest {
                 reviewProjectAssignmentWindowRepository,
                 reviewProjectAssignmentWindowService,
                 reviewProjectTimeSpentStatService,
-                events,
+                applicationEventPublisher,
                 teamSlackNotificationService,
                 quartzPollableTaskScheduler,
                 reviewFeatureRepository,
@@ -1393,7 +1394,7 @@ public class ReviewProjectServiceTest {
                 List.of("he")));
 
     assertEquals(Long.valueOf(44L), result.requestId());
-    verify(events).publishEvent(new ReviewProjectRequestCreated(44L));
+    verify(applicationEventPublisher).publishEvent(new ReviewProjectRequestCreated(44L));
     assertEquals(List.of(12L), result.projectIds());
     assertEquals(2, result.requestedLocaleCount());
     assertEquals(1, result.createdLocaleCount());

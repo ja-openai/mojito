@@ -19,11 +19,13 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.Test;
 
 public class AiTranslateDocumentContextProviderTest {
-  private final AiTranslateDocumentContextQueries queries =
+  private final AiTranslateDocumentContextQueries aiTranslateDocumentContextQueries =
       mock(AiTranslateDocumentContextQueries.class);
-  private final AssetContentBlobStorage blobs = mock(AssetContentBlobStorage.class);
-  private final AiTranslateDocumentContextProvider provider =
-      new AiTranslateDocumentContextProvider(queries, blobs);
+  private final AssetContentBlobStorage assetContentBlobStorage =
+      mock(AssetContentBlobStorage.class);
+  private final AiTranslateDocumentContextProvider aiTranslateDocumentContextProvider =
+      new AiTranslateDocumentContextProvider(
+          aiTranslateDocumentContextQueries, assetContentBlobStorage);
 
   @Test
   public void initialTranslationUsesCurrentDocumentOrderAndStructureNotIdsOrNames() {
@@ -47,7 +49,7 @@ public class AiTranslateDocumentContextProviderTest {
             row(999, "a.intro", "Start here.", null),
             row(40, "z.title", "Welcome", null)));
 
-    var snapshot = provider.load(2L, 4L, 1L, 3L).orElseThrow();
+    var snapshot = aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow();
 
     assertThat(snapshot.units()).extracting("tmTextUnitId").containsExactly(40L, 999L, 2L);
     assertThat(snapshot.units()).extracting("position").containsExactly(0, 2, 3);
@@ -61,7 +63,7 @@ public class AiTranslateDocumentContextProviderTest {
     assertThat(snapshot.sourceRevision()).isEqualTo(DigestUtils.md5Hex(source));
     assertThat(snapshot.complete()).isTrue();
     assertThat(snapshot.totalUnitCount()).isEqualTo(3);
-    verify(queries).load(1L, 2L, 4L, 3L);
+    verify(aiTranslateDocumentContextQueries).load(1L, 2L, 4L, 3L);
   }
 
   @Test
@@ -83,7 +85,7 @@ public class AiTranslateDocumentContextProviderTest {
                 "Final step.",
                 null)));
 
-    var units = provider.load(2L, 4L, 1L, 3L).orElseThrow().units();
+    var units = aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow().units();
 
     assertThat(units.getFirst().target()).isEqualTo("Bienvenue, chers lecteurs.");
     assertThat(units.getFirst().targetState()).isEqualTo("current");
@@ -120,7 +122,7 @@ public class AiTranslateDocumentContextProviderTest {
                 true,
                 null,
                 null)));
-    var units = provider.load(2L, 4L, 1L, 3L).orElseThrow().units();
+    var units = aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow().units();
     assertThat(units).extracting("targetState").containsExactly("current", "unknown");
     assertThat(units).extracting("previousSource").containsOnlyNulls();
   }
@@ -130,14 +132,14 @@ public class AiTranslateDocumentContextProviderTest {
     List<Row> rows =
         List.of(row(1, "first", "First.", "Premier."), row(2, "last", "Last.", "Dernier."));
     prepare(block("first", "First.") + block("last", "Last."), rows);
-    assertThat(provider.load(2L, 4L, 1L, 3L).orElseThrow().units())
+    assertThat(aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow().units())
         .extracting("tmTextUnitId")
         .containsExactly(1L, 2L);
 
     prepare(
         block("last", "Last.") + block("middle", "New middle.") + block("first", "First."),
         List.of(rows.get(0), rows.get(1), row(500, "middle", "New middle.", null)));
-    assertThat(provider.load(2L, 4L, 1L, 3L).orElseThrow().units())
+    assertThat(aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow().units())
         .extracting("tmTextUnitId")
         .containsExactly(2L, 500L, 1L);
   }
@@ -148,13 +150,14 @@ public class AiTranslateDocumentContextProviderTest {
     prepare(
         source + " ".repeat(AiTranslateDocumentContextProvider.MAX_CHARACTERS - source.length()),
         List.of(row(1, "title", "Current.", null)));
-    assertThat(provider.load(2L, 4L, 1L, 3L).orElseThrow().order()).isEqualTo("MDX_BLOCKS");
+    assertThat(aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow().order())
+        .isEqualTo("MDX_BLOCKS");
 
     prepare(
         source
             + " ".repeat(AiTranslateDocumentContextProvider.MAX_CHARACTERS - source.length() + 1),
         List.of(row(1, "title", "Current.", null)));
-    var snapshot = provider.load(2L, 4L, 1L, 3L).orElseThrow();
+    var snapshot = aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow();
     assertThat(snapshot.order()).isEqualTo("UNKNOWN");
     assertThat(snapshot.units()).extracting("source").containsExactly("Current.");
     assertThat(snapshot.units()).extracting("position").containsExactly(-1);
@@ -164,8 +167,9 @@ public class AiTranslateDocumentContextProviderTest {
   public void missingTemplateOnlyDisablesMdxOrdering() {
     String source = block("title", "Current.");
     prepare(source, List.of(row(1, "title", "Current.", null)));
-    when(blobs.get(2L, 4L, DigestUtils.md5Hex(source), false)).thenReturn(Optional.empty());
-    var withoutTemplate = provider.load(2L, 4L, 1L, 3L).orElseThrow();
+    when(assetContentBlobStorage.get(2L, 4L, DigestUtils.md5Hex(source), false))
+        .thenReturn(Optional.empty());
+    var withoutTemplate = aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow();
     assertThat(withoutTemplate.order()).isEqualTo("UNKNOWN");
     assertThat(withoutTemplate.units()).extracting("source").containsExactly("Current.");
     assertThat(withoutTemplate.units()).extracting("position").containsExactly(-1);
@@ -181,7 +185,7 @@ public class AiTranslateDocumentContextProviderTest {
             List.of(
                 new Row(1L, "title", "Current.", null, "Old.", null, null, null, null, null)))) {
       prepare(source, rows);
-      assertThat(provider.load(2L, 4L, 1L, 3L)).isEmpty();
+      assertThat(aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L)).isEmpty();
     }
   }
 
@@ -193,7 +197,7 @@ public class AiTranslateDocumentContextProviderTest {
             row(1, "title", "Current.", null),
             row(2, "extra", "Additional current unit.", "Autre texte.")));
 
-    var snapshot = provider.load(2L, 4L, 1L, 3L).orElseThrow();
+    var snapshot = aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow();
 
     assertThat(snapshot.order()).isEqualTo("UNKNOWN");
     assertThat(snapshot.totalUnitCount()).isEqualTo(2);
@@ -206,15 +210,16 @@ public class AiTranslateDocumentContextProviderTest {
     String source = block("title", "Current.");
     prepare(source, List.of(row(1, "title", "Current.", null)));
 
-    when(queries.load(1L, 2L, 5L, 3L))
+    when(aiTranslateDocumentContextQueries.load(1L, 2L, 5L, 3L))
         .thenReturn(
             Optional.of(
                 new Data(
                     new Metadata(2L, 4L, 20L, DigestUtils.md5Hex(source), "guide.mdx"),
                     List.of(row(1, "title", "Current.", null)),
                     Map.of())));
-    assertThat(provider.load(2L, 5L, 1L, 3L)).isEmpty();
-    verify(blobs, org.mockito.Mockito.never()).get(2L, 5L, DigestUtils.md5Hex(source), false);
+    assertThat(aiTranslateDocumentContextProvider.load(2L, 5L, 1L, 3L)).isEmpty();
+    verify(assetContentBlobStorage, org.mockito.Mockito.never())
+        .get(2L, 5L, DigestUtils.md5Hex(source), false);
   }
 
   @Test
@@ -227,7 +232,7 @@ public class AiTranslateDocumentContextProviderTest {
             row(1, "z.existing", "Existing sentence.", "Phrase déjà révisée.")),
         Map.of());
 
-    var snapshot = provider.load(2L, 4L, 1L, 3L).orElseThrow();
+    var snapshot = aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow();
 
     assertThat(snapshot.order()).isEqualTo("UNKNOWN");
     assertThat(snapshot.complete()).isTrue();
@@ -237,7 +242,7 @@ public class AiTranslateDocumentContextProviderTest {
         .containsExactly("A new sentence.", "Existing sentence.");
     assertThat(snapshot.units()).extracting("target").containsExactly(null, "Phrase déjà révisée.");
     assertThat(snapshot.units()).extracting("targetState").containsExactly("missing", "current");
-    verifyNoInteractions(blobs);
+    verifyNoInteractions(assetContentBlobStorage);
   }
 
   @Test
@@ -249,13 +254,13 @@ public class AiTranslateDocumentContextProviderTest {
             row(1, "title", "Welcome", "Bienvenue chez nous"), row(2, "body", "New body", null)),
         Map.of());
 
-    var snapshot = provider.load(2L, null, 1L, 3L).orElseThrow();
+    var snapshot = aiTranslateDocumentContextProvider.load(2L, null, 1L, 3L).orElseThrow();
 
     assertThat(snapshot.branchId()).isNull();
     assertThat(snapshot.sourceRevision()).isNull();
     assertThat(snapshot.order()).isEqualTo("UNKNOWN");
     assertThat(snapshot.units()).extracting("target").containsExactly(null, "Bienvenue chez nous");
-    verifyNoInteractions(blobs);
+    verifyNoInteractions(assetContentBlobStorage);
   }
 
   @Test
@@ -269,7 +274,7 @@ public class AiTranslateDocumentContextProviderTest {
             positioned(row(5, "m.first", "First", "Premier"), 1)),
         Map.of());
 
-    var snapshot = provider.load(2L, null, 1L, 3L).orElseThrow();
+    var snapshot = aiTranslateDocumentContextProvider.load(2L, null, 1L, 3L).orElseThrow();
 
     assertThat(snapshot.order()).isEqualTo("EXPLICIT_ASSET");
     assertThat(snapshot.units()).extracting("tmTextUnitId").containsExactly(5L, 999L, 1L);
@@ -287,7 +292,7 @@ public class AiTranslateDocumentContextProviderTest {
             List.of(positioned(first, -1), positioned(last, 2)))) {
       prepareGeneric("virtual-page", null, rows, Map.of());
 
-      var snapshot = provider.load(2L, null, 1L, 3L).orElseThrow();
+      var snapshot = aiTranslateDocumentContextProvider.load(2L, null, 1L, 3L).orElseThrow();
 
       assertThat(snapshot.order()).isEqualTo("UNKNOWN");
       assertThat(snapshot.units()).extracting("position").containsOnly(-1);
@@ -314,7 +319,7 @@ public class AiTranslateDocumentContextProviderTest {
                 ":4:2",
                 "")));
 
-    var snapshot = provider.load(2L, 4L, 1L, 3L).orElseThrow();
+    var snapshot = aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow();
 
     assertThat(snapshot.order()).isEqualTo("SOURCE_USAGES");
     assertThat(snapshot.units().getFirst().position()).isEqualTo(-1);
@@ -328,30 +333,31 @@ public class AiTranslateDocumentContextProviderTest {
             new AiTranslateDocumentContextProvider.Occurrence("screen.tsx", 20, 3));
     assertThat(AiTranslateDocumentContextProvider.occurrences(Arrays.asList(null, "", "   ")))
         .isEmpty();
-    verifyNoInteractions(blobs);
+    verifyNoInteractions(assetContentBlobStorage);
   }
 
   @Test
   public void oversizedTargetDisablesContextButUnavailableMdxStructureKeepsGenericUnits() {
     String source = block("title", "Current.");
     prepare(source, List.of(row(1, "title", "Current.", "x".repeat(256_001))));
-    assertThat(provider.load(2L, 4L, 1L, 3L)).isEmpty();
+    assertThat(aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L)).isEmpty();
     prepare("{dynamicExpression}\n", List.of(row(1, "title", "Current.", null)));
-    assertThat(provider.load(2L, 4L, 1L, 3L).orElseThrow().order()).isEqualTo("UNKNOWN");
+    assertThat(aiTranslateDocumentContextProvider.load(2L, 4L, 1L, 3L).orElseThrow().order())
+        .isEqualTo("UNKNOWN");
   }
 
   private void prepare(String source, List<Row> rows) {
     String revision = DigestUtils.md5Hex(source);
-    when(queries.load(1L, 2L, 4L, 3L))
+    when(aiTranslateDocumentContextQueries.load(1L, 2L, 4L, 3L))
         .thenReturn(
             Optional.of(
                 new Data(new Metadata(2L, 4L, 20L, revision, "guide.mdx"), rows, Map.of())));
-    when(blobs.get(2L, 4L, revision, false)).thenReturn(Optional.of(source));
+    when(assetContentBlobStorage.get(2L, 4L, revision, false)).thenReturn(Optional.of(source));
   }
 
   private void prepareGeneric(
       String path, Long branchId, List<Row> rows, Map<Long, List<String>> usages) {
-    when(queries.load(1L, 2L, branchId, 3L))
+    when(aiTranslateDocumentContextQueries.load(1L, 2L, branchId, 3L))
         .thenReturn(
             Optional.of(new Data(new Metadata(2L, branchId, 20L, null, path), rows, usages)));
   }

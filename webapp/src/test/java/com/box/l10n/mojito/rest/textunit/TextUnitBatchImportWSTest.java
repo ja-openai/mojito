@@ -32,13 +32,14 @@ public class TextUnitBatchImportWSTest {
       {"tmTextUnitId":7,"repositoryName":"demo","assetPath":"messages.json",
        "targetLocale":"fr","name":"status","source":"Ready","target":"Prêt"}
       """;
-  private final TextUnitBatchImporterService importer = mock(TextUnitBatchImporterService.class);
+  private final TextUnitBatchImporterService textUnitBatchImporterService =
+      mock(TextUnitBatchImporterService.class);
   private MockMvc mvc;
 
   @Before
   public void setUp() {
     TextUnitWS controller = new TextUnitWS();
-    controller.textUnitBatchImporterService = importer;
+    controller.textUnitBatchImporterService = textUnitBatchImporterService;
     mvc = MockMvcBuilders.standaloneSetup(controller).build();
   }
 
@@ -60,7 +61,7 @@ public class TextUnitBatchImportWSTest {
             "\"mode\":0")) {
       postBatch("{" + options + ",\"textUnits\":[" + ROW + "]}").andExpect(status().isBadRequest());
     }
-    verifyNoInteractions(importer);
+    verifyNoInteractions(textUnitBatchImporterService);
   }
 
   @Test
@@ -69,7 +70,7 @@ public class TextUnitBatchImportWSTest {
         List.of("[" + ROW + "]", "{", "null", "{}", "{\"textUnits\":null}", "{\"textUnits\":{}}")) {
       postBatch(body).andExpect(status().isBadRequest());
     }
-    verifyNoInteractions(importer);
+    verifyNoInteractions(textUnitBatchImporterService);
   }
 
   @Test
@@ -79,7 +80,7 @@ public class TextUnitBatchImportWSTest {
     PollableTask task = mock(PollableTask.class);
     when(task.getId()).thenReturn(42L);
     when(future.getPollableTask()).thenReturn(task);
-    when(importer.asyncImportTextUnits(
+    when(textUnitBatchImporterService.asyncImportTextUnits(
             anyList(), any(), eq(BulkImportLineageService.SOURCE_BATCH_API)))
         .thenReturn(future);
     String rows = "[" + ROW + "]";
@@ -92,12 +93,12 @@ public class TextUnitBatchImportWSTest {
                 + "}")) {
       postBatch(body).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(42));
     }
-    verify(importer, times(2))
+    verify(textUnitBatchImporterService, times(2))
         .asyncImportTextUnits(
             argThat(batch -> batch.size() == 1 && "Prêt".equals(batch.getFirst().getTarget())),
             eq(IntegrityChecksType.ALWAYS_USE_INTEGRITY_CHECKER_STATUS),
             eq(BulkImportLineageService.SOURCE_BATCH_API));
-    verify(importer)
+    verify(textUnitBatchImporterService)
         .asyncImportTextUnits(
             anyList(), eq(IntegrityChecksType.SKIP), eq(BulkImportLineageService.SOURCE_BATCH_API));
   }

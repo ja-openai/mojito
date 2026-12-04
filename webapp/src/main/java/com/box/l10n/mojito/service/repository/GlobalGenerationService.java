@@ -9,12 +9,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class GlobalGenerationService {
 
-  private final GlobalGenerationSettingsRepository settingsRepository;
+  private final GlobalGenerationSettingsRepository globalGenerationSettingsRepository;
   private final LocaleService localeService;
 
   public GlobalGenerationService(
-      GlobalGenerationSettingsRepository settingsRepository, LocaleService localeService) {
-    this.settingsRepository = settingsRepository;
+      GlobalGenerationSettingsRepository globalGenerationSettingsRepository,
+      LocaleService localeService) {
+    this.globalGenerationSettingsRepository = globalGenerationSettingsRepository;
     this.localeService = localeService;
   }
 
@@ -29,12 +30,12 @@ public class GlobalGenerationService {
         GenerationExcludedLocaleTags.normalize(localeTags, localeService, null);
     var settings = getSettings();
     settings.setExcludedLocaleTags(exclusions);
-    settingsRepository.save(settings);
+    globalGenerationSettingsRepository.save(settings);
     return exclusions;
   }
 
   private GlobalGenerationSettings getSettings() {
-    return settingsRepository
+    return globalGenerationSettingsRepository
         .findById(GlobalGenerationSettings.ID)
         .orElseGet(GlobalGenerationSettings::new);
   }

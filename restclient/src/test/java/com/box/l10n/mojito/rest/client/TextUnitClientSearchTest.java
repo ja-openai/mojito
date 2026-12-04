@@ -30,12 +30,12 @@ import org.springframework.test.web.client.MockRestServiceServer;
 @RunWith(SpringRunner.class)
 @SpringBootTest(classes = {AuthenticatedRestTemplateTest.class, TextUnitClient.class})
 public class TextUnitClientSearchTest {
-  @Autowired TextUnitClient client;
-  @Autowired AuthenticatedRestTemplate transport;
+  @Autowired TextUnitClient textUnitClient;
+  @Autowired AuthenticatedRestTemplate authenticatedRestTemplate;
 
   @Test
   public void leavesAnUnspecifiedCompoundOperatorAndMatchTypeToWorkbench() {
-    var server = MockRestServiceServer.bindTo(transport.getRestTemplate()).build();
+    var server = MockRestServiceServer.bindTo(authenticatedRestTemplate.getRestTemplate()).build();
     var scope = new TextUnitSearchBody();
     scope.setTextSearch(
         new TextSearch(
@@ -51,13 +51,13 @@ public class TextUnitClientSearchTest {
         .andExpect(jsonPath("$.textSearch.operator").doesNotHaveJsonPath())
         .andExpect(jsonPath("$.textSearch.predicates[0].searchType").doesNotHaveJsonPath())
         .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
-    assertThat(client.searchTextUnits(scope)).isEmpty();
+    assertThat(textUnitClient.searchTextUnits(scope)).isEmpty();
     server.verify();
   }
 
   @Test
   public void sendsWorkbenchSearchFiltersAndPreciseDateBounds() {
-    var server = MockRestServiceServer.bindTo(transport.getRestTemplate()).build();
+    var server = MockRestServiceServer.bindTo(authenticatedRestTemplate.getRestTemplate()).build();
     var scope = new TextUnitSearchBody();
     scope.setRepositoryIds(List.of(1L));
     scope.setAssetTextUnitUsages("main.tsx");
@@ -84,7 +84,7 @@ public class TextUnitClientSearchTest {
    {"field":"source","searchType":"EXACT","value":"New"}]}}
 """))
         .andRespond(withSuccess("[{\"tmTextUnitId\":7}]", MediaType.APPLICATION_JSON));
-    assertThat(client.searchTextUnits(scope))
+    assertThat(textUnitClient.searchTextUnits(scope))
         .extracting(TextUnitClient.TextUnit::tmTextUnitId)
         .containsExactly(7L);
     server.verify();

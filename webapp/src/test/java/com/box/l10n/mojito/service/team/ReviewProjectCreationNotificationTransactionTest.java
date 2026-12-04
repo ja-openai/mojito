@@ -36,27 +36,31 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 public class ReviewProjectCreationNotificationTransactionTest extends WSTestBase {
-  @Autowired private ApplicationEventPublisher events;
-  @Autowired private PlatformTransactionManager transactions;
-  @Autowired private ReviewProjectRequestRepository requests;
-  @Autowired private ReviewProjectRepository projects;
-  @Autowired private ReviewProjectRequestSlackThreadRepository threads;
-  @Autowired private LocaleRepository locales;
-  @Autowired private TeamRepository teams;
+  @Autowired private ApplicationEventPublisher applicationEventPublisher;
+  @Autowired private PlatformTransactionManager platformTransactionManager;
+  @Autowired private ReviewProjectRequestRepository reviewProjectRequestRepository;
+  @Autowired private ReviewProjectRepository reviewProjectRepository;
+
+  @Autowired
+  private ReviewProjectRequestSlackThreadRepository reviewProjectRequestSlackThreadRepository;
+
+  @Autowired private LocaleRepository localeRepository;
+  @Autowired private TeamRepository teamRepository;
   @MockitoBean private SlackClients slackClients;
 
   @Test
   public void outerRollbackSendsNoNotification() {
     Long id =
-        new TransactionTemplate(transactions)
+        new TransactionTemplate(platformTransactionManager)
             .execute(
                 status -> {
                   Long requestId = createRequest();
-                  events.publishEvent(new ReviewProjectRequestCreated(requestId));
+                  applicationEventPublisher.publishEvent(
+                      new ReviewProjectRequestCreated(requestId));
                   status.setRollbackOnly();
                   return requestId;
                 });
-    assertThat(requests.findById(id)).isEmpty();
+    assertThat(reviewProjectRequestRepository.findById(id)).isEmpty();
     verifyNoInteractions(slackClients);
   }
 
@@ -73,7 +77,10 @@ public class ReviewProjectCreationNotificationTransactionTest extends WSTestBase
               activeTransactions.add(TransactionSynchronizationManager.isActualTransactionActive());
               Message message = call.getArgument(0);
               if (message.getThreadTs() != null) {
-                var saved = threads.findByReviewProjectRequest_Id(createdId.get()).orElseThrow();
+                var saved =
+                    reviewProjectRequestSlackThreadRepository
+                        .findByReviewProjectRequest_Id(createdId.get())
+                        .orElseThrow();
                 savedThreadsAtReply.add(saved.getThreadTs());
                 throw new SlackClientException("Simulated reply failure");
               }
@@ -83,19 +90,21 @@ public class ReviewProjectCreationNotificationTransactionTest extends WSTestBase
             });
 
     Long id =
-        new TransactionTemplate(transactions)
+        new TransactionTemplate(platformTransactionManager)
             .execute(
                 status -> {
                   Long requestId = createRequest();
                   createdId.set(requestId);
-                  events.publishEvent(new ReviewProjectRequestCreated(requestId));
+                  applicationEventPublisher.publishEvent(
+                      new ReviewProjectRequestCreated(requestId));
                   verifyNoInteractions(client);
                   return requestId;
                 });
     verify(client, times(2)).sendInstantMessage(any(Message.class));
     assertThat(activeTransactions).containsExactly(false, false);
     assertThat(savedThreadsAtReply).containsExactly("100.01");
-    var saved = threads.findByReviewProjectRequest_Id(id).orElseThrow();
+    var saved =
+        reviewProjectRequestSlackThreadRepository.findByReviewProjectRequest_Id(id).orElseThrow();
     assertThat(saved.getSlackChannelId()).isEqualTo("example-channel");
     assertThat(saved.getThreadTs()).isEqualTo("100.01");
   }
@@ -106,17 +115,17 @@ public class ReviewProjectCreationNotificationTransactionTest extends WSTestBase
     team.setSlackNotificationsEnabled(true);
     team.setSlackClientId("example-client");
     team.setSlackChannelId("example-channel");
-    teams.save(team);
+    teamRepository.save(team);
 
     ReviewProjectRequest request = new ReviewProjectRequest();
     request.setName("Review labels");
-    requests.save(request);
+    reviewProjectRequestRepository.save(request);
     ReviewProject project = new ReviewProject();
     project.setReviewProjectRequest(request);
     project.setTeam(team);
-    project.setLocale(locales.findByBcp47Tag("fr-FR"));
+    project.setLocale(localeRepository.findByBcp47Tag("fr-FR"));
     project.setDueDate(ZonedDateTime.now().plusDays(1));
-    projects.save(project);
+    reviewProjectRepository.save(project);
     return request.getId();
   }
 }

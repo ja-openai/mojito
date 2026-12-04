@@ -19,11 +19,12 @@ import org.junit.Test;
 
 public class AiTranslateGenerationTest {
   private static final String SCREENSHOT = "00000000-0000-0000-0000-000000000001";
-  private final ObjectMapper mapper = new ObjectMapper();
-  private final AiTranslateGeneration generation = new AiTranslateGeneration(mapper);
+  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final AiTranslateGeneration aiTranslateGeneration =
+      new AiTranslateGeneration(objectMapper);
 
   public AiTranslateGenerationTest() {
-    AiTranslateService.configureObjectMapper(mapper);
+    AiTranslateService.configureObjectMapper(objectMapper);
   }
 
   @Test
@@ -32,7 +33,7 @@ public class AiTranslateGenerationTest {
     var second = unit(2, "Save", null);
     var document = document(List.of(first, second), true);
     var requests =
-        generation.prepare(
+        aiTranslateGeneration.prepare(
             settings(AiTranslateType.TARGET_ONLY_DOCUMENT_V1),
             List.of(first, second),
             Map.of(1L, document, 2L, document),
@@ -48,7 +49,7 @@ public class AiTranslateGenerationTest {
     assertThat(requests.getFirst().request().instructions()).contains("selectedTextUnitIds");
     assertThat(requests.getFirst().request().text().format().strict()).isTrue();
     var flatRequests =
-        generation.prepare(
+        aiTranslateGeneration.prepare(
             settings(AiTranslateType.TARGET_ONLY_NEW),
             List.of(first, second),
             Map.of(1L, document, 2L, document),
@@ -71,7 +72,7 @@ public class AiTranslateGenerationTest {
         new AiTranslateGeneration.Unit(
             normal.textUnit(), normal.input(), matcher.matchPromptSuffixes("Send", rules));
     var requests =
-        generation.prepare(
+        aiTranslateGeneration.prepare(
             settings(AiTranslateType.TARGET_ONLY_NEW),
             List.of(normal, plural),
             Map.of(),
@@ -98,11 +99,13 @@ public class AiTranslateGenerationTest {
     var third = unit(3, "Cancel", null);
     var units = List.of(first, second, third);
     assertThat(
-            generation.prepare(
+            aiTranslateGeneration.prepare(
                 settings(AiTranslateType.TARGET_ONLY_NEW), units, Map.of(), Map.of()))
         .extracting(request -> request.selected().size())
         .containsExactly(2, 1);
-    assertThat(generation.prepare(settings(AiTranslateType.TARGET_ONLY), units, Map.of(), Map.of()))
+    assertThat(
+            aiTranslateGeneration.prepare(
+                settings(AiTranslateType.TARGET_ONLY), units, Map.of(), Map.of()))
         .extracting(request -> request.selected().size())
         .containsExactly(1, 1, 1);
   }
@@ -115,7 +118,7 @@ public class AiTranslateGenerationTest {
     Map<Long, AiTranslateDocumentContextProvider.Snapshot> contexts = new LinkedHashMap<>();
     for (var unit : selected) contexts.put(unit.input().tmTextUnitId(), document);
     var requests =
-        generation.prepare(
+        aiTranslateGeneration.prepare(
             settings(AiTranslateType.TARGET_ONLY_DOCUMENT_V1), selected, contexts, Map.of());
     assertThat(requests).hasSize(2);
     assertThat(
@@ -134,7 +137,7 @@ public class AiTranslateGenerationTest {
     var source = unit(1, "Send", null).textUnit();
     assertThatThrownBy(
             () ->
-                generation.parse(
+                aiTranslateGeneration.parse(
                     AiTranslateType.TARGET_ONLY_NEW, List.of(source), response("incomplete", "{}")))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("did not complete");
@@ -145,7 +148,7 @@ public class AiTranslateGenerationTest {
             "{\"targets\":[{\"tmTextUnitId\":1,\"target\":\" \"}]}")) {
       assertThatThrownBy(
               () ->
-                  generation.parse(
+                  aiTranslateGeneration.parse(
                       AiTranslateType.TARGET_ONLY_NEW,
                       List.of(source),
                       response("completed", json)))
@@ -158,7 +161,7 @@ public class AiTranslateGenerationTest {
     var source = unit(1, " Send {name} ", null).textUnit();
     source.setTarget("Old target");
     Object good =
-        generation.parse(
+        aiTranslateGeneration.parse(
             AiTranslateType.TARGET_ONLY_NEW,
             List.of(source),
             response(
@@ -168,7 +171,7 @@ public class AiTranslateGenerationTest {
     assertThat(candidate.target()).isEqualTo(" Envoyer {name} ");
     assertThat(candidate.accepted()).isTrue();
     Object broken =
-        generation.parse(
+        aiTranslateGeneration.parse(
             AiTranslateType.TARGET_ONLY_NEW,
             List.of(source),
             response(
@@ -196,7 +199,7 @@ public class AiTranslateGenerationTest {
     var second = unit(2, "Save", SCREENSHOT);
     var document = document(List.of(first, second), true);
     var original =
-        generation
+        aiTranslateGeneration
             .prepare(
                 settings(AiTranslateType.TARGET_ONLY_DOCUMENT_V1),
                 List.of(first, second),
@@ -206,7 +209,7 @@ public class AiTranslateGenerationTest {
             .request();
     var evaluation = AiTranslateCandidateValidation.evaluate(first.textUnit(), "Envoyer", "fr");
     var repair =
-        generation.buildRepairRequest(
+        aiTranslateGeneration.buildRepairRequest(
             original,
             AiTranslateType.TARGET_ONLY_DOCUMENT_V1,
             first.textUnit(),
@@ -219,7 +222,7 @@ public class AiTranslateGenerationTest {
     assertThat(repair.instructions()).contains(AiTranslateCandidateValidation.REPAIR_INSTRUCTION);
     assertThatThrownBy(
             () ->
-                generation.buildRepairRequest(
+                aiTranslateGeneration.buildRepairRequest(
                     original,
                     AiTranslateType.TARGET_ONLY_DOCUMENT_V1,
                     unit(42, "Unselected", null).textUnit(),
@@ -284,7 +287,7 @@ public class AiTranslateGenerationTest {
   }
 
   private JsonNode input(ResponsesRequest request) {
-    return mapper.readValueUnchecked(
+    return objectMapper.readValueUnchecked(
         ((ResponsesRequest.InputMessage.Text) request.input().getFirst().content().getFirst())
             .text(),
         JsonNode.class);
