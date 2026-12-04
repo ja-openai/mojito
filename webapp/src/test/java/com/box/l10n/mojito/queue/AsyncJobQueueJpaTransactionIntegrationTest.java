@@ -19,6 +19,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.box.l10n.mojito.entity.AssetLocalizeFanout;
+import com.box.l10n.mojito.entity.AssetLocalizeFanoutChild;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.security.user.Authority;
@@ -1793,18 +1795,32 @@ public class AsyncJobQueueJpaTransactionIntegrationTest {
         target.setUrl(container.getJdbcUrl());
         target.setUsername(container.getUsername());
         target.setPassword(container.getPassword());
-        String migration =
+        String migrationDirectory =
             dialect == AsyncJobQueueJdbcDialect.MYSQL
-                ? "db/migration/V113__Async_Job_Queue.sql"
-                : "db/postgresql/migration/V113__Async_Job_Queue.sql";
+                ? "db/migration/"
+                : "db/postgresql/migration/";
         try (Connection connection = container.createConnection("")) {
-          ScriptUtils.executeSqlScript(connection, new ClassPathResource(migration));
+          ScriptUtils.executeSqlScript(
+              connection, new ClassPathResource(migrationDirectory + "V113__Async_Job_Queue.sql"));
+          ScriptUtils.executeSqlScript(
+              connection,
+              new ClassPathResource(migrationDirectory + "V123__Asset_Localize_Fanout.sql"));
         }
       }
       dataSource = new CommitFaultDataSource(target);
       jdbc = new JdbcTemplate(dataSource);
       jdbc.setQueryTimeout(10);
+      List<String> managedTypes =
+          new ArrayList<>(
+              List.of(
+                  PollableTask.class.getName(),
+                  User.class.getName(),
+                  Authority.class.getName(),
+                  UserLocale.class.getName(),
+                  Locale.class.getName()));
       if (dialect == AsyncJobQueueJdbcDialect.HSQL) {
+        managedTypes.add(AssetLocalizeFanout.class.getName());
+        managedTypes.add(AssetLocalizeFanoutChild.class.getName());
         jdbc.execute(
             """
             CREATE TABLE async_job_queue (
@@ -1824,27 +1840,10 @@ public class AsyncJobQueueJpaTransactionIntegrationTest {
             """);
       }
 
-      try (Connection connection = dataSource.getConnection()) {
-        ScriptUtils.executeSqlScript(
-            connection,
-            new ClassPathResource(
-                dialect == AsyncJobQueueJdbcDialect.POSTGRESQL
-                    ? "db/postgresql/migration/V123__Asset_Localize_Fanout.sql"
-                    : dialect == AsyncJobQueueJdbcDialect.HSQL
-                        ? "asset-localize-fanout-hsql.sql"
-                        : "db/migration/V123__Asset_Localize_Fanout.sql"));
-      }
-
       factoryBean = new LocalContainerEntityManagerFactoryBean();
       factoryBean.setDataSource(dataSource);
       factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
-      factoryBean.setManagedTypes(
-          PersistenceManagedTypes.of(
-              PollableTask.class.getName(),
-              User.class.getName(),
-              Authority.class.getName(),
-              UserLocale.class.getName(),
-              Locale.class.getName()));
+      factoryBean.setManagedTypes(PersistenceManagedTypes.of(managedTypes, List.of()));
       // Create only the managed graph; disposable databases are removed on close, not upgraded.
       factoryBean.setJpaPropertyMap(
           Map.of(
