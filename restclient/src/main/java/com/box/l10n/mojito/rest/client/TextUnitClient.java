@@ -1,6 +1,7 @@
 package com.box.l10n.mojito.rest.client;
 
 import com.box.l10n.mojito.rest.entity.PollableTask;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
@@ -63,6 +64,7 @@ public class TextUnitClient extends BaseClient {
     TRANSLATION_NEEDED,
     REJECTED,
     NOT_REJECTED,
+    NOT_ACCEPTED,
   }
 
   public record TextUnit(
@@ -139,6 +141,42 @@ public class TextUnitClient extends BaseClient {
     APPROVED
   }
 
+  public enum GlossaryStatusFilter {
+    ALL,
+    APPROVED,
+    CANDIDATE,
+    REJECTED,
+    DEPRECATED
+  }
+
+  public enum TextSearchOperator {
+    AND,
+    OR
+  }
+
+  public enum TextSearchField {
+    @JsonProperty("stringId")
+    STRING_ID,
+    @JsonProperty("source")
+    SOURCE,
+    @JsonProperty("target")
+    TARGET,
+    @JsonProperty("comment")
+    COMMENT,
+    @JsonProperty("asset")
+    ASSET,
+    @JsonProperty("location")
+    LOCATION,
+    @JsonProperty("pluralFormOther")
+    PLURAL_FORM_OTHER,
+    @JsonProperty("tmTextUnitIds")
+    TM_TEXT_UNIT_IDS
+  }
+
+  public record TextSearch(TextSearchOperator operator, List<TextSearchPredicate> predicates) {}
+
+  public record TextSearchPredicate(TextSearchField field, SearchType searchType, String value) {}
+
   public static class TextUnitSearchBody {
     List<Long> repositoryIds;
     List<String> repositoryNames;
@@ -147,18 +185,33 @@ public class TextUnitClient extends BaseClient {
     String source;
     String target;
     String assetPath;
+    String assetTextUnitUsages;
+    TextSearch textSearch;
+    GlossaryStatusFilter glossaryStatusFilter;
+    boolean orderedByTextUnitId;
     String pluralFormOther;
     boolean pluralFormFiltered = true;
     boolean pluralFormExcluded = false;
+
     SearchType searchType = SearchType.EXACT;
+
     List<String> localeTags;
     UsedFilter usedFilter;
     StatusFilter statusFilter;
     Boolean doNotTranslateFilter;
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
     ZonedDateTime tmTextUnitCreatedBefore;
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
     ZonedDateTime tmTextUnitCreatedAfter;
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
     ZonedDateTime tmTextUnitVariantCreatedBefore;
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
     ZonedDateTime tmTextUnitVariantCreatedAfter;
+
     Long branchId;
     Integer limit = 10;
     Integer offset = 0;
@@ -209,6 +262,38 @@ public class TextUnitClient extends BaseClient {
 
     public void setTarget(String target) {
       this.target = target;
+    }
+
+    public String getAssetTextUnitUsages() {
+      return assetTextUnitUsages;
+    }
+
+    public void setAssetTextUnitUsages(String value) {
+      assetTextUnitUsages = value;
+    }
+
+    public TextSearch getTextSearch() {
+      return textSearch;
+    }
+
+    public void setTextSearch(TextSearch textSearch) {
+      this.textSearch = textSearch;
+    }
+
+    public GlossaryStatusFilter getGlossaryStatusFilter() {
+      return glossaryStatusFilter;
+    }
+
+    public void setGlossaryStatusFilter(GlossaryStatusFilter value) {
+      glossaryStatusFilter = value;
+    }
+
+    public boolean isOrderedByTextUnitId() {
+      return orderedByTextUnitId;
+    }
+
+    public void setOrderedByTextUnitId(boolean value) {
+      orderedByTextUnitId = value;
     }
 
     public String getAssetPath() {
