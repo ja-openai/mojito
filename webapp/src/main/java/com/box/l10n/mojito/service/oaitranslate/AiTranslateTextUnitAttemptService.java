@@ -237,34 +237,22 @@ public class AiTranslateTextUnitAttemptService {
       return;
     }
 
-    List<NoBatchImportedVariant> validImportedVariants =
+    Map<String, Map<Long, NoBatchImportedVariant>> importedVariantByRequestGroupIdAndTextUnitId =
         importedVariants.stream()
             .filter(importedVariant -> importedVariant.requestGroupId() != null)
             .filter(importedVariant -> importedVariant.tmTextUnitId() != null)
             .filter(importedVariant -> importedVariant.tmTextUnitVariantId() != null)
-            .toList();
-    if (validImportedVariants.isEmpty()) {
+            .collect(
+                groupingBy(
+                    NoBatchImportedVariant::requestGroupId,
+                    toMap(
+                        NoBatchImportedVariant::tmTextUnitId,
+                        Function.identity(),
+                        (first, second) -> second,
+                        LinkedHashMap::new)));
+    if (importedVariantByRequestGroupIdAndTextUnitId.isEmpty()) {
       return;
     }
-
-    Map<String, List<NoBatchImportedVariant>> importedVariantsByRequestGroupId =
-        validImportedVariants.stream().collect(groupingBy(NoBatchImportedVariant::requestGroupId));
-
-    Map<String, Map<Long, NoBatchImportedVariant>> importedVariantByRequestGroupIdAndTextUnitId =
-        importedVariantsByRequestGroupId.entrySet().stream()
-            .collect(
-                toMap(
-                    Map.Entry::getKey,
-                    entry ->
-                        entry.getValue().stream()
-                            .collect(
-                                toMap(
-                                    NoBatchImportedVariant::tmTextUnitId,
-                                    Function.identity(),
-                                    (first, second) -> second,
-                                    LinkedHashMap::new)),
-                    (first, second) -> second,
-                    LinkedHashMap::new));
 
     aiTranslateTextUnitAttemptRepository
         .findByPollableTask_IdAndRequestGroupIdIn(
