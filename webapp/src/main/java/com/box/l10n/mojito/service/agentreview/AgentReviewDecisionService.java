@@ -36,33 +36,33 @@ import org.springframework.web.server.ResponseStatusException;
 /** Proposal lineage participates in the same transaction and locks as a human translation save. */
 @Service
 public class AgentReviewDecisionService {
-  private final AgentReviewService reviews;
-  private final AgentReviewProposalRepository proposals;
-  private final AgentReviewFeedbackRepository feedback;
-  private final AgentReviewRunRepository runs;
-  private final TranslationIncidentRepository incidents;
-  private final TMTextUnitIntegrityCheckService integrity;
-  private final UserService users;
-  private final ObjectMapper mapper;
+  private final AgentReviewService agentReviewService;
+  private final AgentReviewProposalRepository agentReviewProposalRepository;
+  private final AgentReviewFeedbackRepository agentReviewFeedbackRepository;
+  private final AgentReviewRunRepository agentReviewRunRepository;
+  private final TranslationIncidentRepository translationIncidentRepository;
+  private final TMTextUnitIntegrityCheckService tmTextUnitIntegrityCheckService;
+  private final UserService userService;
+  private final ObjectMapper objectMapper;
   @PersistenceContext private EntityManager entityManager;
 
   public AgentReviewDecisionService(
-      AgentReviewService reviews,
-      AgentReviewProposalRepository proposals,
-      AgentReviewFeedbackRepository feedback,
-      AgentReviewRunRepository runs,
-      TranslationIncidentRepository incidents,
-      TMTextUnitIntegrityCheckService integrity,
-      UserService users,
-      @Qualifier("fail_on_unknown_properties_false") ObjectMapper mapper) {
-    this.reviews = reviews;
-    this.proposals = proposals;
-    this.feedback = feedback;
-    this.runs = runs;
-    this.incidents = incidents;
-    this.integrity = integrity;
-    this.users = users;
-    this.mapper = mapper;
+      AgentReviewService agentReviewService,
+      AgentReviewProposalRepository agentReviewProposalRepository,
+      AgentReviewFeedbackRepository agentReviewFeedbackRepository,
+      AgentReviewRunRepository agentReviewRunRepository,
+      TranslationIncidentRepository translationIncidentRepository,
+      TMTextUnitIntegrityCheckService tmTextUnitIntegrityCheckService,
+      UserService userService,
+      @Qualifier("fail_on_unknown_properties_false") ObjectMapper objectMapper) {
+    this.agentReviewService = agentReviewService;
+    this.agentReviewProposalRepository = agentReviewProposalRepository;
+    this.agentReviewFeedbackRepository = agentReviewFeedbackRepository;
+    this.agentReviewRunRepository = agentReviewRunRepository;
+    this.translationIncidentRepository = translationIncidentRepository;
+    this.tmTextUnitIntegrityCheckService = tmTextUnitIntegrityCheckService;
+    this.userService = userService;
+    this.objectMapper = objectMapper;
   }
 
   public record Prepared(
@@ -136,7 +136,7 @@ public class AgentReviewDecisionService {
       throw new IllegalArgumentException("Feedback explanation must be at most 4000 characters");
     }
     AgentReviewProposal proposal =
-        proposals
+        agentReviewProposalRepository
             .findForUpdateById(request.proposalId())
             .orElseThrow(() -> new IllegalArgumentException("Agent proposal not found"));
     if (!Objects.equals(proposal.getReviewProjectTextUnitId(), row.getId())
@@ -187,12 +187,12 @@ public class AgentReviewDecisionService {
             row.getTmTextUnit().getContent(),
             row.getTmTextUnit().getComment());
     Optional<AgentReviewFeedback> previous =
-        feedback.findByProposalIdAndActorTypeAndRequestKey(
+        agentReviewFeedbackRepository.findByProposalIdAndActorTypeAndRequestKey(
             proposal.getId(), ActorType.HUMAN, request.requestId());
     if (previous.isPresent()) {
       AgentReviewFeedback saved = previous.get();
       // The core validates the complete original request and authenticated author before replay.
-      reviews.appendHumanFeedback(
+      agentReviewService.appendHumanFeedback(
           feedbackRequest(
               prepared,
               accept ? NormalizationUtils.normalize(target) : saved.getFinalTarget(),
@@ -220,7 +220,9 @@ public class AgentReviewDecisionService {
         || (proposal.getDisposition() != Disposition.ROUTED
             && !canReconsider(
                 proposal,
-                feedback.findFirstByProposalIdOrderByIdDesc(proposal.getId()).orElse(null)))) {
+                agentReviewFeedbackRepository
+                    .findFirstByProposalIdOrderByIdDesc(proposal.getId())
+                    .orElse(null)))) {
       throw conflict(
           "This proposal has changed or already received a decision; refresh the review");
     }
@@ -241,7 +243,7 @@ public class AgentReviewDecisionService {
             "The reviewed translation has changed; request a fresh proposal before accepting");
       }
       try {
-        integrity.checkTMTextUnitIntegrityForLocale(
+        tmTextUnitIntegrityCheckService.checkTMTextUnitIntegrityForLocale(
             row.getTmTextUnit().getId(),
             NormalizationUtils.normalize(target),
             row.getReviewProject().getLocale().getBcp47Tag());
@@ -259,7 +261,7 @@ public class AgentReviewDecisionService {
     if (prepared == null || prepared.replay()) return;
     boolean applies = prepared.request().action() == AgentReviewDecisionRequest.Action.ACCEPT;
     AgentReviewFeedback saved =
-        reviews.appendHumanFeedback(
+        agentReviewService.appendHumanFeedback(
             feedbackRequest(
                 prepared,
                 finalVariant == null ? null : finalVariant.getContent(),
@@ -285,7 +287,7 @@ public class AgentReviewDecisionService {
         && (saved.getAction() == FeedbackAction.ACCEPT
             || saved.getAction() == FeedbackAction.EDIT_ACCEPT
             || saved.getAction() == FeedbackAction.KEEP_CURRENT)) {
-      incidents
+      translationIncidentRepository
           .findById(incidentId)
           .ifPresent(
               incident -> {
@@ -402,10 +404,11 @@ public class AgentReviewDecisionService {
                     AgentReviewProposal::getPreviousProposalId,
                     AgentReviewProposal::getReviewProjectId));
     String reviewType =
-        runs.findById(project.getAgentReviewRunId())
+        agentReviewRunRepository
+            .findById(project.getAgentReviewRunId())
             .map(AgentReviewRun::getReviewType)
             .orElse(null);
-    boolean canViewReport = users.isCurrentUserAdmin();
+    boolean canViewReport = userService.isCurrentUserAdmin();
     Map<Long, AgentReviewProposalView> result = new HashMap<>();
     for (AgentReviewProposal proposal : projectProposals) {
       ReviewProjectTextUnitDetail row = rowsById.get(proposal.getReviewProjectTextUnitId());
@@ -474,7 +477,7 @@ public class AgentReviewDecisionService {
     String json = proposal.getEvidenceJson();
     if (json == null || json.isBlank()) return List.of();
     try {
-      JsonNode root = mapper.readTree(json);
+      JsonNode root = objectMapper.readTree(json);
       if (root.isObject() && root.has("items")) root = root.get("items");
       List<AgentReviewProposalView.Evidence> result = new ArrayList<>();
       if (root.isArray()) {
@@ -552,7 +555,9 @@ public class AgentReviewDecisionService {
           .formatHex(
               MessageDigest.getInstance("SHA-256")
                   .digest(
-                      mapper.writeValueAsStringUnchecked(value).getBytes(StandardCharsets.UTF_8)));
+                      objectMapper
+                          .writeValueAsStringUnchecked(value)
+                          .getBytes(StandardCharsets.UTF_8)));
     } catch (NoSuchAlgorithmException exception) {
       throw new IllegalStateException(exception);
     }

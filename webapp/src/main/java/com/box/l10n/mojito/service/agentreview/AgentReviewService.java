@@ -60,57 +60,57 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AgentReviewService {
   private static final Logger logger = LoggerFactory.getLogger(AgentReviewService.class);
-  private final AgentReviewRunRepository runs;
-  private final AgentReviewProposalRepository proposals;
-  private final AgentReviewFeedbackRepository feedback;
-  private final AgentReviewStateService reviewedStates;
-  private final RepositoryRepository repositories;
-  private final RepositoryLocaleRepository repositoryLocales;
-  private final TMTextUnitRepository textUnits;
-  private final TMTextUnitVariantRepository variants;
-  private final TeamRepository teams;
+  private final AgentReviewRunRepository agentReviewRunRepository;
+  private final AgentReviewProposalRepository agentReviewProposalRepository;
+  private final AgentReviewFeedbackRepository agentReviewFeedbackRepository;
+  private final AgentReviewStateService agentReviewStateService;
+  private final RepositoryRepository repositoryRepository;
+  private final RepositoryLocaleRepository repositoryLocaleRepository;
+  private final TMTextUnitRepository tmTextUnitRepository;
+  private final TMTextUnitVariantRepository tmTextUnitVariantRepository;
+  private final TeamRepository teamRepository;
   private final TeamService teamService;
   private final UserService userService;
-  private final AgentReviewArtifactStore artifacts;
-  private final ObjectMapper mapper;
+  private final AgentReviewArtifactStore agentReviewArtifactStore;
+  private final ObjectMapper objectMapper;
   private final EntityManager entityManager;
-  private final TransactionTemplate itemTransaction;
+  private final TransactionTemplate transactionTemplate;
   private Clock clock = Clock.systemUTC();
 
   @Autowired
   public AgentReviewService(
-      AgentReviewRunRepository runs,
-      AgentReviewProposalRepository proposals,
-      AgentReviewFeedbackRepository feedback,
-      AgentReviewStateService reviewedStates,
-      RepositoryRepository repositories,
-      RepositoryLocaleRepository repositoryLocales,
-      TMTextUnitRepository textUnits,
-      TMTextUnitVariantRepository variants,
-      TeamRepository teams,
+      AgentReviewRunRepository agentReviewRunRepository,
+      AgentReviewProposalRepository agentReviewProposalRepository,
+      AgentReviewFeedbackRepository agentReviewFeedbackRepository,
+      AgentReviewStateService agentReviewStateService,
+      RepositoryRepository repositoryRepository,
+      RepositoryLocaleRepository repositoryLocaleRepository,
+      TMTextUnitRepository tmTextUnitRepository,
+      TMTextUnitVariantRepository tmTextUnitVariantRepository,
+      TeamRepository teamRepository,
       TeamService teamService,
       UserService userService,
-      AgentReviewArtifactStore artifacts,
-      ObjectMapper mapper,
+      AgentReviewArtifactStore agentReviewArtifactStore,
+      ObjectMapper objectMapper,
       EntityManager entityManager,
       PlatformTransactionManager transactionManager) {
-    this.runs = runs;
-    this.proposals = proposals;
-    this.feedback = feedback;
-    this.reviewedStates = reviewedStates;
-    this.repositories = repositories;
-    this.repositoryLocales = repositoryLocales;
-    this.textUnits = textUnits;
-    this.variants = variants;
-    this.teams = teams;
+    this.agentReviewRunRepository = agentReviewRunRepository;
+    this.agentReviewProposalRepository = agentReviewProposalRepository;
+    this.agentReviewFeedbackRepository = agentReviewFeedbackRepository;
+    this.agentReviewStateService = agentReviewStateService;
+    this.repositoryRepository = repositoryRepository;
+    this.repositoryLocaleRepository = repositoryLocaleRepository;
+    this.tmTextUnitRepository = tmTextUnitRepository;
+    this.tmTextUnitVariantRepository = tmTextUnitVariantRepository;
+    this.teamRepository = teamRepository;
     this.teamService = teamService;
     this.userService = userService;
-    this.artifacts = artifacts;
-    this.mapper = mapper;
+    this.agentReviewArtifactStore = agentReviewArtifactStore;
+    this.objectMapper = objectMapper;
     this.entityManager = entityManager;
-    this.itemTransaction = new TransactionTemplate(transactionManager);
-    this.itemTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    this.itemTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    this.transactionTemplate = new TransactionTemplate(transactionManager);
+    this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    this.transactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -125,7 +125,7 @@ public class AgentReviewService {
     text(request.methodVersion(), "methodVersion", 128, true);
     text(request.configurationVersion(), "configurationVersion", 128, true);
     require(
-        request.teamId() != null && teams.existsById(request.teamId()),
+        request.teamId() != null && teamRepository.existsById(request.teamId()),
         "A valid teamId is required");
     teamService.assertCurrentUserCanAccessTeam(request.teamId());
     int dueDays = request.dueDateOffsetDays() == null ? 7 : request.dueDateOffsetDays();
@@ -135,7 +135,7 @@ public class AgentReviewService {
     require(
         maxWords >= 1 && maxWords <= 100000, "maxWordCountPerProject must be between 1 and 100000");
     jsonText(request.inputManifestJson(), "inputManifestJson", MAX_ARTIFACT_BYTES, true);
-    var createRequestJson = mapper.valueToTree(request);
+    var createRequestJson = objectMapper.valueToTree(request);
     if (request.routingPolicy() == null || request.routingPolicy() == RoutingPolicy.IMMEDIATE) {
       ((com.fasterxml.jackson.databind.node.ObjectNode) createRequestJson).remove("routingPolicy");
     }
@@ -144,7 +144,9 @@ public class AgentReviewService {
     // Serialize creation for the actor so concurrent retries cannot both publish runs/artifacts.
     entityManager.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE);
     AgentReviewRun existing =
-        runs.findByRequestedByUserIdAndRequestKey(userId, request.requestKey()).orElse(null);
+        agentReviewRunRepository
+            .findByRequestedByUserIdAndRequestKey(userId, request.requestKey())
+            .orElse(null);
     if (existing != null) {
       authorize(existing);
       sameFingerprint(existing.getRequestFingerprint(), fingerprint);
@@ -176,7 +178,7 @@ public class AgentReviewService {
         request.routingPolicy() == null ? RoutingPolicy.IMMEDIATE : request.routingPolicy());
     // Save a non-null temporary hash to allocate the id; rollback leaves no readable half-run.
     run.setManifestSha256("pending");
-    runs.saveAndFlush(run);
+    agentReviewRunRepository.saveAndFlush(run);
     run.setManifestSha256(
         putJson(run.getId(), new RunManifest(request.groups(), request.inputManifestJson())));
     return view(run);
@@ -200,7 +202,7 @@ public class AgentReviewService {
     page(0, limit);
     require(beforeId == null || beforeId > 0, "beforeId must be positive");
     List<AgentReviewRun> scanned =
-        runs.findByTeamIdAndIdLessThanOrderByIdDesc(
+        agentReviewRunRepository.findByTeamIdAndIdLessThanOrderByIdDesc(
             teamId, beforeId == null ? Long.MAX_VALUE : beforeId, PageRequest.of(0, limit));
     // Advance over the bounded raw page even when every row is outside the manager's locale scope.
     // The caller can then discover older accessible runs without an unbounded server-side scan.
@@ -250,13 +252,13 @@ public class AgentReviewService {
       throw bad("contentBase64 must be valid base64");
     }
     require(bytes.length <= MAX_ARTIFACT_BYTES, "Artifact exceeds the size limit");
-    return artifacts.put(runId, request.contentType(), bytes);
+    return agentReviewArtifactStore.put(runId, request.contentType(), bytes);
   }
 
   @Transactional(readOnly = true)
   public Artifact readArtifact(long runId, String sha256) {
     readRun(runId);
-    return artifacts.read(runId, sha256);
+    return agentReviewArtifactStore.read(runId, sha256);
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -268,7 +270,7 @@ public class AgentReviewService {
     if (Objects.equals(run.getCheckpointRequestFingerprint(), fingerprint)) return view(run);
     if (run.getRevision() != request.expectedRevision())
       conflict("Run checkpoint revision changed");
-    Group group = group(run, request.groupKey(), artifacts.reader());
+    Group group = group(run, request.groupKey(), agentReviewArtifactStore.reader());
     require(request.status() != null, "Checkpoint status is required");
     require(
         request.reviewedItemCount() >= 0
@@ -283,7 +285,7 @@ public class AgentReviewService {
     if (request.status() == GroupStatus.FAILED || request.status() == GroupStatus.MISSING_INPUT)
       text(request.note(), "failure or missing-input note", MAX_EVIDENCE_LENGTH, true);
     // Read verifies that the immutable artifact has been durably written in this run namespace.
-    artifacts.read(runId, request.artifactSha256());
+    agentReviewArtifactStore.read(runId, request.artifactSha256());
     Map<String, GroupCheckpoint> groups = new LinkedHashMap<>(checkpointOf(run).groups());
     GroupCheckpoint previous = groups.get(request.groupKey());
     if (previous != null && previous.status() == GroupStatus.COMPLETED)
@@ -339,7 +341,7 @@ public class AgentReviewService {
     }
     if (request.cancel()) {
       List<AgentReviewProposal> drafts =
-          proposals.findByRunIdOrderByIdAsc(runId).stream()
+          agentReviewProposalRepository.findByRunIdOrderByIdAsc(runId).stream()
               .filter(
                   p ->
                       p.getDisposition() == Disposition.OPEN
@@ -351,7 +353,7 @@ public class AgentReviewService {
           .sorted()
           .forEach(
               id ->
-                  textUnits
+                  tmTextUnitRepository
                       .findById(id)
                       .ifPresent(
                           unit -> entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE)));
@@ -377,14 +379,14 @@ public class AgentReviewService {
     require(
         requests != null && !requests.isEmpty() && requests.size() <= MAX_BATCH_SIZE,
         "Submit between 1 and " + MAX_BATCH_SIZE + " proposals");
-    AgentReviewArtifactStore.Reader reader = artifacts.reader();
+    AgentReviewArtifactStore.Reader reader = agentReviewArtifactStore.reader();
     List<SubmissionResult> result = new ArrayList<>();
     for (int i = 0; i < requests.size(); i++) {
       int index = i;
       SubmitProposalRequest request = requests.get(i);
       try {
         AgentReviewProposal proposal =
-            itemTransaction.execute(status -> persistProposal(runId, request, reader));
+            transactionTemplate.execute(status -> persistProposal(runId, request, reader));
         result.add(
             new SubmissionResult(
                 index,
@@ -424,7 +426,7 @@ public class AgentReviewService {
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public AgentReviewProposal submitProposal(long runId, SubmitProposalRequest request) {
-    return persistProposal(runId, request, artifacts.reader());
+    return persistProposal(runId, request, agentReviewArtifactStore.reader());
   }
 
   private AgentReviewProposal persistProposal(
@@ -435,7 +437,9 @@ public class AgentReviewService {
     text(request.submissionKey(), "submissionKey", 128, true);
     String fingerprint = fingerprintWithoutClaim(request);
     AgentReviewProposal existing =
-        proposals.findByRunIdAndSubmissionKey(runId, request.submissionKey()).orElse(null);
+        agentReviewProposalRepository
+            .findByRunIdAndSubmissionKey(runId, request.submissionKey())
+            .orElse(null);
     if (existing != null) {
       sameFingerprint(existing.getRequestFingerprint(), fingerprint);
       return existing;
@@ -444,7 +448,7 @@ public class AgentReviewService {
     AgentReviewSubmission alias = entityManager.find(AgentReviewSubmission.class, submissionId);
     if (alias != null) {
       sameFingerprint(alias.getRequestFingerprint(), fingerprint);
-      return proposals
+      return agentReviewProposalRepository
           .findById(alias.getProposalId())
           .orElseThrow(() -> missing("Previously submitted proposal"));
     }
@@ -458,11 +462,13 @@ public class AgentReviewService {
     AgentReviewFeedback responded = null;
     if (request.previousProposalId() != null) {
       previous =
-          proposals
+          agentReviewProposalRepository
               .findForUpdateById(request.previousProposalId())
               .orElseThrow(() -> missing("Previous proposal"));
       int previousRevision = previous.getProposalRevision();
-      if (proposals.findByFindingIdOrderByProposalRevisionAsc(previous.getFindingId()).stream()
+      if (agentReviewProposalRepository
+          .findByFindingIdOrderByProposalRevisionAsc(previous.getFindingId())
+          .stream()
           .anyMatch(candidate -> candidate.getProposalRevision() > previousRevision)) {
         conflict("A newer review round already exists for this finding");
       }
@@ -487,7 +493,8 @@ public class AgentReviewService {
           request.respondsToFeedbackId() == null, "Feedback response requires previousProposalId");
       assertNotAlreadyHumanReviewed(run, request, group);
       String intake = intakeFingerprint(run, request, group);
-      AgentReviewProposal duplicate = proposals.findByActiveIntakeFingerprint(intake).orElse(null);
+      AgentReviewProposal duplicate =
+          agentReviewProposalRepository.findByActiveIntakeFingerprint(intake).orElse(null);
       if (duplicate == null && (request.concernKey() == null || request.concernKey().isBlank())) {
         duplicate = findLegacyPending(run, request, group, intake);
       }
@@ -531,10 +538,10 @@ public class AgentReviewService {
       advanceFeedbackVersion(previous);
       previous.setDisposition(Disposition.SUPERSEDED);
       // Release the unique active identity before inserting its successor.
-      proposals.flush();
+      agentReviewProposalRepository.flush();
       proposal.setIncidentId(previous.getIncidentId());
     }
-    proposals.saveAndFlush(proposal);
+    agentReviewProposalRepository.saveAndFlush(proposal);
     if (previous != null) {
       AgentReviewFeedback response =
           agentFeedback(
@@ -548,7 +555,7 @@ public class AgentReviewService {
               responded == null ? null : responded.getId());
       response.setResponseProposalId(proposal.getId());
       response.setResponseRunId(runId);
-      feedback.save(response);
+      agentReviewFeedbackRepository.save(response);
     }
     return proposal;
   }
@@ -557,7 +564,7 @@ public class AgentReviewService {
   public List<AgentReviewProposal> listProposals(long runId, long afterId, int limit) {
     readRun(runId);
     page(afterId, limit);
-    return proposals.findByRunIdAndIdGreaterThanOrderByIdAsc(
+    return agentReviewProposalRepository.findByRunIdAndIdGreaterThanOrderByIdAsc(
         runId, afterId, PageRequest.of(0, limit));
   }
 
@@ -566,10 +573,10 @@ public class AgentReviewService {
     requireManager();
     page(afterId, limit);
     AgentReviewProposal proposal =
-        proposals.findById(proposalId).orElseThrow(() -> missing("Proposal"));
+        agentReviewProposalRepository.findById(proposalId).orElseThrow(() -> missing("Proposal"));
     readRun(proposal.getRunId());
     List<AgentReviewProposal> history =
-        proposals.findByFindingIdAndIdGreaterThanOrderByProposalRevisionAsc(
+        agentReviewProposalRepository.findByFindingIdAndIdGreaterThanOrderByProposalRevisionAsc(
             proposal.getFindingId(), afterId, PageRequest.of(0, limit));
     history.forEach(p -> readRun(p.getRunId()));
     return history;
@@ -579,7 +586,8 @@ public class AgentReviewService {
   public List<AgentReviewFeedback> pendingFeedback(long runId, long afterId, int limit) {
     readRun(runId);
     page(afterId, limit);
-    return feedback.findPendingByRunId(runId, afterId, PageRequest.of(0, limit));
+    return agentReviewFeedbackRepository.findPendingByRunId(
+        runId, afterId, PageRequest.of(0, limit));
   }
 
   @Transactional(readOnly = true)
@@ -587,9 +595,9 @@ public class AgentReviewService {
     requireManager();
     page(afterId, limit);
     AgentReviewProposal proposal =
-        proposals.findById(proposalId).orElseThrow(() -> missing("Proposal"));
+        agentReviewProposalRepository.findById(proposalId).orElseThrow(() -> missing("Proposal"));
     readRun(proposal.getRunId());
-    return feedback.findByProposalIdAndIdGreaterThanOrderByIdAsc(
+    return agentReviewFeedbackRepository.findByProposalIdAndIdGreaterThanOrderByIdAsc(
         proposalId, afterId, PageRequest.of(0, limit));
   }
 
@@ -608,9 +616,11 @@ public class AgentReviewService {
     text(request.explanation(), "explanation", MAX_EVIDENCE_LENGTH, true);
     jsonText(request.evidenceJson(), "evidenceJson", MAX_EVIDENCE_LENGTH, false);
     AgentReviewFeedback original =
-        feedback.findById(request.feedbackId()).orElseThrow(() -> missing("Feedback"));
+        agentReviewFeedbackRepository
+            .findById(request.feedbackId())
+            .orElseThrow(() -> missing("Feedback"));
     AgentReviewProposal proposal =
-        proposals
+        agentReviewProposalRepository
             .findForUpdateById(original.getProposalId())
             .orElseThrow(() -> missing("Proposal"));
     AgentReviewRun originalRun = readRun(proposal.getRunId());
@@ -626,7 +636,7 @@ public class AgentReviewService {
             .orElseThrow(() -> bad("Feedback is outside this run scope"));
     String fingerprint = fingerprintWithoutClaim(request);
     AgentReviewFeedback existing =
-        feedback
+        agentReviewFeedbackRepository
             .findByProposalIdAndActorTypeAndRequestKey(
                 proposal.getId(), ActorType.AGENT, request.requestKey())
             .orElse(null);
@@ -635,7 +645,7 @@ public class AgentReviewService {
       sameActor(existing);
       return existing;
     }
-    assertGroupAcceptsNewWork(run, responseGroup, artifacts.reader());
+    assertGroupAcceptsNewWork(run, responseGroup, agentReviewArtifactStore.reader());
     pendingResponse(original.getId(), proposal);
     advanceFeedbackVersion(proposal);
     AgentReviewFeedback response =
@@ -650,7 +660,7 @@ public class AgentReviewService {
             original.getId());
     response.setResponseRunId(runId);
     // A challenge is an auditable reply, never a changed human judgment or a reopened translation.
-    return feedback.save(response);
+    return agentReviewFeedbackRepository.save(response);
   }
 
   /**
@@ -661,7 +671,9 @@ public class AgentReviewService {
     require(userService.isCurrentUserTranslationRole(), "A translation role is required");
     require(request != null && request.proposalId() != null, "proposalId is required");
     AgentReviewProposal proposal =
-        proposals.findForUpdateById(request.proposalId()).orElseThrow(() -> missing("Proposal"));
+        agentReviewProposalRepository
+            .findForUpdateById(request.proposalId())
+            .orElseThrow(() -> missing("Proposal"));
     if (!userService.isCurrentUserAdmin())
       userService.checkUserCanEditLocale(proposal.getLocaleId());
     text(request.requestKey(), "requestKey", 128, true);
@@ -671,12 +683,12 @@ public class AgentReviewService {
     require(
         request.contextFingerprint().matches("[a-f0-9]{64}"),
         "contextFingerprint must be a SHA-256 hash");
-    var requestJson = mapper.valueToTree(request);
+    var requestJson = objectMapper.valueToTree(request);
     ((com.fasterxml.jackson.databind.node.ObjectNode) requestJson)
         .remove("reviewedStateFingerprint");
     String fingerprint = fingerprint(requestJson);
     AgentReviewFeedback existing =
-        feedback
+        agentReviewFeedbackRepository
             .findByProposalIdAndActorTypeAndRequestKey(
                 proposal.getId(), ActorType.HUMAN, request.requestKey())
             .orElse(null);
@@ -747,14 +759,16 @@ public class AgentReviewService {
         followUp
             ? Disposition.FOLLOW_UP
             : request.action() == FeedbackAction.DEFER ? Disposition.ROUTED : Disposition.RESOLVED);
-    return feedback.save(entry);
+    return agentReviewFeedbackRepository.save(entry);
   }
 
   @Transactional(propagation = Propagation.MANDATORY, isolation = Isolation.READ_COMMITTED)
   public void linkProposal(long proposalId, Long incidentId, Long projectId, Long rowId) {
     requireManager();
     AgentReviewProposal proposal =
-        proposals.findForUpdateById(proposalId).orElseThrow(() -> missing("Proposal"));
+        agentReviewProposalRepository
+            .findForUpdateById(proposalId)
+            .orElseThrow(() -> missing("Proposal"));
     readRun(proposal.getRunId());
     require(
         incidentId != null && projectId != null && rowId != null,
@@ -799,13 +813,17 @@ public class AgentReviewService {
       Repository repository =
           repositoryCache.computeIfAbsent(
               group.repositoryId(),
-              id -> repositories.findById(id).orElseThrow(() -> bad("Repository does not exist")));
+              id ->
+                  repositoryRepository
+                      .findById(id)
+                      .orElseThrow(() -> bad("Repository does not exist")));
       require(
           !Boolean.TRUE.equals(repository.getDeleted()),
           "Deleted repository is outside review scope");
       if (localePairs.add(group.repositoryId() + ":" + group.localeId())) {
         require(
-            repositoryLocales.findByRepositoryIdAndLocaleId(group.repositoryId(), group.localeId())
+            repositoryLocaleRepository.findByRepositoryIdAndLocaleId(
+                    group.repositoryId(), group.localeId())
                 != null,
             "Locale is not configured for the repository");
         if (!userService.isCurrentUserAdmin()) userService.checkUserCanEditLocale(group.localeId());
@@ -825,7 +843,7 @@ public class AgentReviewService {
       require(
           identities.size() <= MAX_SCOPE_ITEMS,
           "Run scope exceeds " + MAX_SCOPE_ITEMS + " string/locale pairs");
-      List<TMTextUnit> units = textUnits.findAllById(group.tmTextUnitIds());
+      List<TMTextUnit> units = tmTextUnitRepository.findAllById(group.tmTextUnitIds());
       require(
           units.size() == group.tmTextUnitIds().size()
               && units.stream()
@@ -870,7 +888,9 @@ public class AgentReviewService {
           "A separate verifier identity is required");
     }
     TMTextUnit unit =
-        textUnits.findById(request.tmTextUnitId()).orElseThrow(() -> bad("String does not exist"));
+        tmTextUnitRepository
+            .findById(request.tmTextUnitId())
+            .orElseThrow(() -> bad("String does not exist"));
     entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
     require(
         Objects.equals(unit.getAsset().getRepository().getId(), group.repositoryId()),
@@ -887,7 +907,7 @@ public class AgentReviewService {
           "Missing baseline variant must have no baseline target/status/inclusion");
     } else {
       TMTextUnitVariant variant =
-          variants
+          tmTextUnitVariantRepository
               .findById(request.baselineVariantId())
               .orElseThrow(() -> bad("Baseline variant does not exist"));
       require(
@@ -922,7 +942,7 @@ public class AgentReviewService {
             request.baselineTarget(),
             request.baselineStatus(),
             request.baselineIncludedInLocalizedFile());
-    if (reviewedStates.isReviewed(run.getTeamId(), run.getReviewType(), state)) {
+    if (agentReviewStateService.isReviewed(run.getTeamId(), run.getReviewType(), state)) {
       conflict(
           "This exact translation has already been reviewed by a human. Use Review again for an"
               + " explicit new round.");
@@ -951,10 +971,10 @@ public class AgentReviewService {
     for (Disposition disposition :
         List.of(Disposition.OPEN, Disposition.ROUTED, Disposition.FOLLOW_UP)) {
       for (AgentReviewProposal candidate :
-          proposals.findRecentPendingForString(
+          agentReviewProposalRepository.findRecentPendingForString(
               request.tmTextUnitId(), group.localeId(), disposition, PageRequest.of(0, 100))) {
         if (candidate.getIntakeFingerprint() != null) continue;
-        AgentReviewRun owner = runs.findById(candidate.getRunId()).orElse(null);
+        AgentReviewRun owner = agentReviewRunRepository.findById(candidate.getRunId()).orElse(null);
         if (owner == null
             || !Objects.equals(owner.getTeamId(), run.getTeamId())
             || !Objects.equals(owner.getReviewType(), run.getReviewType())) continue;
@@ -976,7 +996,7 @@ public class AgentReviewService {
                 null,
                 candidate.getRationale()))) {
           candidate.setIntakeFingerprint(intake);
-          proposals.flush();
+          agentReviewProposalRepository.flush();
           return candidate;
         }
       }
@@ -987,7 +1007,7 @@ public class AgentReviewService {
   private AgentReviewFeedback pendingResponse(Long feedbackId, AgentReviewProposal proposal) {
     require(feedbackId != null, "respondsToFeedbackId is required");
     AgentReviewFeedback original =
-        feedback.findById(feedbackId).orElseThrow(() -> missing("Feedback"));
+        agentReviewFeedbackRepository.findById(feedbackId).orElseThrow(() -> missing("Feedback"));
     require(
         Objects.equals(original.getProposalId(), proposal.getId())
             && original.getActorType() == ActorType.HUMAN
@@ -996,10 +1016,12 @@ public class AgentReviewService {
     if (proposal.getDisposition() != Disposition.FOLLOW_UP)
       conflict("Finding is no longer awaiting agent follow-up");
     AgentReviewFeedback latest =
-        feedback.findFirstByProposalIdOrderByIdDesc(proposal.getId()).orElse(original);
+        agentReviewFeedbackRepository
+            .findFirstByProposalIdOrderByIdDesc(proposal.getId())
+            .orElse(original);
     if (!Objects.equals(latest.getId(), original.getId()))
       conflict("Human feedback changed; read the latest feedback before responding");
-    if (feedback.findByRespondsToFeedbackId(feedbackId).isPresent())
+    if (agentReviewFeedbackRepository.findByRespondsToFeedbackId(feedbackId).isPresent())
       conflict("This feedback round already has an agent response");
     return original;
   }
@@ -1034,14 +1056,15 @@ public class AgentReviewService {
 
   private AgentReviewRun readRun(long id) {
     requireManager();
-    AgentReviewRun run = runs.findById(id).orElseThrow(() -> missing("Run"));
+    AgentReviewRun run = agentReviewRunRepository.findById(id).orElseThrow(() -> missing("Run"));
     authorize(run);
     return run;
   }
 
   private AgentReviewRun lockedRun(long id) {
     requireManager();
-    AgentReviewRun run = runs.findForUpdateById(id).orElseThrow(() -> missing("Run"));
+    AgentReviewRun run =
+        agentReviewRunRepository.findForUpdateById(id).orElseThrow(() -> missing("Run"));
     authorize(run);
     return run;
   }
@@ -1098,7 +1121,8 @@ public class AgentReviewService {
   }
 
   private RunManifest manifest(AgentReviewRun run) {
-    return artifacts.readJson(run.getId(), run.getManifestSha256(), RunManifest.class);
+    return agentReviewArtifactStore.readJson(
+        run.getId(), run.getManifestSha256(), RunManifest.class);
   }
 
   private void assertGroupAcceptsNewWork(
@@ -1118,7 +1142,8 @@ public class AgentReviewService {
   private Checkpoint checkpointOf(AgentReviewRun run) {
     return run.getCheckpointSha256() == null
         ? new Checkpoint(Map.of())
-        : artifacts.readJson(run.getId(), run.getCheckpointSha256(), Checkpoint.class);
+        : agentReviewArtifactStore.readJson(
+            run.getId(), run.getCheckpointSha256(), Checkpoint.class);
   }
 
   private RunSummary summary(AgentReviewRun run) {
@@ -1183,14 +1208,14 @@ public class AgentReviewService {
   private String putJson(long runId, Object value) {
     byte[] bytes = json(value).getBytes(StandardCharsets.UTF_8);
     require(bytes.length <= MAX_ARTIFACT_BYTES, "Structured artifact exceeds the size limit");
-    return artifacts.put(runId, "application/json", bytes).sha256();
+    return agentReviewArtifactStore.put(runId, "application/json", bytes).sha256();
   }
 
   /**
    * Trusted project bridge only: the caller must authorize the exact proposal and artifact link.
    */
   Artifact readStoredArtifact(long runId, String sha256) {
-    return artifacts.read(runId, sha256);
+    return agentReviewArtifactStore.read(runId, sha256);
   }
 
   private String fingerprint(Object value) {
@@ -1198,7 +1223,7 @@ public class AgentReviewService {
   }
 
   private String fingerprintWithoutClaim(Object value) {
-    var tree = mapper.valueToTree(value);
+    var tree = objectMapper.valueToTree(value);
     ((com.fasterxml.jackson.databind.node.ObjectNode) tree).remove("claim");
     if (value instanceof SubmitProposalRequest request && request.concernKey() == null) {
       ((com.fasterxml.jackson.databind.node.ObjectNode) tree).remove("concernKey");
@@ -1218,7 +1243,7 @@ public class AgentReviewService {
 
   private String json(Object value) {
     try {
-      return mapper.writeValueAsString(value);
+      return objectMapper.writeValueAsString(value);
     } catch (JsonProcessingException e) {
       throw new IllegalArgumentException("Cannot serialize review data", e);
     }
@@ -1226,7 +1251,7 @@ public class AgentReviewService {
 
   private List<Long> ids(String value) {
     try {
-      return mapper.readValue(value, new TypeReference<List<Long>>() {});
+      return objectMapper.readValue(value, new TypeReference<List<Long>>() {});
     } catch (JsonProcessingException e) {
       throw new IllegalStateException("Invalid stored run scope", e);
     }
@@ -1236,7 +1261,7 @@ public class AgentReviewService {
     text(value, name, maxLength, required);
     if (value != null) {
       try {
-        require(mapper.readTree(value) != null, name + " must contain JSON");
+        require(objectMapper.readTree(value) != null, name + " must contain JSON");
       } catch (JsonProcessingException e) {
         throw bad(name + " must be valid JSON");
       }

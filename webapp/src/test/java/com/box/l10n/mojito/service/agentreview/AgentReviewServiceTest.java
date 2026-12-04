@@ -41,15 +41,19 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 public class AgentReviewServiceTest {
-  private final AgentReviewRunRepository runs = mock(AgentReviewRunRepository.class);
-  private final AgentReviewProposalRepository proposals = mock(AgentReviewProposalRepository.class);
-  private final AgentReviewFeedbackRepository feedback = mock(AgentReviewFeedbackRepository.class);
-  private final RepositoryRepository repositories = mock(RepositoryRepository.class);
-  private final RepositoryLocaleRepository repositoryLocales =
+  private final AgentReviewRunRepository agentReviewRunRepository =
+      mock(AgentReviewRunRepository.class);
+  private final AgentReviewProposalRepository agentReviewProposalRepository =
+      mock(AgentReviewProposalRepository.class);
+  private final AgentReviewFeedbackRepository agentReviewFeedbackRepository =
+      mock(AgentReviewFeedbackRepository.class);
+  private final RepositoryRepository repositoryRepository = mock(RepositoryRepository.class);
+  private final RepositoryLocaleRepository repositoryLocaleRepository =
       mock(RepositoryLocaleRepository.class);
-  private final TMTextUnitRepository textUnits = mock(TMTextUnitRepository.class);
-  private final TMTextUnitVariantRepository variants = mock(TMTextUnitVariantRepository.class);
-  private final TeamRepository teams = mock(TeamRepository.class);
+  private final TMTextUnitRepository tmTextUnitRepository = mock(TMTextUnitRepository.class);
+  private final TMTextUnitVariantRepository tmTextUnitVariantRepository =
+      mock(TMTextUnitVariantRepository.class);
+  private final TeamRepository teamRepository = mock(TeamRepository.class);
   private final TeamService teamService = mock(TeamService.class);
   private final UserService userService = mock(UserService.class);
   private final StructuredBlobStorage blobs = mock(StructuredBlobStorage.class);
@@ -61,7 +65,7 @@ public class AgentReviewServiceTest {
   private final AtomicLong proposalIds = new AtomicLong(100);
   private final AtomicLong feedbackIds = new AtomicLong(200);
   private ThreadBoundTransactionAdvice transactionAdvice;
-  private AgentReviewService service;
+  private AgentReviewService agentReviewService;
   private RunView run;
   private Claim claim;
   private Clock clock = Clock.fixed(Instant.parse("2026-09-10T00:00:00Z"), ZoneOffset.UTC);
@@ -81,12 +85,12 @@ public class AgentReviewServiceTest {
     user.setId(4L);
     user.setUsername("review-manager");
     when(userService.getCurrentUser()).thenReturn(Optional.of(user));
-    when(teams.existsById(5L)).thenReturn(true);
+    when(teamRepository.existsById(5L)).thenReturn(true);
     Repository repository = new Repository();
     repository.setId(2L);
     repository.setDeleted(false);
-    when(repositories.findById(2L)).thenReturn(Optional.of(repository));
-    when(repositoryLocales.findByRepositoryIdAndLocaleId(2L, 3L))
+    when(repositoryRepository.findById(2L)).thenReturn(Optional.of(repository));
+    when(repositoryLocaleRepository.findByRepositoryIdAndLocaleId(2L, 3L))
         .thenReturn(new RepositoryLocale());
     Asset asset = new Asset();
     asset.setRepository(repository);
@@ -95,8 +99,8 @@ public class AgentReviewServiceTest {
     unit.setAsset(asset);
     unit.setContent("Save");
     unit.setComment("Button");
-    when(textUnits.findById(6L)).thenReturn(Optional.of(unit));
-    when(textUnits.findAllById(List.of(6L))).thenReturn(List.of(unit));
+    when(tmTextUnitRepository.findById(6L)).thenReturn(Optional.of(unit));
+    when(tmTextUnitRepository.findAllById(List.of(6L))).thenReturn(List.of(unit));
     Locale locale = new Locale();
     locale.setId(3L);
     TMTextUnitVariant variant = new TMTextUnitVariant();
@@ -106,8 +110,8 @@ public class AgentReviewServiceTest {
     variant.setContent("Ancien");
     variant.setStatus(TMTextUnitVariant.Status.APPROVED);
     variant.setIncludedInLocalizedFile(true);
-    when(variants.findById(7L)).thenReturn(Optional.of(variant));
-    when(runs.findByRequestedByUserIdAndRequestKey(anyLong(), anyString()))
+    when(tmTextUnitVariantRepository.findById(7L)).thenReturn(Optional.of(variant));
+    when(agentReviewRunRepository.findByRequestedByUserIdAndRequestKey(anyLong(), anyString()))
         .thenAnswer(
             i ->
                 storedRuns.values().stream()
@@ -116,7 +120,7 @@ public class AgentReviewServiceTest {
                             r.getRequestedByUserId().equals(i.getArgument(0))
                                 && r.getRequestKey().equals(i.getArgument(1)))
                     .findFirst());
-    when(runs.saveAndFlush(any()))
+    when(agentReviewRunRepository.saveAndFlush(any()))
         .thenAnswer(
             i -> {
               AgentReviewRun r = i.getArgument(0);
@@ -124,9 +128,9 @@ public class AgentReviewServiceTest {
               storedRuns.put(r.getId(), r);
               return r;
             });
-    when(runs.findById(anyLong()))
+    when(agentReviewRunRepository.findById(anyLong()))
         .thenAnswer(i -> Optional.ofNullable(storedRuns.get(i.getArgument(0))));
-    when(runs.findForUpdateById(anyLong()))
+    when(agentReviewRunRepository.findForUpdateById(anyLong()))
         .thenAnswer(i -> Optional.ofNullable(storedRuns.get(i.getArgument(0))));
     doAnswer(
             i -> {
@@ -141,7 +145,7 @@ public class AgentReviewServiceTest {
             eq(Retention.PERMANENT));
     when(blobs.getString(eq(StructuredBlobStorage.Prefix.AGENT_REVIEW), anyString()))
         .thenAnswer(i -> Optional.ofNullable(storedBlobs.get(i.getArgument(1))));
-    when(proposals.findByRunIdAndSubmissionKey(anyLong(), anyString()))
+    when(agentReviewProposalRepository.findByRunIdAndSubmissionKey(anyLong(), anyString()))
         .thenAnswer(
             i ->
                 storedProposals.values().stream()
@@ -150,7 +154,7 @@ public class AgentReviewServiceTest {
                             p.getRunId().equals(i.getArgument(0))
                                 && p.getSubmissionKey().equals(i.getArgument(1)))
                     .findFirst());
-    when(proposals.saveAndFlush(any()))
+    when(agentReviewProposalRepository.saveAndFlush(any()))
         .thenAnswer(
             i -> {
               AgentReviewProposal p = i.getArgument(0);
@@ -158,11 +162,11 @@ public class AgentReviewServiceTest {
               storedProposals.put(p.getId(), p);
               return p;
             });
-    when(proposals.findById(anyLong()))
+    when(agentReviewProposalRepository.findById(anyLong()))
         .thenAnswer(i -> Optional.ofNullable(storedProposals.get(i.getArgument(0))));
-    when(proposals.findForUpdateById(anyLong()))
+    when(agentReviewProposalRepository.findForUpdateById(anyLong()))
         .thenAnswer(i -> Optional.ofNullable(storedProposals.get(i.getArgument(0))));
-    when(feedback.save(any()))
+    when(agentReviewFeedbackRepository.save(any()))
         .thenAnswer(
             i -> {
               AgentReviewFeedback f = i.getArgument(0);
@@ -170,15 +174,16 @@ public class AgentReviewServiceTest {
               storedFeedback.put(f.getId(), f);
               return f;
             });
-    when(feedback.findFirstByProposalIdOrderByIdDesc(anyLong()))
+    when(agentReviewFeedbackRepository.findFirstByProposalIdOrderByIdDesc(anyLong()))
         .thenAnswer(
             i ->
                 storedFeedback.values().stream()
                     .filter(f -> f.getProposalId().equals(i.getArgument(0)))
                     .max(Comparator.comparing(AgentReviewFeedback::getId)));
-    when(feedback.findById(anyLong()))
+    when(agentReviewFeedbackRepository.findById(anyLong()))
         .thenAnswer(i -> Optional.ofNullable(storedFeedback.get(i.getArgument(0))));
-    when(feedback.findByProposalIdAndActorTypeAndRequestKey(anyLong(), any(), anyString()))
+    when(agentReviewFeedbackRepository.findByProposalIdAndActorTypeAndRequestKey(
+            anyLong(), any(), anyString()))
         .thenAnswer(
             i ->
                 storedFeedback.values().stream()
@@ -188,32 +193,33 @@ public class AgentReviewServiceTest {
                                 && f.getActorType().equals(i.getArgument(1))
                                 && f.getRequestKey().equals(i.getArgument(2)))
                     .findFirst());
-    when(feedback.findByRespondsToFeedbackId(anyLong()))
+    when(agentReviewFeedbackRepository.findByRespondsToFeedbackId(anyLong()))
         .thenAnswer(
             i ->
                 storedFeedback.values().stream()
                     .filter(f -> Objects.equals(f.getRespondsToFeedbackId(), i.getArgument(0)))
                     .findFirst());
-    service =
+    agentReviewService =
         new AgentReviewService(
-            runs,
-            proposals,
-            feedback,
-            new AgentReviewStateService(feedback),
-            repositories,
-            repositoryLocales,
-            textUnits,
-            variants,
-            teams,
+            agentReviewRunRepository,
+            agentReviewProposalRepository,
+            agentReviewFeedbackRepository,
+            new AgentReviewStateService(agentReviewFeedbackRepository),
+            repositoryRepository,
+            repositoryLocaleRepository,
+            tmTextUnitRepository,
+            tmTextUnitVariantRepository,
+            teamRepository,
             teamService,
             userService,
             new AgentReviewArtifactStore(blobs, new ObjectMapper().findAndRegisterModules()),
             new ObjectMapper().findAndRegisterModules(),
             entityManager,
             adviceTransactions);
-    ReflectionTestUtils.setField(service, "clock", clock);
-    run = service.createRun(create("run-1", "v1"));
-    RunView claimed = service.claimRun(run.id(), new ClaimRequest("laptop-session", 0L, 300));
+    ReflectionTestUtils.setField(agentReviewService, "clock", clock);
+    run = agentReviewService.createRun(create("run-1", "v1"));
+    RunView claimed =
+        agentReviewService.claimRun(run.id(), new ClaimRequest("laptop-session", 0L, 300));
     claim = new Claim(claimed.claimOwner(), claimed.claimGeneration());
   }
 
@@ -226,26 +232,27 @@ public class AgentReviewServiceTest {
 
   @Test
   public void createRetryReturnsSameFrozenRunAndRejectsDifferentScope() {
-    assertEquals(run.id(), service.createRun(create("run-1", "v1")).id());
+    assertEquals(run.id(), agentReviewService.createRun(create("run-1", "v1")).id());
     assertEquals(1, storedRuns.size());
-    assertConflict(() -> service.createRun(create("run-1", "v2")));
+    assertConflict(() -> agentReviewService.createRun(create("run-1", "v2")));
     verify(entityManager, times(3))
         .find(eq(User.class), eq(4L), eq(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE));
   }
 
   @Test
   public void createRetryRetainsFrozenRunAfterLiveScopeRemoval() {
-    when(textUnits.findAllById(List.of(6L))).thenReturn(List.of());
-    clearInvocations(textUnits, repositories, repositoryLocales);
+    when(tmTextUnitRepository.findAllById(List.of(6L))).thenReturn(List.of());
+    clearInvocations(tmTextUnitRepository, repositoryRepository, repositoryLocaleRepository);
 
-    assertEquals(run.id(), service.createRun(create("run-1", "v1")).id());
-    verifyNoInteractions(textUnits, repositories, repositoryLocales);
-    assertConflict(() -> service.createRun(create("run-1", "v2")));
-    assertBad(() -> service.createRun(create("new", "v1")));
+    assertEquals(run.id(), agentReviewService.createRun(create("run-1", "v1")).id());
+    verifyNoInteractions(tmTextUnitRepository, repositoryRepository, repositoryLocaleRepository);
+    assertConflict(() -> agentReviewService.createRun(create("run-1", "v2")));
+    assertBad(() -> agentReviewService.createRun(create("new", "v1")));
     assertEquals(1, storedRuns.size());
 
     doThrow(new AccessDeniedException("locale")).when(userService).checkUserCanEditLocale(3L);
-    assertThrows(AccessDeniedException.class, () -> service.createRun(create("run-1", "v1")));
+    assertThrows(
+        AccessDeniedException.class, () -> agentReviewService.createRun(create("run-1", "v1")));
   }
 
   @Test
@@ -263,24 +270,26 @@ public class AgentReviewServiceTest {
             null,
             null,
             null);
-    assertBad(() -> service.createRun(repeated));
-    when(repositoryLocales.findByRepositoryIdAndLocaleId(2L, 3L)).thenReturn(null);
-    assertBad(() -> service.createRun(create("new", "v1")));
+    assertBad(() -> agentReviewService.createRun(repeated));
+    when(repositoryLocaleRepository.findByRepositoryIdAndLocaleId(2L, 3L)).thenReturn(null);
+    assertBad(() -> agentReviewService.createRun(create("new", "v1")));
   }
 
   @Test
   public void allExecutionReadsAndWritesEnforceRoleAndTeamAndLocale() {
     when(userService.isCurrentUserAdminOrPm()).thenReturn(false);
-    assertThrows(AccessDeniedException.class, () -> service.getRun(run.id()));
+    assertThrows(AccessDeniedException.class, () -> agentReviewService.getRun(run.id()));
     assertThrows(
-        AccessDeniedException.class, () -> service.submitProposal(run.id(), proposal("a")));
+        AccessDeniedException.class,
+        () -> agentReviewService.submitProposal(run.id(), proposal("a")));
     when(userService.isCurrentUserAdminOrPm()).thenReturn(true);
     doThrow(new AccessDeniedException("team")).when(teamService).assertCurrentUserCanAccessTeam(5L);
-    assertThrows(AccessDeniedException.class, () -> service.getRun(run.id()));
+    assertThrows(AccessDeniedException.class, () -> agentReviewService.getRun(run.id()));
     doNothing().when(teamService).assertCurrentUserCanAccessTeam(5L);
     doThrow(new AccessDeniedException("locale")).when(userService).checkUserCanEditLocale(3L);
     assertThrows(
-        AccessDeniedException.class, () -> service.readArtifact(run.id(), run.manifestSha256()));
+        AccessDeniedException.class,
+        () -> agentReviewService.readArtifact(run.id(), run.manifestSha256()));
   }
 
   @Test
@@ -294,14 +303,15 @@ public class AgentReviewServiceTest {
     hidden99.setTeamId(5L);
     hidden99.setLocaleIdsJson("[99]");
     doThrow(new AccessDeniedException("locale")).when(userService).checkUserCanEditLocale(99L);
-    when(runs.findByTeamIdAndIdLessThanOrderByIdDesc(eq(5L), eq(Long.MAX_VALUE), any()))
+    when(agentReviewRunRepository.findByTeamIdAndIdLessThanOrderByIdDesc(
+            eq(5L), eq(Long.MAX_VALUE), any()))
         .thenReturn(List.of(hidden100, hidden99));
-    when(runs.findByTeamIdAndIdLessThanOrderByIdDesc(eq(5L), eq(99L), any()))
+    when(agentReviewRunRepository.findByTeamIdAndIdLessThanOrderByIdDesc(eq(5L), eq(99L), any()))
         .thenReturn(List.of(storedRuns.get(run.id())));
-    RunPage first = service.listRunsPage(5L, 2, null);
+    RunPage first = agentReviewService.listRunsPage(5L, 2, null);
     assertTrue(first.runs().isEmpty());
     assertEquals(Long.valueOf(99), first.nextBeforeId());
-    RunPage second = service.listRunsPage(5L, 2, first.nextBeforeId());
+    RunPage second = agentReviewService.listRunsPage(5L, 2, first.nextBeforeId());
     assertEquals(List.of(run.id()), second.runs().stream().map(RunSummary::id).toList());
     assertNull(second.nextBeforeId());
   }
@@ -313,11 +323,12 @@ public class AgentReviewServiceTest {
     stored.setCheckpointSha256(checkpointHash);
     stored.setCompletedGroupCount(1);
     stored.setReviewedItemCount(1);
-    when(runs.findByTeamIdAndIdLessThanOrderByIdDesc(eq(5L), eq(Long.MAX_VALUE), any()))
+    when(agentReviewRunRepository.findByTeamIdAndIdLessThanOrderByIdDesc(
+            eq(5L), eq(Long.MAX_VALUE), any()))
         .thenReturn(List.of(stored));
     clearInvocations(blobs);
 
-    RunSummary summary = service.listRunsPage(5L, 50, null).runs().getFirst();
+    RunSummary summary = agentReviewService.listRunsPage(5L, 50, null).runs().getFirst();
 
     assertEquals(run.id(), summary.id());
     assertEquals(checkpointHash, summary.checkpointSha256());
@@ -330,11 +341,15 @@ public class AgentReviewServiceTest {
   public void claimRenewalRequiresSameActorAndGeneration() {
     assertEquals(
         1,
-        service.claimRun(run.id(), new ClaimRequest("laptop-session", 1L, 600)).claimGeneration());
-    assertConflict(() -> service.claimRun(run.id(), new ClaimRequest("laptop-session", 0L, 600)));
+        agentReviewService
+            .claimRun(run.id(), new ClaimRequest("laptop-session", 1L, 600))
+            .claimGeneration());
+    assertConflict(
+        () -> agentReviewService.claimRun(run.id(), new ClaimRequest("laptop-session", 0L, 600)));
     when(teamService.getCurrentUserIdOrThrow()).thenReturn(99L);
-    assertConflict(() -> service.claimRun(run.id(), new ClaimRequest("laptop-session", 1L, 600)));
-    assertConflict(() -> service.submitProposal(run.id(), proposal("a")));
+    assertConflict(
+        () -> agentReviewService.claimRun(run.id(), new ClaimRequest("laptop-session", 1L, 600)));
+    assertConflict(() -> agentReviewService.submitProposal(run.id(), proposal("a")));
   }
 
   @Test
@@ -343,18 +358,19 @@ public class AgentReviewServiceTest {
     CheckpointRequest checkpoint =
         new CheckpointRequest(
             claim, 0, "fr/settings", GroupStatus.COMPLETED, 1, artifact, "No issues found");
-    RunView saved = service.checkpoint(run.id(), checkpoint);
+    RunView saved = agentReviewService.checkpoint(run.id(), checkpoint);
     assertEquals(1, saved.completedGroupCount());
     assertEquals(1, saved.reviewedItemCount());
     assertEquals(
-        saved.checkpointSha256(), service.checkpoint(run.id(), checkpoint).checkpointSha256());
-    assertEquals(1, service.checkpoint(run.id(), checkpoint).revision());
+        saved.checkpointSha256(),
+        agentReviewService.checkpoint(run.id(), checkpoint).checkpointSha256());
+    assertEquals(1, agentReviewService.checkpoint(run.id(), checkpoint).revision());
     assertEquals(
         RunStatus.COMPLETED,
-        service.finishRun(run.id(), new FinishRequest(claim, 1, false)).status());
+        agentReviewService.finishRun(run.id(), new FinishRequest(claim, 1, false)).status());
     assertEquals(
         RunStatus.COMPLETED,
-        service.finishRun(run.id(), new FinishRequest(claim, 1, false)).status());
+        agentReviewService.finishRun(run.id(), new FinishRequest(claim, 1, false)).status());
     assertTrue(storedProposals.isEmpty());
     verify(blobs, atLeastOnce())
         .put(
@@ -362,7 +378,7 @@ public class AgentReviewServiceTest {
             anyString(),
             anyString(),
             eq(Retention.PERMANENT));
-    verifyNoInteractions(variants);
+    verifyNoInteractions(tmTextUnitVariantRepository);
   }
 
   @Test
@@ -370,13 +386,13 @@ public class AgentReviewServiceTest {
     String artifact = upload("{}");
     assertBad(
         () ->
-            service.checkpoint(
+            agentReviewService.checkpoint(
                 run.id(),
                 new CheckpointRequest(
                     claim, 0, "fr/settings", GroupStatus.COMPLETED, 0, artifact, null)));
-    assertBad(() -> service.finishRun(run.id(), new FinishRequest(claim, 0, false)));
+    assertBad(() -> agentReviewService.finishRun(run.id(), new FinishRequest(claim, 0, false)));
     RunView saved =
-        service.checkpoint(
+        agentReviewService.checkpoint(
             run.id(),
             new CheckpointRequest(
                 claim,
@@ -390,7 +406,7 @@ public class AgentReviewServiceTest {
     assertEquals(1, saved.failedGroupCount());
     assertEquals(
         RunStatus.COMPLETED_WITH_ERRORS,
-        service.finishRun(run.id(), new FinishRequest(claim, 1, false)).status());
+        agentReviewService.finishRun(run.id(), new FinishRequest(claim, 1, false)).status());
   }
 
   @Test
@@ -398,38 +414,38 @@ public class AgentReviewServiceTest {
     assertThrows(
         ResponseStatusException.class,
         () ->
-            service.checkpoint(
+            agentReviewService.checkpoint(
                 run.id(),
                 new CheckpointRequest(
                     claim, 0, "fr/settings", GroupStatus.COMPLETED, 1, "a".repeat(64), null)));
-    assertEquals(0, service.getRun(run.id()).revision());
+    assertEquals(0, agentReviewService.getRun(run.id()).revision());
     String hash = upload("{}");
     storedBlobs.put("runs/" + run.id() + "/artifacts/" + hash, "tampered");
     assertThrows(
         IllegalStateException.class,
         () ->
-            service.checkpoint(
+            agentReviewService.checkpoint(
                 run.id(),
                 new CheckpointRequest(
                     claim, 0, "fr/settings", GroupStatus.COMPLETED, 1, hash, null)));
-    assertEquals(0, service.getRun(run.id()).revision());
+    assertEquals(0, agentReviewService.getRun(run.id()).revision());
   }
 
   @Test
   public void checkpointCasAndCompletedGroupAreImmutable() {
     String artifact = upload("{}");
-    service.checkpoint(
+    agentReviewService.checkpoint(
         run.id(),
         new CheckpointRequest(claim, 0, "fr/settings", GroupStatus.COMPLETED, 1, artifact, null));
     assertConflict(
         () ->
-            service.checkpoint(
+            agentReviewService.checkpoint(
                 run.id(),
                 new CheckpointRequest(
                     claim, 0, "fr/settings", GroupStatus.FAILED, 0, artifact, "failure")));
     assertConflict(
         () ->
-            service.checkpoint(
+            agentReviewService.checkpoint(
                 run.id(),
                 new CheckpointRequest(
                     claim, 1, "fr/settings", GroupStatus.FAILED, 0, artifact, "failure")));
@@ -438,7 +454,7 @@ public class AgentReviewServiceTest {
   @Test
   public void completedGroupRejectsNewProposalsAndRevisionsButAcknowledgesSavedSubmissions() {
     SubmitProposalRequest initial = proposal("initial");
-    AgentReviewProposal first = service.submitProposal(run.id(), initial);
+    AgentReviewProposal first = agentReviewService.submitProposal(run.id(), initial);
     SubmitProposalRequest revision =
         changed(
             proposal("revision"),
@@ -447,21 +463,21 @@ public class AgentReviewServiceTest {
             Readiness.READY,
             first.getId(),
             null);
-    AgentReviewProposal revised = service.submitProposal(run.id(), revision);
+    AgentReviewProposal revised = agentReviewService.submitProposal(run.id(), revision);
     String artifact = upload("{}");
     RunView completedGroup =
-        service.checkpoint(
+        agentReviewService.checkpoint(
             run.id(),
             new CheckpointRequest(
                 claim, 0, "fr/settings", GroupStatus.COMPLETED, 1, artifact, null));
 
     assertEquals(RunStatus.RUNNING, completedGroup.status());
-    assertEquals(first.getId(), service.submitProposal(run.id(), initial).getId());
-    assertEquals(revised.getId(), service.submitProposal(run.id(), revision).getId());
-    assertConflict(() -> service.submitProposal(run.id(), proposal("new-finding")));
+    assertEquals(first.getId(), agentReviewService.submitProposal(run.id(), initial).getId());
+    assertEquals(revised.getId(), agentReviewService.submitProposal(run.id(), revision).getId());
+    assertConflict(() -> agentReviewService.submitProposal(run.id(), proposal("new-finding")));
     assertConflict(
         () ->
-            service.submitProposal(
+            agentReviewService.submitProposal(
                 run.id(),
                 changed(
                     proposal("new-revision"),
@@ -479,13 +495,13 @@ public class AgentReviewServiceTest {
   public void submissionIsIdempotentAndKeepsInvalidReplacementAsEvidence() {
     SubmitProposalRequest invalid =
         changed(proposal("a"), "bad {", Category.OBVIOUS_ERROR, Readiness.READY, null, null);
-    AgentReviewProposal first = service.submitProposal(run.id(), invalid);
+    AgentReviewProposal first = agentReviewService.submitProposal(run.id(), invalid);
     assertEquals("bad {", first.getProposedTarget());
     assertEquals(Disposition.OPEN, first.getDisposition());
-    assertEquals(first.getId(), service.submitProposal(run.id(), invalid).getId());
-    assertConflict(() -> service.submitProposal(run.id(), proposal("a")));
-    verify(variants, never()).save(any());
-    verify(textUnits, never()).save(any());
+    assertEquals(first.getId(), agentReviewService.submitProposal(run.id(), invalid).getId());
+    assertConflict(() -> agentReviewService.submitProposal(run.id(), proposal("a")));
+    verify(tmTextUnitVariantRepository, never()).save(any());
+    verify(tmTextUnitRepository, never()).save(any());
   }
 
   @Test
@@ -506,15 +522,18 @@ public class AgentReviewServiceTest {
   @Test
   public void readyFindingStillRequiresIndependentVerification() {
     SubmitProposalRequest request = proposal("verified");
-    assertBad(() -> service.submitProposal(run.id(), withVerification(request, null, null)));
+    assertBad(
+        () -> agentReviewService.submitProposal(run.id(), withVerification(request, null, null)));
     assertBad(
         () ->
-            service.submitProposal(
+            agentReviewService.submitProposal(
                 run.id(), withVerification(request, request.producerIdentity(), "Same reviewer")));
     assertBad(
-        () -> service.submitProposal(run.id(), withVerification(request, "verifier-fr", " ")));
+        () ->
+            agentReviewService.submitProposal(
+                run.id(), withVerification(request, "verifier-fr", " ")));
 
-    AgentReviewProposal verified = service.submitProposal(run.id(), request);
+    AgentReviewProposal verified = agentReviewService.submitProposal(run.id(), request);
     assertEquals(Readiness.READY, verified.getReadiness());
     assertEquals("verifier-fr", verified.getVerifierIdentity());
     assertEquals("Checked screen context", verified.getVerificationRationale());
@@ -524,7 +543,7 @@ public class AgentReviewServiceTest {
   public void suspectedReadinessDoesNotAllowOptionalImprovementsOrHumanIntakeImpersonation() {
     assertBad(
         () ->
-            service.submitProposal(
+            agentReviewService.submitProposal(
                 run.id(),
                 changed(
                     suspected("optional", "Better"),
@@ -535,7 +554,7 @@ public class AgentReviewServiceTest {
                     null)));
     assertBad(
         () ->
-            service.submitProposal(
+            agentReviewService.submitProposal(
                 run.id(),
                 changed(
                     suspected("human-category", null),
@@ -546,7 +565,7 @@ public class AgentReviewServiceTest {
                     null)));
     assertBad(
         () ->
-            service.submitProposal(
+            agentReviewService.submitProposal(
                 run.id(),
                 changed(
                     suspected("human-readiness", null),
@@ -561,11 +580,11 @@ public class AgentReviewServiceTest {
   @Test
   public void suspectedFindingRetainsCompletedGroupAndHumanFollowUpGuards() {
     SubmitProposalRequest request = suspected("suspected", null);
-    AgentReviewProposal saved = service.submitProposal(run.id(), request);
-    service.linkProposal(saved.getId(), 40L, 50L, 60L);
+    AgentReviewProposal saved = agentReviewService.submitProposal(run.id(), request);
+    agentReviewService.linkProposal(saved.getId(), 40L, 50L, 60L);
     assertConflict(
         () ->
-            service.submitProposal(
+            agentReviewService.submitProposal(
                 run.id(),
                 changed(
                     suspected("revision", "Nouveau"),
@@ -575,11 +594,12 @@ public class AgentReviewServiceTest {
                     saved.getId(),
                     null)));
     String artifact = upload("{}");
-    service.checkpoint(
+    agentReviewService.checkpoint(
         run.id(),
         new CheckpointRequest(claim, 0, "fr/settings", GroupStatus.COMPLETED, 1, artifact, null));
-    assertEquals(saved.getId(), service.submitProposal(run.id(), request).getId());
-    assertConflict(() -> service.submitProposal(run.id(), suspected("new-finding", null)));
+    assertEquals(saved.getId(), agentReviewService.submitProposal(run.id(), request).getId());
+    assertConflict(
+        () -> agentReviewService.submitProposal(run.id(), suspected("new-finding", null)));
     assertEquals(1, storedProposals.size());
     assertTrue(storedFeedback.isEmpty());
   }
@@ -588,7 +608,7 @@ public class AgentReviewServiceTest {
   public void optionalImprovementCannotMasqueradeAsVerifiedError() {
     assertBad(
         () ->
-            service.submitProposal(
+            agentReviewService.submitProposal(
                 run.id(),
                 changed(
                     proposal("a"),
@@ -598,7 +618,7 @@ public class AgentReviewServiceTest {
                     null,
                     null)));
     AgentReviewProposal optional =
-        service.submitProposal(
+        agentReviewService.submitProposal(
             run.id(),
             changed(
                 proposal("a"),
@@ -614,17 +634,17 @@ public class AgentReviewServiceTest {
   public void submissionRetainsHistoricalBaselineButRejectsFabricatedSnapshot() {
     // The known variant remains valid even when it is no longer current; application checks
     // current.
-    AgentReviewProposal saved = service.submitProposal(run.id(), proposal("a"));
+    AgentReviewProposal saved = agentReviewService.submitProposal(run.id(), proposal("a"));
     assertEquals(Long.valueOf(7), saved.getBaselineVariantId());
-    TMTextUnitVariant variant = variants.findById(7L).orElseThrow();
+    TMTextUnitVariant variant = tmTextUnitVariantRepository.findById(7L).orElseThrow();
     variant.setContent("Different");
-    assertBad(() -> service.submitProposal(run.id(), proposal("b")));
+    assertBad(() -> agentReviewService.submitProposal(run.id(), proposal("b")));
   }
 
   @Test
   public void bulkSubmissionReadsEachImmutableRunArtifactOnce() {
     String artifact = upload("{}");
-    service.checkpoint(
+    agentReviewService.checkpoint(
         run.id(),
         new CheckpointRequest(claim, 0, "fr/settings", GroupStatus.IN_PROGRESS, 0, artifact, null));
     clearInvocations(blobs);
@@ -633,7 +653,7 @@ public class AgentReviewServiceTest {
             .mapToObj(i -> proposal("batch-" + i))
             .toList();
 
-    List<SubmissionResult> results = service.submitProposals(run.id(), requests);
+    List<SubmissionResult> results = agentReviewService.submitProposals(run.id(), requests);
 
     assertEquals(MAX_BATCH_SIZE, results.size());
     assertTrue(results.stream().allMatch(result -> result.proposalId() != null));
@@ -642,51 +662,54 @@ public class AgentReviewServiceTest {
 
   @Test
   public void humanKeepCurrentAndDeferDoNotModifyBaselineOrTm() {
-    AgentReviewProposal proposal = service.submitProposal(run.id(), proposal("a"));
+    AgentReviewProposal proposal = agentReviewService.submitProposal(run.id(), proposal("a"));
     HumanFeedbackRequest keep =
         human(proposal, "keep", FeedbackAction.KEEP_CURRENT, false, null, null);
-    AgentReviewFeedback kept = service.appendHumanFeedback(keep);
+    AgentReviewFeedback kept = agentReviewService.appendHumanFeedback(keep);
     assertEquals(Disposition.RESOLVED, proposal.getDisposition());
     assertNull(kept.getAppliedVariantId());
     assertEquals("Ancien", proposal.getBaselineTarget());
-    assertEquals(kept.getId(), service.appendHumanFeedback(keep).getId());
-    AgentReviewProposal second = service.submitProposal(run.id(), proposal("b"));
-    service.appendHumanFeedback(human(second, "defer", FeedbackAction.DEFER, false, null, null));
+    assertEquals(kept.getId(), agentReviewService.appendHumanFeedback(keep).getId());
+    AgentReviewProposal second = agentReviewService.submitProposal(run.id(), proposal("b"));
+    agentReviewService.appendHumanFeedback(
+        human(second, "defer", FeedbackAction.DEFER, false, null, null));
     assertEquals(Disposition.ROUTED, second.getDisposition());
-    verify(variants, never()).save(any());
-    verify(textUnits, never()).save(any());
+    verify(tmTextUnitVariantRepository, never()).save(any());
+    verify(tmTextUnitRepository, never()).save(any());
   }
 
   @Test
   public void keptMetadataReceiptRequiresUnchangedTextReviewedStateAndNoFollowUp() {
-    AgentReviewProposal proposal = service.submitProposal(run.id(), proposal("a"));
+    AgentReviewProposal proposal = agentReviewService.submitProposal(run.id(), proposal("a"));
     assertBad(
         () ->
-            service.appendHumanFeedback(
+            agentReviewService.appendHumanFeedback(
                 human(
                     proposal, "missing-state", FeedbackAction.KEEP_CURRENT, false, "Ancien", 8L)));
     assertBad(
         () ->
-            service.appendHumanFeedback(
+            agentReviewService.appendHumanFeedback(
                 savedKeep(proposal, "changed-text", "Different", null, false)));
     assertBad(
         () ->
-            service.appendHumanFeedback(
+            agentReviewService.appendHumanFeedback(
                 savedKeep(proposal, "bad-original", "Ancien", OriginalAssessment.BAD, false)));
     assertBad(
-        () -> service.appendHumanFeedback(savedKeep(proposal, "follow-up", "Ancien", null, true)));
+        () ->
+            agentReviewService.appendHumanFeedback(
+                savedKeep(proposal, "follow-up", "Ancien", null, true)));
     assertBad(
         () ->
-            service.appendHumanFeedback(
+            agentReviewService.appendHumanFeedback(
                 human(proposal, "defer", FeedbackAction.DEFER, false, "Ancien", 8L)));
     HumanFeedbackRequest request = savedKeep(proposal, "metadata", "Ancien", null, false);
-    AgentReviewFeedback receipt = service.appendHumanFeedback(request);
+    AgentReviewFeedback receipt = agentReviewService.appendHumanFeedback(request);
     assertEquals(FeedbackAction.KEEP_CURRENT, receipt.getAction());
     assertEquals(Long.valueOf(8L), receipt.getAppliedVariantId());
     assertEquals(Disposition.RESOLVED, proposal.getDisposition());
-    assertEquals(receipt.getId(), service.appendHumanFeedback(request).getId());
-    verify(variants, never()).save(any());
-    verify(textUnits, never()).save(any());
+    assertEquals(receipt.getId(), agentReviewService.appendHumanFeedback(request).getId());
+    verify(tmTextUnitVariantRepository, never()).save(any());
+    verify(tmTextUnitRepository, never()).save(any());
   }
 
   private HumanFeedbackRequest savedKeep(
@@ -712,16 +735,16 @@ public class AgentReviewServiceTest {
 
   @Test
   public void humanFeedbackRetryRequiresSameContentAndActorBeforeStateChecks() {
-    AgentReviewProposal proposal = service.submitProposal(run.id(), proposal("a"));
+    AgentReviewProposal proposal = agentReviewService.submitProposal(run.id(), proposal("a"));
     HumanFeedbackRequest accepted =
         human(proposal, "accept", FeedbackAction.ACCEPT, false, "Nouveau", 8L);
-    service.appendHumanFeedback(accepted);
+    agentReviewService.appendHumanFeedback(accepted);
     assertEquals(Disposition.RESOLVED, proposal.getDisposition());
     proposal.setVersion(1);
-    service.appendHumanFeedback(accepted);
+    agentReviewService.appendHumanFeedback(accepted);
     assertConflict(
         () ->
-            service.appendHumanFeedback(
+            agentReviewService.appendHumanFeedback(
                 new HumanFeedbackRequest(
                     "accept",
                     proposal.getId(),
@@ -735,17 +758,18 @@ public class AgentReviewServiceTest {
                     8L,
                     "a".repeat(64))));
     when(teamService.getCurrentUserIdOrThrow()).thenReturn(99L);
-    assertThrows(AccessDeniedException.class, () -> service.appendHumanFeedback(accepted));
+    assertThrows(
+        AccessDeniedException.class, () -> agentReviewService.appendHumanFeedback(accepted));
   }
 
   @Test
   public void heldDraftCanBeRevisedAndVerifiedBeforeHumanRouting() {
     AgentReviewProposal held =
-        service.submitProposal(
+        agentReviewService.submitProposal(
             run.id(),
             changed(proposal("held"), null, Category.OBVIOUS_ERROR, Readiness.HOLD, null, null));
     AgentReviewProposal ready =
-        service.submitProposal(
+        agentReviewService.submitProposal(
             run.id(),
             changed(
                 proposal("verified"),
@@ -768,7 +792,7 @@ public class AgentReviewServiceTest {
     assertNull(revision.getAppliedVariantId());
     assertEquals(
         ready.getId(),
-        service
+        agentReviewService
             .submitProposal(
                 run.id(),
                 changed(
@@ -785,7 +809,7 @@ public class AgentReviewServiceTest {
   @Test
   public void optionalDraftCanRetainFindingIdentityWhileNewEvidenceEstablishesError() {
     AgentReviewProposal optional =
-        service.submitProposal(
+        agentReviewService.submitProposal(
             run.id(),
             changed(
                 proposal("optional"),
@@ -795,7 +819,7 @@ public class AgentReviewServiceTest {
                 null,
                 null));
     AgentReviewProposal verified =
-        service.submitProposal(
+        agentReviewService.submitProposal(
             run.id(),
             changed(
                 proposal("verified"),
@@ -811,11 +835,11 @@ public class AgentReviewServiceTest {
 
   @Test
   public void agentOnlyRevisionCannotReplaceRoutedProposalOrBypassHumanFeedback() {
-    AgentReviewProposal routed = service.submitProposal(run.id(), proposal("one"));
-    service.linkProposal(routed.getId(), 40L, 50L, 60L);
+    AgentReviewProposal routed = agentReviewService.submitProposal(run.id(), proposal("one"));
+    agentReviewService.linkProposal(routed.getId(), 40L, 50L, 60L);
     assertConflict(
         () ->
-            service.submitProposal(
+            agentReviewService.submitProposal(
                 run.id(),
                 changed(
                     proposal("replacement"),
@@ -824,11 +848,11 @@ public class AgentReviewServiceTest {
                     Readiness.READY,
                     routed.getId(),
                     null)));
-    service.appendHumanFeedback(
+    agentReviewService.appendHumanFeedback(
         human(routed, "revise", FeedbackAction.REQUEST_REVISION, true, null, null));
     assertBad(
         () ->
-            service.submitProposal(
+            agentReviewService.submitProposal(
                 run.id(),
                 changed(
                     proposal("replacement"),
@@ -843,9 +867,9 @@ public class AgentReviewServiceTest {
 
   @Test
   public void agentRevisionPreservesFindingAndHumanFeedbackWithoutApplyingTranslation() {
-    AgentReviewProposal first = service.submitProposal(run.id(), proposal("a"));
+    AgentReviewProposal first = agentReviewService.submitProposal(run.id(), proposal("a"));
     AgentReviewFeedback human =
-        service.appendHumanFeedback(
+        agentReviewService.appendHumanFeedback(
             human(first, "follow-up", FeedbackAction.REQUEST_REVISION, true, null, null));
     SubmitProposalRequest revised =
         changed(
@@ -855,28 +879,29 @@ public class AgentReviewServiceTest {
             Readiness.READY,
             first.getId(),
             human.getId());
-    AgentReviewProposal next = service.submitProposal(run.id(), revised);
+    AgentReviewProposal next = agentReviewService.submitProposal(run.id(), revised);
     assertEquals(first.getFindingId(), next.getFindingId());
     assertEquals(2, next.getProposalRevision());
     assertEquals(Disposition.SUPERSEDED, first.getDisposition());
     assertEquals(Disposition.OPEN, next.getDisposition());
     assertEquals(FeedbackAction.REQUEST_REVISION, human.getAction());
-    AgentReviewFeedback response = feedback.findByRespondsToFeedbackId(human.getId()).orElseThrow();
+    AgentReviewFeedback response =
+        agentReviewFeedbackRepository.findByRespondsToFeedbackId(human.getId()).orElseThrow();
     assertEquals(next.getId(), response.getResponseProposalId());
-    assertEquals(next.getId(), service.submitProposal(run.id(), revised).getId());
+    assertEquals(next.getId(), agentReviewService.submitProposal(run.id(), revised).getId());
     assertEquals(2, storedFeedback.size());
-    verify(variants, never()).save(any());
+    verify(tmTextUnitVariantRepository, never()).save(any());
   }
 
   @Test
   public void followupCannotMoveFindingAcrossTeamsOrReviewTypes() {
-    AgentReviewProposal first = service.submitProposal(run.id(), proposal("one"));
+    AgentReviewProposal first = agentReviewService.submitProposal(run.id(), proposal("one"));
     AgentReviewFeedback human =
-        service.appendHumanFeedback(
+        agentReviewService.appendHumanFeedback(
             human(first, "follow", FeedbackAction.REQUEST_REVISION, true, null, null));
     CreateRunRequest request = create("another-run", "v1");
     RunView other =
-        service.createRun(
+        agentReviewService.createRun(
             new CreateRunRequest(
                 request.requestKey(),
                 "OTHER_REVIEW",
@@ -888,7 +913,8 @@ public class AgentReviewServiceTest {
                 null,
                 null,
                 null));
-    RunView claimed = service.claimRun(other.id(), new ClaimRequest("other-worker", 0L, 300));
+    RunView claimed =
+        agentReviewService.claimRun(other.id(), new ClaimRequest("other-worker", 0L, 300));
     claim = new Claim(claimed.claimOwner(), claimed.claimGeneration());
     SubmitProposalRequest revision =
         changed(
@@ -898,7 +924,7 @@ public class AgentReviewServiceTest {
             Readiness.READY,
             first.getId(),
             human.getId());
-    assertBad(() -> service.submitProposal(other.id(), revision));
+    assertBad(() -> agentReviewService.submitProposal(other.id(), revision));
     ResponseRequest response =
         new ResponseRequest(
             claim,
@@ -908,24 +934,24 @@ public class AgentReviewServiceTest {
             "verifier",
             "Evidence",
             "{}");
-    assertBad(() -> service.respondToFeedback(other.id(), response));
+    assertBad(() -> agentReviewService.respondToFeedback(other.id(), response));
     storedRuns.get(other.id()).setReviewType("TRANSLATION_QUALITY");
     storedRuns.get(other.id()).setTeamId(999L);
-    assertBad(() -> service.submitProposal(other.id(), revision));
-    assertBad(() -> service.respondToFeedback(other.id(), response));
+    assertBad(() -> agentReviewService.submitProposal(other.id(), revision));
+    assertBad(() -> agentReviewService.respondToFeedback(other.id(), response));
     assertEquals(Disposition.FOLLOW_UP, first.getDisposition());
     assertEquals(1, storedFeedback.size());
   }
 
   @Test
   public void revisedProposalCannotSilentlyReopenResolvedFinding() {
-    AgentReviewProposal first = service.submitProposal(run.id(), proposal("a"));
+    AgentReviewProposal first = agentReviewService.submitProposal(run.id(), proposal("a"));
     AgentReviewFeedback human =
-        service.appendHumanFeedback(
+        agentReviewService.appendHumanFeedback(
             human(first, "keep", FeedbackAction.KEEP_CURRENT, false, null, null));
     assertConflict(
         () ->
-            service.submitProposal(
+            agentReviewService.submitProposal(
                 run.id(),
                 changed(
                     proposal("revision"),
@@ -938,9 +964,9 @@ public class AgentReviewServiceTest {
 
   @Test
   public void challengeIsSingleAppendOnlyResponseAndCannotOverrideHuman() {
-    AgentReviewProposal proposal = service.submitProposal(run.id(), proposal("a"));
+    AgentReviewProposal proposal = agentReviewService.submitProposal(run.id(), proposal("a"));
     AgentReviewFeedback human =
-        service.appendHumanFeedback(
+        agentReviewService.appendHumanFeedback(
             human(proposal, "follow", FeedbackAction.REQUEST_REVISION, true, null, null));
     ResponseRequest challenge =
         new ResponseRequest(
@@ -951,13 +977,14 @@ public class AgentReviewServiceTest {
             "verifier",
             "The screenshot confirms the noun refers to a file.",
             "{}");
-    AgentReviewFeedback response = service.respondToFeedback(run.id(), challenge);
-    assertEquals(response.getId(), service.respondToFeedback(run.id(), challenge).getId());
+    AgentReviewFeedback response = agentReviewService.respondToFeedback(run.id(), challenge);
+    assertEquals(
+        response.getId(), agentReviewService.respondToFeedback(run.id(), challenge).getId());
     assertEquals(FeedbackAction.REQUEST_REVISION, human.getAction());
     assertEquals(Disposition.FOLLOW_UP, proposal.getDisposition());
     assertConflict(
         () ->
-            service.respondToFeedback(
+            agentReviewService.respondToFeedback(
                 run.id(),
                 new ResponseRequest(
                     claim,
@@ -968,18 +995,19 @@ public class AgentReviewServiceTest {
                     "More",
                     "{}")));
     assertEquals(2, storedFeedback.size());
-    verify(variants, never()).save(any());
+    verify(tmTextUnitVariantRepository, never()).save(any());
   }
 
   @Test
   public void completedRespondingGroupRejectsNewRepliesButAcknowledgesSavedResponse() {
-    AgentReviewProposal proposal = service.submitProposal(run.id(), proposal("initial"));
+    AgentReviewProposal proposal = agentReviewService.submitProposal(run.id(), proposal("initial"));
     AgentReviewFeedback original =
-        service.appendHumanFeedback(
+        agentReviewService.appendHumanFeedback(
             human(proposal, "first-round", FeedbackAction.REQUEST_REVISION, true, null, null));
-    RunView respondingRun = service.createRun(create("responding-run", "v1"));
+    RunView respondingRun = agentReviewService.createRun(create("responding-run", "v1"));
     RunView claimed =
-        service.claimRun(respondingRun.id(), new ClaimRequest("responding-worker", 0L, 300));
+        agentReviewService.claimRun(
+            respondingRun.id(), new ClaimRequest("responding-worker", 0L, 300));
     claim = new Claim(claimed.claimOwner(), claimed.claimGeneration());
     ResponseRequest request =
         new ResponseRequest(
@@ -990,28 +1018,31 @@ public class AgentReviewServiceTest {
             "verifier",
             "Please reconsider the screenshot evidence",
             "{}");
-    AgentReviewFeedback response = service.respondToFeedback(respondingRun.id(), request);
+    AgentReviewFeedback response =
+        agentReviewService.respondToFeedback(respondingRun.id(), request);
     String artifact =
-        service
+        agentReviewService
             .uploadArtifact(
                 respondingRun.id(), new ArtifactRequest(claim, "application/json", "e30="))
             .sha256();
     RunView completedGroup =
-        service.checkpoint(
+        agentReviewService.checkpoint(
             respondingRun.id(),
             new CheckpointRequest(
                 claim, 0, "fr/settings", GroupStatus.COMPLETED, 1, artifact, null));
     AgentReviewFeedback nextRound =
-        service.appendHumanFeedback(
+        agentReviewService.appendHumanFeedback(
             human(proposal, "next-round", FeedbackAction.REQUEST_REVISION, true, null, null));
 
     assertEquals(RunStatus.RUNNING, completedGroup.status());
-    assertEquals(response.getId(), service.respondToFeedback(respondingRun.id(), request).getId());
+    assertEquals(
+        response.getId(),
+        agentReviewService.respondToFeedback(respondingRun.id(), request).getId());
     ResponseStatusException conflict =
         assertThrows(
             ResponseStatusException.class,
             () ->
-                service.respondToFeedback(
+                agentReviewService.respondToFeedback(
                     respondingRun.id(),
                     new ResponseRequest(
                         claim,
@@ -1137,7 +1168,7 @@ public class AgentReviewServiceTest {
 
   private void assertSuspectedProposalRoundTrip(String target) {
     SubmitProposalRequest request = suspected("suspected", target);
-    AgentReviewProposal saved = service.submitProposal(run.id(), request);
+    AgentReviewProposal saved = agentReviewService.submitProposal(run.id(), request);
     assertEquals(target, saved.getProposedTarget());
     assertEquals("locale-fr", saved.getProducerIdentity());
     assertNull(saved.getVerifierIdentity());
@@ -1146,20 +1177,22 @@ public class AgentReviewServiceTest {
     assertEquals(Category.OBVIOUS_ERROR, saved.getCategory());
     assertEquals("Ancien", saved.getBaselineTarget());
     assertEquals(Long.valueOf(7), saved.getBaselineVariantId());
-    assertEquals(saved.getId(), service.submitProposal(run.id(), request).getId());
+    assertEquals(saved.getId(), agentReviewService.submitProposal(run.id(), request).getId());
     assertConflict(
-        () -> service.submitProposal(run.id(), suspected("suspected", target == null ? "" : null)));
+        () ->
+            agentReviewService.submitProposal(
+                run.id(), suspected("suspected", target == null ? "" : null)));
 
-    service.linkProposal(saved.getId(), 40L, 50L, 60L);
-    service.linkProposal(saved.getId(), 40L, 50L, 60L);
+    agentReviewService.linkProposal(saved.getId(), 40L, 50L, 60L);
+    agentReviewService.linkProposal(saved.getId(), 40L, 50L, 60L);
     assertEquals(Disposition.ROUTED, saved.getDisposition());
     assertEquals(Long.valueOf(40), saved.getIncidentId());
     assertEquals(Long.valueOf(50), saved.getReviewProjectId());
     assertEquals(Long.valueOf(60), saved.getReviewProjectTextUnitId());
     assertTrue(storedFeedback.isEmpty());
-    verify(proposals).saveAndFlush(any());
-    verify(variants, never()).save(any());
-    verify(textUnits, never()).save(any());
+    verify(agentReviewProposalRepository).saveAndFlush(any());
+    verify(tmTextUnitVariantRepository, never()).save(any());
+    verify(tmTextUnitRepository, never()).save(any());
   }
 
   private HumanFeedbackRequest human(
@@ -1184,7 +1217,7 @@ public class AgentReviewServiceTest {
   }
 
   private String upload(String value) {
-    return service
+    return agentReviewService
         .uploadArtifact(
             run.id(),
             new ArtifactRequest(

@@ -13,20 +13,33 @@ import java.util.List;
 import org.junit.Test;
 
 public class IncidentReviewBatchServiceTest {
-  private final UserService users = mock(UserService.class);
-  private final TeamService teams = mock(TeamService.class);
-  private final IncidentReviewBatchService service =
+  private final UserService userService = mock(UserService.class);
+  private final TeamService teamService = mock(TeamService.class);
+  private final IncidentReviewBatchService incidentReviewBatchService =
       new IncidentReviewBatchService(
-          null, users, teams, null, null, null, null, null, null, null, null, null, null, null,
+          null,
+          userService,
+          teamService,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
           null);
 
   @Test
   public void terminologyLabelCanCreateIncidentTranslationReview() {
     authorize();
 
-    service.validateRequest(request(ReviewProjectType.TERMINOLOGY_CLEANUP), 7L);
+    incidentReviewBatchService.validateRequest(request(ReviewProjectType.TERMINOLOGY_CLEANUP), 7L);
 
-    verify(teams).assertCurrentUserCanAccessTeam(3L);
+    verify(teamService).assertCurrentUserCanAccessTeam(3L);
   }
 
   @Test
@@ -35,15 +48,15 @@ public class IncidentReviewBatchServiceTest {
 
     for (ReviewProjectType type :
         List.of(ReviewProjectType.TERMINOLOGY, ReviewProjectType.TERM_CANDIDATE)) {
-      assertThatThrownBy(() -> service.validateRequest(request(type), 7L))
+      assertThatThrownBy(() -> incidentReviewBatchService.validateRequest(request(type), 7L))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessage("Incident review does not use terminology project types");
     }
   }
 
   private void authorize() {
-    when(users.isCurrentUserAdminOrPm()).thenReturn(true);
-    when(teams.getCurrentUserIdOrThrow()).thenReturn(7L);
+    when(userService.isCurrentUserAdminOrPm()).thenReturn(true);
+    when(teamService.getCurrentUserIdOrThrow()).thenReturn(7L);
   }
 
   private IncidentReviewBatchService.Request request(ReviewProjectType type) {

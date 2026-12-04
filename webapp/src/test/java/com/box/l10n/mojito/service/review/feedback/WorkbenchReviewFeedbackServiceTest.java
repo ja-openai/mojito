@@ -29,17 +29,26 @@ import org.springframework.web.server.ResponseStatusException;
 
 public class WorkbenchReviewFeedbackServiceTest {
   private ThreadBoundTransactionAdvice transactionAdvice;
-  private final UserService users = mock(UserService.class);
-  private final TMTextUnitVariantRepository variants = mock(TMTextUnitVariantRepository.class);
-  private final TMTextUnitCurrentVariantRepository currents =
+  private final UserService userService = mock(UserService.class);
+  private final TMTextUnitVariantRepository tmTextUnitVariantRepository =
+      mock(TMTextUnitVariantRepository.class);
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository =
       mock(TMTextUnitCurrentVariantRepository.class);
-  private final ReviewFeedbackEventRepository events = mock(ReviewFeedbackEventRepository.class);
-  private final ReviewFeedbackCaptureService capture = mock(ReviewFeedbackCaptureService.class);
-  private final ObjectMapper mapper = new ObjectMapper();
+  private final ReviewFeedbackEventRepository reviewFeedbackEventRepository =
+      mock(ReviewFeedbackEventRepository.class);
+  private final ReviewFeedbackCaptureService reviewFeedbackCaptureService =
+      mock(ReviewFeedbackCaptureService.class);
+  private final ObjectMapper objectMapper = new ObjectMapper();
   private final EntityManager entityManager = mock(EntityManager.class);
-  private final WorkbenchReviewFeedbackService service =
+  private final WorkbenchReviewFeedbackService workbenchReviewFeedbackService =
       new WorkbenchReviewFeedbackService(
-          users, variants, currents, events, capture, mapper, entityManager);
+          userService,
+          tmTextUnitVariantRepository,
+          tmTextUnitCurrentVariantRepository,
+          reviewFeedbackEventRepository,
+          reviewFeedbackCaptureService,
+          objectMapper,
+          entityManager);
   private final String operation = UUID.randomUUID().toString();
   private final TMTextUnitVariant original = new TMTextUnitVariant();
   private final TMTextUnitCurrentVariant current = new TMTextUnitCurrentVariant();
@@ -62,16 +71,17 @@ public class WorkbenchReviewFeedbackServiceTest {
     original.setContent("Original");
     current.setId(50L);
     current.setTmTextUnitVariant(original);
-    when(variants.findById(40L)).thenReturn(Optional.of(original));
+    when(tmTextUnitVariantRepository.findById(40L)).thenReturn(Optional.of(original));
     accepted.setId(60L);
     accepted.setTmTextUnit(unit);
     accepted.setLocale(locale);
     accepted.setContent("Café");
-    when(variants.findById(60L)).thenReturn(Optional.of(accepted));
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L)).thenReturn(current);
+    when(tmTextUnitVariantRepository.findById(60L)).thenReturn(Optional.of(accepted));
+    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L))
+        .thenReturn(current);
     var reviewer = new User();
     reviewer.setId(10L);
-    when(users.getCurrentUser()).thenReturn(Optional.of(reviewer));
+    when(userService.getCurrentUser()).thenReturn(Optional.of(reviewer));
   }
 
   @After
@@ -103,27 +113,39 @@ public class WorkbenchReviewFeedbackServiceTest {
     var baseline =
         new ReviewFeedbackCaptureService.Baseline(
             "Original", true, "AI_TRANSLATE", "model", "prompt", java.util.Map.of());
-    when(capture.baseline(original)).thenReturn(baseline);
-    assertSame(baseline, service.baseline(20L, 30L, 40L));
-    verify(users).checkUserCanEditLocale(30L);
+    when(reviewFeedbackCaptureService.baseline(original)).thenReturn(baseline);
+    assertSame(baseline, workbenchReviewFeedbackService.baseline(20L, 30L, 40L));
+    verify(userService).checkUserCanEditLocale(30L);
     assertEquals(
         HttpStatus.NOT_FOUND,
-        assertThrows(ResponseStatusException.class, () -> service.baseline(21L, 30L, 40L))
+        assertThrows(
+                ResponseStatusException.class,
+                () -> workbenchReviewFeedbackService.baseline(21L, 30L, 40L))
             .getStatusCode());
     assertEquals(
         HttpStatus.NOT_FOUND,
-        assertThrows(ResponseStatusException.class, () -> service.baseline(20L, 31L, 40L))
+        assertThrows(
+                ResponseStatusException.class,
+                () -> workbenchReviewFeedbackService.baseline(20L, 31L, 40L))
             .getStatusCode());
   }
 
   @Test
   public void unauthorizedBaselineAndSaveDoNotReadOrWrite() {
-    doThrow(new AccessDeniedException("Forbidden")).when(users).checkUserCanEditLocale(30L);
-    assertThrows(AccessDeniedException.class, () -> service.baseline(20L, 30L, 40L));
+    doThrow(new AccessDeniedException("Forbidden")).when(userService).checkUserCanEditLocale(30L);
+    assertThrows(
+        AccessDeniedException.class, () -> workbenchReviewFeedbackService.baseline(20L, 30L, 40L));
     Supplier<TextUnitDTO> write = mock(Supplier.class);
     assertThrows(
-        AccessDeniedException.class, () -> service.save(request(), 40L, operation, null, write));
-    verifyNoInteractions(entityManager, variants, currents, events, capture, write);
+        AccessDeniedException.class,
+        () -> workbenchReviewFeedbackService.save(request(), 40L, operation, null, write));
+    verifyNoInteractions(
+        entityManager,
+        tmTextUnitVariantRepository,
+        tmTextUnitCurrentVariantRepository,
+        reviewFeedbackEventRepository,
+        reviewFeedbackCaptureService,
+        write);
   }
 
   @Test
@@ -133,16 +155,17 @@ public class WorkbenchReviewFeedbackServiceTest {
         HttpStatus.CONFLICT,
         assertThrows(
                 ResponseStatusException.class,
-                () -> service.save(request(), 41L, operation, null, write))
+                () -> workbenchReviewFeedbackService.save(request(), 41L, operation, null, write))
             .getStatusCode());
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L)).thenReturn(null);
+    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L))
+        .thenReturn(null);
     assertEquals(
         HttpStatus.CONFLICT,
         assertThrows(
                 ResponseStatusException.class,
-                () -> service.save(request(), 40L, operation, null, write))
+                () -> workbenchReviewFeedbackService.save(request(), 40L, operation, null, write))
             .getStatusCode());
-    verifyNoInteractions(write, capture);
+    verifyNoInteractions(write, reviewFeedbackCaptureService);
   }
 
   @Test
@@ -152,21 +175,27 @@ public class WorkbenchReviewFeedbackServiceTest {
         HttpStatus.BAD_REQUEST,
         assertThrows(
                 ResponseStatusException.class,
-                () -> service.save(request(), null, operation, null, write))
+                () -> workbenchReviewFeedbackService.save(request(), null, operation, null, write))
             .getStatusCode());
     assertEquals(
         HttpStatus.BAD_REQUEST,
         assertThrows(
                 ResponseStatusException.class,
-                () -> service.save(request(), 40L, "nope", null, write))
+                () -> workbenchReviewFeedbackService.save(request(), 40L, "nope", null, write))
             .getStatusCode());
     assertEquals(
         HttpStatus.BAD_REQUEST,
         assertThrows(
                 ResponseStatusException.class,
-                () -> service.save(request(), 40L, null, null, write))
+                () -> workbenchReviewFeedbackService.save(request(), 40L, null, null, write))
             .getStatusCode());
-    verifyNoInteractions(entityManager, variants, events, write, capture, currents);
+    verifyNoInteractions(
+        entityManager,
+        tmTextUnitVariantRepository,
+        reviewFeedbackEventRepository,
+        write,
+        reviewFeedbackCaptureService,
+        tmTextUnitCurrentVariantRepository);
   }
 
   @Test
@@ -174,15 +203,23 @@ public class WorkbenchReviewFeedbackServiceTest {
     Supplier<TextUnitDTO> write = mock(Supplier.class);
     when(write.get()).thenReturn(saved());
 
-    service.save(request(), 40L, operation, null, write);
+    workbenchReviewFeedbackService.save(request(), 40L, operation, null, write);
 
-    var order = inOrder(users, entityManager, currents, events, write);
-    order.verify(users).checkUserCanEditLocale(30L);
+    var order =
+        inOrder(
+            userService,
+            entityManager,
+            tmTextUnitCurrentVariantRepository,
+            reviewFeedbackEventRepository,
+            write);
+    order.verify(userService).checkUserCanEditLocale(30L);
     order.verify(entityManager).find(TMTextUnit.class, 20L, LockModeType.PESSIMISTIC_WRITE);
     order.verify(entityManager).refresh(original.getTmTextUnit(), LockModeType.PESSIMISTIC_WRITE);
-    order.verify(currents).findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L);
+    order
+        .verify(tmTextUnitCurrentVariantRepository)
+        .findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L);
     order.verify(entityManager).refresh(current, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(events).findByEventKey(anyString());
+    order.verify(reviewFeedbackEventRepository).findByEventKey(anyString());
     order.verify(write).get();
   }
 
@@ -201,9 +238,9 @@ public class WorkbenchReviewFeedbackServiceTest {
         HttpStatus.CONFLICT,
         assertThrows(
                 ResponseStatusException.class,
-                () -> service.save(request(), 40L, operation, null, write))
+                () -> workbenchReviewFeedbackService.save(request(), 40L, operation, null, write))
             .getStatusCode());
-    verifyNoInteractions(write, capture);
+    verifyNoInteractions(write, reviewFeedbackCaptureService);
   }
 
   @Test
@@ -211,7 +248,7 @@ public class WorkbenchReviewFeedbackServiceTest {
     var request = request();
     var feedback = new ReviewerFeedback(ReviewerFeedback.Reason.GRAMMAR, "A reason", false, false);
     var saved =
-        service.save(
+        workbenchReviewFeedbackService.save(
             request,
             40L,
             operation,
@@ -225,7 +262,7 @@ public class WorkbenchReviewFeedbackServiceTest {
     assertSame(request, saved);
     assertSame(
         original, current.getTmTextUnitVariant()); // The writer need not mutate this reference.
-    verify(capture)
+    verify(reviewFeedbackCaptureService)
         .captureWorkbench(
             eq(original),
             eq(accepted),
@@ -243,7 +280,7 @@ public class WorkbenchReviewFeedbackServiceTest {
     assertThrows(
         IllegalStateException.class,
         () ->
-            service.save(
+            workbenchReviewFeedbackService.save(
                 request(),
                 40L,
                 operation,
@@ -251,26 +288,26 @@ public class WorkbenchReviewFeedbackServiceTest {
                 () -> {
                   throw new IllegalStateException("Write failed");
                 }));
-    verifyNoInteractions(capture);
+    verifyNoInteractions(reviewFeedbackCaptureService);
   }
 
   @Test
   public void captureFailureFailsAcceptanceInsteadOfSilentlyLosingFeedback() {
     doThrow(new IllegalStateException("Evidence failed"))
-        .when(capture)
+        .when(reviewFeedbackCaptureService)
         .captureWorkbench(any(), any(), any(), any(), any(), any(), any(), any(), any());
     assertThrows(
         IllegalStateException.class,
-        () -> service.save(request(), 40L, operation, null, this::saved));
+        () -> workbenchReviewFeedbackService.save(request(), 40L, operation, null, this::saved));
   }
 
   @Test
   public void exactRetryReturnsNormalizedReceiptWithoutReapplyingOverLaterChanges()
       throws Exception {
-    service.save(request(), 40L, operation, null, this::saved);
+    workbenchReviewFeedbackService.save(request(), 40L, operation, null, this::saved);
     var fingerprint = ArgumentCaptor.forClass(String.class);
     var eventKey = ArgumentCaptor.forClass(String.class);
-    verify(capture)
+    verify(reviewFeedbackCaptureService)
         .captureWorkbench(
             any(),
             any(),
@@ -281,7 +318,7 @@ public class WorkbenchReviewFeedbackServiceTest {
             any(),
             fingerprint.capture(),
             eventKey.capture());
-    var payload = mapper.createObjectNode();
+    var payload = objectMapper.createObjectNode();
     payload.put("requestFingerprint", fingerprint.getValue());
     payload.put("finalStored", "Café");
     payload.put("acceptedVariantId", 60L);
@@ -305,20 +342,24 @@ public class WorkbenchReviewFeedbackServiceTest {
             "b",
             "f",
             true,
-            mapper.writeValueAsString(payload));
-    when(events.findByEventKey(eventKey.getValue())).thenReturn(Optional.of(receipt));
+            objectMapper.writeValueAsString(payload));
+    when(reviewFeedbackEventRepository.findByEventKey(eventKey.getValue()))
+        .thenReturn(Optional.of(receipt));
     var later = new TMTextUnitVariant();
     later.setId(70L);
     current.setTmTextUnitVariant(later);
     Supplier<TextUnitDTO> write = mock(Supplier.class);
-    var saved = service.save(request(), 40L, operation, null, write);
+    var saved = workbenchReviewFeedbackService.save(request(), 40L, operation, null, write);
     assertEquals("Café", saved.getTarget());
     assertEquals(Long.valueOf(60L), saved.getTmTextUnitVariantId());
     assertSame(later, current.getTmTextUnitVariant());
-    when(currents.findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L)).thenReturn(null);
+    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(30L, 20L))
+        .thenReturn(null);
     assertEquals(
         Long.valueOf(60L),
-        service.save(request(), 40L, operation, null, write).getTmTextUnitVariantId());
+        workbenchReviewFeedbackService
+            .save(request(), 40L, operation, null, write)
+            .getTmTextUnitVariantId());
     verifyNoInteractions(write);
     var changed = request();
     changed.setTarget("Changed");
@@ -326,14 +367,16 @@ public class WorkbenchReviewFeedbackServiceTest {
         HttpStatus.CONFLICT,
         assertThrows(
                 ResponseStatusException.class,
-                () -> service.save(changed, 40L, operation, null, write))
+                () -> workbenchReviewFeedbackService.save(changed, 40L, operation, null, write))
             .getStatusCode());
     var changedNote = new ReviewerFeedback(null, "New note", false, false);
     assertEquals(
         HttpStatus.CONFLICT,
         assertThrows(
                 ResponseStatusException.class,
-                () -> service.save(request(), 40L, operation, changedNote, write))
+                () ->
+                    workbenchReviewFeedbackService.save(
+                        request(), 40L, operation, changedNote, write))
             .getStatusCode());
   }
 
@@ -341,12 +384,12 @@ public class WorkbenchReviewFeedbackServiceTest {
   public void writerMustReturnTheExactReviewedRowAndValidSavedVariant() {
     assertThrows(
         IllegalStateException.class,
-        () -> service.save(request(), 40L, operation, null, this::request));
+        () -> workbenchReviewFeedbackService.save(request(), 40L, operation, null, this::request));
     var wrongRow = saved();
     wrongRow.setTmTextUnitCurrentVariantId(51L);
     assertThrows(
         IllegalStateException.class,
-        () -> service.save(request(), 40L, operation, null, () -> wrongRow));
+        () -> workbenchReviewFeedbackService.save(request(), 40L, operation, null, () -> wrongRow));
     var wrongLocale = new Locale();
     wrongLocale.setId(31L);
     accepted.setLocale(wrongLocale);
@@ -354,8 +397,10 @@ public class WorkbenchReviewFeedbackServiceTest {
         HttpStatus.NOT_FOUND,
         assertThrows(
                 ResponseStatusException.class,
-                () -> service.save(request(), 40L, operation, null, this::saved))
+                () ->
+                    workbenchReviewFeedbackService.save(
+                        request(), 40L, operation, null, this::saved))
             .getStatusCode());
-    verifyNoInteractions(capture);
+    verifyNoInteractions(reviewFeedbackCaptureService);
   }
 }

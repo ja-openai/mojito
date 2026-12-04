@@ -33,10 +33,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 public class IncidentReviewAssignmentServiceTest {
-  private final EntityManager em = mock(EntityManager.class);
-  private final AgentReviewProposalRepository proposals = mock(AgentReviewProposalRepository.class);
-  private final IncidentReviewAssignmentService service =
-      new IncidentReviewAssignmentService(em, proposals);
+  private final EntityManager entityManager = mock(EntityManager.class);
+  private final AgentReviewProposalRepository agentReviewProposalRepository =
+      mock(AgentReviewProposalRepository.class);
+  private final IncidentReviewAssignmentService incidentReviewAssignmentService =
+      new IncidentReviewAssignmentService(entityManager, agentReviewProposalRepository);
   private final TranslationIncident incident = new TranslationIncident();
   private final AgentReviewProposal previous = new AgentReviewProposal();
   private ThreadBoundTransactionAdvice advice;
@@ -82,9 +83,10 @@ public class IncidentReviewAssignmentServiceTest {
     previous.setDisposition(Disposition.ROUTED);
     previous.setIntakeFingerprint("b".repeat(64));
     newer = query();
-    when(em.createQuery(anyString(), eq(Long.class))).thenReturn(newer);
+    when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(newer);
     when(newer.getSingleResult()).thenReturn(0L);
-    when(proposals.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    when(agentReviewProposalRepository.saveAndFlush(any()))
+        .thenAnswer(invocation -> invocation.getArgument(0));
   }
 
   @After
@@ -97,26 +99,29 @@ public class IncidentReviewAssignmentServiceTest {
     incident.setResolutionReviewProjectId(null);
     incident.setReviewFindingId(null);
     incident.setReviewProjectId(99L);
-    assertThat(service.ineligible(incident, null, snapshot())).isNull();
+    assertThat(incidentReviewAssignmentService.ineligible(incident, null, snapshot())).isNull();
   }
 
   @Test
   public void absentTranslationCannotHideWrongTextUnitOrLocaleLinkage() {
     incident.setSelectedTmTextUnitId(77L);
-    assertThat(service.ineligible(incident, previous, snapshot())).isNotNull();
+    assertThat(incidentReviewAssignmentService.ineligible(incident, previous, snapshot()))
+        .isNotNull();
     incident.setSelectedTmTextUnitId(7L);
     incident.setResolvedLocaleId(66L);
-    assertThat(service.ineligible(incident, previous, snapshot())).isNotNull();
-    verifyNoInteractions(proposals);
+    assertThat(incidentReviewAssignmentService.ineligible(incident, previous, snapshot()))
+        .isNotNull();
+    verifyNoInteractions(agentReviewProposalRepository);
   }
 
   @Test
   public void missingOrInconsistentHistoricalReferencesRemainHeld() {
     assertThat(
-            service.ineligible(incident, previous, state(Map.of(), Map.of(), Set.of(), Set.of())))
+            incidentReviewAssignmentService.ineligible(
+                incident, previous, state(Map.of(), Map.of(), Set.of(), Set.of())))
         .isNotNull();
     assertThat(
-            service.ineligible(
+            incidentReviewAssignmentService.ineligible(
                 incident,
                 previous,
                 state(
@@ -126,7 +131,7 @@ public class IncidentReviewAssignmentServiceTest {
                     Set.of())))
         .isNotNull();
     assertThat(
-            service.ineligible(
+            incidentReviewAssignmentService.ineligible(
                 incident,
                 previous,
                 state(
@@ -136,13 +141,14 @@ public class IncidentReviewAssignmentServiceTest {
                     Set.of())))
         .isNotNull();
     previous.setIncidentId(99L);
-    assertThat(service.ineligible(incident, previous, snapshot())).isNotNull();
+    assertThat(incidentReviewAssignmentService.ineligible(incident, previous, snapshot()))
+        .isNotNull();
   }
 
   @Test
   public void openProjectAndFinalOrFollowupStatesRemainBlocked() {
     assertThat(
-            service.ineligible(
+            incidentReviewAssignmentService.ineligible(
                 incident,
                 previous,
                 state(projects(ReviewProjectStatus.OPEN), rows(), Set.of(), Set.of())))
@@ -150,25 +156,26 @@ public class IncidentReviewAssignmentServiceTest {
     for (Disposition disposition :
         List.of(Disposition.RESOLVED, Disposition.FOLLOW_UP, Disposition.SUPERSEDED)) {
       previous.setDisposition(disposition);
-      assertThat(service.ineligible(incident, previous, snapshot())).isNotNull();
+      assertThat(incidentReviewAssignmentService.ineligible(incident, previous, snapshot()))
+          .isNotNull();
     }
   }
 
   @Test
   public void recordedDecisionOrHumanFollowupBlocksEvenCorruptRoutedDisposition() {
     assertThat(
-            service.ineligible(
+            incidentReviewAssignmentService.ineligible(
                 incident,
                 previous,
                 state(projects(ReviewProjectStatus.CLOSED), rows(), Set.of(2L), Set.of())))
         .contains("human decision");
     assertThat(
-            service.ineligible(
+            incidentReviewAssignmentService.ineligible(
                 incident,
                 previous,
                 state(projects(ReviewProjectStatus.CLOSED), rows(), Set.of(), Set.of(5L))))
         .contains("recorded review decision");
-    verifyNoInteractions(proposals);
+    verifyNoInteractions(agentReviewProposalRepository);
   }
 
   @Test
@@ -176,23 +183,24 @@ public class IncidentReviewAssignmentServiceTest {
     Snapshot s = snapshot();
     assertThatThrownBy(
             () ->
-                service.prepareForRouting(
+                incidentReviewAssignmentService.prepareForRouting(
                     incident,
                     previous,
                     new Snapshot(
                         s.projects(), s.rows(), s.handledProposals(), s.decidedRows(), false)))
         .hasMessageContaining("locked state");
-    verifyNoInteractions(proposals);
+    verifyNoInteractions(agentReviewProposalRepository);
   }
 
   @Test
   public void newerRevisionBlocksBeforeOldRevisionOrLiveKeyChanges() {
     when(newer.getSingleResult()).thenReturn(1L);
-    assertThatThrownBy(() -> service.prepareForRouting(incident, previous, snapshot()))
+    assertThatThrownBy(
+            () -> incidentReviewAssignmentService.prepareForRouting(incident, previous, snapshot()))
         .hasMessageContaining("newer finding revision");
     assertThat(previous.getDisposition()).isEqualTo(Disposition.ROUTED);
     assertThat(previous.getActiveIntakeFingerprint()).isEqualTo("b".repeat(64));
-    verifyNoInteractions(proposals);
+    verifyNoInteractions(agentReviewProposalRepository);
   }
 
   @Test
@@ -206,9 +214,9 @@ public class IncidentReviewAssignmentServiceTest {
               assertThat(previous.getReviewProjectTextUnitId()).isEqualTo(5L);
               return null;
             })
-        .when(proposals)
+        .when(agentReviewProposalRepository)
         .flush();
-    var next = service.prepareForRouting(incident, previous, snapshot());
+    var next = incidentReviewAssignmentService.prepareForRouting(incident, previous, snapshot());
     assertThat(next)
         .usingRecursiveComparison()
         .ignoringFields(
@@ -229,12 +237,12 @@ public class IncidentReviewAssignmentServiceTest {
     assertThat(next.getReviewProjectId()).isNull();
     assertThat(next.getReviewProjectTextUnitId()).isNull();
     assertThat(incident.getResolutionReviewProjectId()).isEqualTo(4L);
-    var order = inOrder(proposals);
-    order.verify(proposals).flush();
-    order.verify(proposals).saveAndFlush(next);
+    var order = inOrder(agentReviewProposalRepository);
+    order.verify(agentReviewProposalRepository).flush();
+    order.verify(agentReviewProposalRepository).saveAndFlush(next);
     // Reopening the old project does not make its superseded finding assignable again.
     assertThat(
-            service.ineligible(
+            incidentReviewAssignmentService.ineligible(
                 incident,
                 previous,
                 state(projects(ReviewProjectStatus.OPEN), rows(), Set.of(), Set.of())))
@@ -251,10 +259,10 @@ public class IncidentReviewAssignmentServiceTest {
     locale.setId(6L);
     project.setLocale(locale);
     TypedQuery<ReviewProject> projectQuery = query();
-    when(em.createQuery(anyString(), eq(ReviewProject.class))).thenReturn(projectQuery);
+    when(entityManager.createQuery(anyString(), eq(ReviewProject.class))).thenReturn(projectQuery);
     when(projectQuery.getResultList()).thenReturn(List.of(project));
     TypedQuery<Object[]> rowQuery = query();
-    when(em.createQuery(anyString(), eq(Object[].class))).thenReturn(rowQuery);
+    when(entityManager.createQuery(anyString(), eq(Object[].class))).thenReturn(rowQuery);
     when(rowQuery.getResultList()).thenReturn(Collections.singletonList(new Object[] {5L, 4L, 7L}));
     when(newer.getResultList()).thenReturn(List.of());
     doAnswer(
@@ -262,12 +270,13 @@ public class IncidentReviewAssignmentServiceTest {
               project.setStatus(ReviewProjectStatus.OPEN);
               return null;
             })
-        .when(em)
+        .when(entityManager)
         .refresh(project, LockModeType.PESSIMISTIC_WRITE);
-    var snapshot = service.load(List.of(incident), List.of(previous), true);
-    assertThat(service.ineligible(incident, previous, snapshot)).contains("open review project");
+    var snapshot = incidentReviewAssignmentService.load(List.of(incident), List.of(previous), true);
+    assertThat(incidentReviewAssignmentService.ineligible(incident, previous, snapshot))
+        .contains("open review project");
     verify(projectQuery).setLockMode(LockModeType.PESSIMISTIC_WRITE);
-    verifyNoInteractions(proposals);
+    verifyNoInteractions(agentReviewProposalRepository);
   }
 
   private Snapshot snapshot() {

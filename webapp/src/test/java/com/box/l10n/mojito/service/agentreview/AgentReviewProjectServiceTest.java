@@ -35,17 +35,21 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 public class AgentReviewProjectServiceTest {
-  private final AgentReviewService reviews = mock(AgentReviewService.class);
-  private final AgentReviewRunRepository runs = mock(AgentReviewRunRepository.class);
-  private final AgentReviewProposalRepository proposals = mock(AgentReviewProposalRepository.class);
-  private final AgentReviewStateService reviewedStates = mock(AgentReviewStateService.class);
-  private final TranslationIncidentIntakeService incidentIntake =
+  private final AgentReviewService agentReviewService = mock(AgentReviewService.class);
+  private final AgentReviewRunRepository agentReviewRunRepository =
+      mock(AgentReviewRunRepository.class);
+  private final AgentReviewProposalRepository agentReviewProposalRepository =
+      mock(AgentReviewProposalRepository.class);
+  private final AgentReviewStateService agentReviewStateService =
+      mock(AgentReviewStateService.class);
+  private final TranslationIncidentIntakeService translationIncidentIntakeService =
       mock(TranslationIncidentIntakeService.class);
-  private final TMTextUnitCurrentVariantRepository currentVariants =
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository =
       mock(TMTextUnitCurrentVariantRepository.class);
-  private final TranslationIncidentRepository incidents = mock(TranslationIncidentRepository.class);
-  private final TMTextUnitRepository textUnits = mock(TMTextUnitRepository.class);
-  private final ReviewProjectService reviewProjects = mock(ReviewProjectService.class);
+  private final TranslationIncidentRepository translationIncidentRepository =
+      mock(TranslationIncidentRepository.class);
+  private final TMTextUnitRepository tmTextUnitRepository = mock(TMTextUnitRepository.class);
+  private final ReviewProjectService reviewProjectService = mock(ReviewProjectService.class);
   private final EntityManager entityManager = mock(EntityManager.class);
   private final AgentReviewRun run = new AgentReviewRun();
   private final AgentReviewProposal proposal = new AgentReviewProposal();
@@ -54,7 +58,7 @@ public class AgentReviewProjectServiceTest {
   private final TMTextUnitCurrentVariant currentRow = new TMTextUnitCurrentVariant();
   private final PlatformTransactionManager platformTransactionManager =
       mock(PlatformTransactionManager.class);
-  private AgentReviewProjectService service;
+  private AgentReviewProjectService agentReviewProjectService;
 
   @Before
   @SuppressWarnings("unchecked")
@@ -111,18 +115,22 @@ public class AgentReviewProjectServiceTest {
                     "fr/settings",
                     new AgentReviewContracts.GroupCheckpoint(
                         AgentReviewContracts.GroupStatus.COMPLETED, 1, "artifact", null))));
-    when(reviews.getRun(1L)).thenReturn(view);
-    when(runs.findForUpdateById(1L)).thenReturn(Optional.of(run));
-    when(proposals.findRoutingTextUnitIds(eq(1L), anyList(), anyBoolean())).thenReturn(List.of(6L));
-    when(proposals.findRoutingForUpdate(eq(1L), anyList(), anyBoolean(), anyList()))
+    when(agentReviewService.getRun(1L)).thenReturn(view);
+    when(agentReviewRunRepository.findForUpdateById(1L)).thenReturn(Optional.of(run));
+    when(agentReviewProposalRepository.findRoutingTextUnitIds(eq(1L), anyList(), anyBoolean()))
+        .thenReturn(List.of(6L));
+    when(agentReviewProposalRepository.findRoutingForUpdate(
+            eq(1L), anyList(), anyBoolean(), anyList()))
         .thenReturn(List.of(proposal));
     when(entityManager.find(TMTextUnit.class, 6L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unit);
     when(entityManager.find(TMTextUnit.class, 6L)).thenReturn(unit);
     when(entityManager.find(Locale.class, 4L)).thenReturn(locale);
-    when(currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(4L, 6L)).thenReturn(currentRow);
-    when(textUnits.findById(6L)).thenReturn(Optional.of(unit));
-    when(incidents.findForUpdateByReviewFindingId("finding")).thenReturn(Optional.empty());
-    when(incidentIntake.saveOrReuse(any()))
+    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(4L, 6L))
+        .thenReturn(currentRow);
+    when(tmTextUnitRepository.findById(6L)).thenReturn(Optional.of(unit));
+    when(translationIncidentRepository.findForUpdateByReviewFindingId("finding"))
+        .thenReturn(Optional.empty());
+    when(translationIncidentIntakeService.saveOrReuse(any()))
         .thenAnswer(
             invocation -> {
               TranslationIncident incident = invocation.getArgument(0);
@@ -134,22 +142,22 @@ public class AgentReviewProjectServiceTest {
     when(projectIds.getResultList()).thenReturn(List.of());
     when(platformTransactionManager.getTransaction(any()))
         .thenReturn(new SimpleTransactionStatus());
-    service =
+    agentReviewProjectService =
         new AgentReviewProjectService(
-            reviews,
-            runs,
-            proposals,
-            reviewedStates,
-            incidentIntake,
-            currentVariants,
-            incidents,
-            textUnits,
-            reviewProjects,
+            agentReviewService,
+            agentReviewRunRepository,
+            agentReviewProposalRepository,
+            agentReviewStateService,
+            translationIncidentIntakeService,
+            tmTextUnitCurrentVariantRepository,
+            translationIncidentRepository,
+            tmTextUnitRepository,
+            reviewProjectService,
             mock(ReviewProjectRepository.class),
             mock(UserService.class),
             platformTransactionManager,
             "TRANSLATION_QUALITY");
-    ReflectionTestUtils.setField(service, "entityManager", entityManager);
+    ReflectionTestUtils.setField(agentReviewProjectService, "entityManager", entityManager);
   }
 
   @Test
@@ -159,18 +167,20 @@ public class AgentReviewProjectServiceTest {
             "duplicate", new SQLException(), TranslationIncident.ACTIVE_INTAKE_CONSTRAINT);
     var winner = new TranslationIncident();
     winner.setId(91L);
-    doThrow(duplicate).doReturn(winner).when(incidentIntake).saveOrReuse(any());
+    doThrow(duplicate).doReturn(winner).when(translationIncidentIntakeService).saveOrReuse(any());
 
-    assertThat(service.routeRun(1L).errors()).isEmpty();
+    assertThat(agentReviewProjectService.routeRun(1L).errors()).isEmpty();
 
-    var order = inOrder(platformTransactionManager, runs, incidentIntake);
+    var order =
+        inOrder(
+            platformTransactionManager, agentReviewRunRepository, translationIncidentIntakeService);
     order.verify(platformTransactionManager).getTransaction(any());
-    order.verify(runs).findForUpdateById(1L);
-    order.verify(incidentIntake).saveOrReuse(any());
+    order.verify(agentReviewRunRepository).findForUpdateById(1L);
+    order.verify(translationIncidentIntakeService).saveOrReuse(any());
     order.verify(platformTransactionManager).rollback(any());
     order.verify(platformTransactionManager).getTransaction(any());
-    order.verify(runs).findForUpdateById(1L);
-    order.verify(incidentIntake).saveOrReuse(any());
+    order.verify(agentReviewRunRepository).findForUpdateById(1L);
+    order.verify(translationIncidentIntakeService).saveOrReuse(any());
     order.verify(platformTransactionManager).commit(any());
     assertThat(proposal.getIncidentId()).isEqualTo(winner.getId());
     assertThat(winner.getReviewFindingId()).isEqualTo(proposal.getFindingId());
@@ -226,7 +236,8 @@ public class AgentReviewProjectServiceTest {
 
   @Test
   public void removedCurrentTranslationCreatesNoIncidentOrProject() {
-    when(currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(4L, 6L)).thenReturn(null);
+    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(4L, 6L))
+        .thenReturn(null);
     assertStaleWithoutIncident();
   }
 
@@ -247,22 +258,30 @@ public class AgentReviewProjectServiceTest {
 
   @Test
   public void freshQueuedFindingCreatesIncidentOnlyAfterRefreshingLockedBaseline() {
-    var result = service.routeRun(1L);
+    var result = agentReviewProjectService.routeRun(1L);
 
     assertThat(result.errors()).isEmpty();
     assertThat(result.projectIds()).isEmpty();
     assertThat(result.skippedCount()).isZero();
     assertThat(proposal.getIncidentId()).isEqualTo(8L);
-    var order = inOrder(entityManager, proposals, currentVariants, incidents, incidentIntake);
+    var order =
+        inOrder(
+            entityManager,
+            agentReviewProposalRepository,
+            tmTextUnitCurrentVariantRepository,
+            translationIncidentRepository,
+            translationIncidentIntakeService);
     order.verify(entityManager).find(TMTextUnit.class, 6L, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(proposals).findRoutingForUpdate(1L, List.of("fr/settings"), true, List.of(6L));
+    order
+        .verify(agentReviewProposalRepository)
+        .findRoutingForUpdate(1L, List.of("fr/settings"), true, List.of(6L));
     order.verify(entityManager).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(currentVariants).findForUpdateByLocaleIdAndTmTextUnitId(4L, 6L);
+    order.verify(tmTextUnitCurrentVariantRepository).findForUpdateByLocaleIdAndTmTextUnitId(4L, 6L);
     order.verify(entityManager).refresh(currentRow, LockModeType.PESSIMISTIC_WRITE);
     order.verify(entityManager).refresh(current, LockModeType.PESSIMISTIC_WRITE);
-    order.verify(incidents).findForUpdateByReviewFindingId("finding");
-    order.verify(incidentIntake).saveOrReuse(any());
-    verifyNoInteractions(reviewProjects);
+    order.verify(translationIncidentRepository).findForUpdateByReviewFindingId("finding");
+    order.verify(translationIncidentIntakeService).saveOrReuse(any());
+    verifyNoInteractions(reviewProjectService);
   }
 
   @Test
@@ -270,12 +289,13 @@ public class AgentReviewProjectServiceTest {
     TranslationIncident incident = new TranslationIncident();
     incident.setId(30L);
     incident.setStatus(TranslationIncidentStatus.OPEN);
-    when(incidents.findForUpdateByReviewFindingId("finding")).thenReturn(Optional.of(incident));
+    when(translationIncidentRepository.findForUpdateByReviewFindingId("finding"))
+        .thenReturn(Optional.of(incident));
 
-    assertThat(service.routeRun(1L).errors()).isEmpty();
-    assertThat(service.routeRun(1L).errors()).isEmpty();
+    assertThat(agentReviewProjectService.routeRun(1L).errors()).isEmpty();
+    assertThat(agentReviewProjectService.routeRun(1L).errors()).isEmpty();
     assertThat(proposal.getIncidentId()).isEqualTo(30L);
-    verifyNoInteractions(incidentIntake, reviewProjects);
+    verifyNoInteractions(translationIncidentIntakeService, reviewProjectService);
   }
 
   @Test
@@ -283,35 +303,37 @@ public class AgentReviewProjectServiceTest {
     TranslationIncident incident = new TranslationIncident();
     incident.setId(30L);
     incident.setStatus(TranslationIncidentStatus.CLOSED);
-    when(incidents.findForUpdateByReviewFindingId("finding")).thenReturn(Optional.of(incident));
+    when(translationIncidentRepository.findForUpdateByReviewFindingId("finding"))
+        .thenReturn(Optional.of(incident));
 
-    var result = service.routeRun(1L);
+    var result = agentReviewProjectService.routeRun(1L);
 
     assertThat(result.skippedCount()).isEqualTo(1);
     assertThat(result.errors()).singleElement().asString().contains("incident is closed");
     assertThat(incident.getStatus()).isEqualTo(TranslationIncidentStatus.CLOSED);
     assertThat(proposal.getIncidentId()).isNull();
-    verifyNoInteractions(incidentIntake, reviewProjects);
+    verifyNoInteractions(translationIncidentIntakeService, reviewProjectService);
   }
 
   @Test
   public void humanReviewedCurrentStateCreatesNoIncidentOrProject() {
-    when(reviewedStates.isReviewed(eq(5L), eq("TRANSLATION_QUALITY"), anyString()))
+    when(agentReviewStateService.isReviewed(eq(5L), eq("TRANSLATION_QUALITY"), anyString()))
         .thenReturn(true);
 
-    var result = service.routeRun(1L);
+    var result = agentReviewProjectService.routeRun(1L);
 
     assertThat(result.skippedCount()).isEqualTo(1);
     assertThat(result.errors()).singleElement().asString().contains("already reviewed");
     assertThat(proposal.getIncidentId()).isNull();
-    verifyNoInteractions(incidents, incidentIntake, reviewProjects);
+    verifyNoInteractions(
+        translationIncidentRepository, translationIncidentIntakeService, reviewProjectService);
   }
 
   private void assertStaleWithoutIncident() {
     Long previousIncidentId = proposal.getIncidentId();
     for (RoutingPolicy policy : List.of(RoutingPolicy.QUEUED, RoutingPolicy.IMMEDIATE)) {
       run.setRoutingPolicy(policy);
-      var result = service.routeRun(1L);
+      var result = agentReviewProjectService.routeRun(1L);
       assertThat(result.projectIds()).as(policy.name()).isEmpty();
       assertThat(result.proposalCount()).as(policy.name()).isZero();
       assertThat(result.skippedCount()).as(policy.name()).isEqualTo(1);
@@ -323,6 +345,10 @@ public class AgentReviewProjectServiceTest {
       assertThat(proposal.getReviewProjectId()).as(policy.name()).isNull();
       assertThat(proposal.getReviewProjectTextUnitId()).as(policy.name()).isNull();
     }
-    verifyNoInteractions(reviewedStates, incidents, incidentIntake, reviewProjects);
+    verifyNoInteractions(
+        agentReviewStateService,
+        translationIncidentRepository,
+        translationIncidentIntakeService,
+        reviewProjectService);
   }
 }

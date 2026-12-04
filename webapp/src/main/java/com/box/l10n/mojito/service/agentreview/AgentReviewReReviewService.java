@@ -33,38 +33,38 @@ import org.springframework.web.server.ResponseStatusException;
 /** Explicit human re-review creates a separate round; it never undoes a translation save. */
 @Service
 public class AgentReviewReReviewService {
-  private final AgentReviewProposalRepository proposals;
-  private final AgentReviewFeedbackRepository feedback;
-  private final ReviewProjectTextUnitRepository rows;
-  private final ReviewProjectService projects;
-  private final TMTextUnitCurrentVariantRepository currentVariants;
-  private final TranslationIncidentRepository incidents;
-  private final UserService users;
-  private final TeamService teams;
+  private final AgentReviewProposalRepository agentReviewProposalRepository;
+  private final AgentReviewFeedbackRepository agentReviewFeedbackRepository;
+  private final ReviewProjectTextUnitRepository reviewProjectTextUnitRepository;
+  private final ReviewProjectService reviewProjectService;
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
+  private final TranslationIncidentRepository translationIncidentRepository;
+  private final UserService userService;
+  private final TeamService teamService;
   private final EntityManager entityManager;
-  private final ObjectMapper mapper;
+  private final ObjectMapper objectMapper;
 
   public AgentReviewReReviewService(
-      AgentReviewProposalRepository proposals,
-      AgentReviewFeedbackRepository feedback,
-      ReviewProjectTextUnitRepository rows,
-      ReviewProjectService projects,
-      TMTextUnitCurrentVariantRepository currentVariants,
-      TranslationIncidentRepository incidents,
-      UserService users,
-      TeamService teams,
+      AgentReviewProposalRepository agentReviewProposalRepository,
+      AgentReviewFeedbackRepository agentReviewFeedbackRepository,
+      ReviewProjectTextUnitRepository reviewProjectTextUnitRepository,
+      ReviewProjectService reviewProjectService,
+      TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository,
+      TranslationIncidentRepository translationIncidentRepository,
+      UserService userService,
+      TeamService teamService,
       EntityManager entityManager,
-      ObjectMapper mapper) {
-    this.proposals = proposals;
-    this.feedback = feedback;
-    this.rows = rows;
-    this.projects = projects;
-    this.currentVariants = currentVariants;
-    this.incidents = incidents;
-    this.users = users;
-    this.teams = teams;
+      ObjectMapper objectMapper) {
+    this.agentReviewProposalRepository = agentReviewProposalRepository;
+    this.agentReviewFeedbackRepository = agentReviewFeedbackRepository;
+    this.reviewProjectTextUnitRepository = reviewProjectTextUnitRepository;
+    this.reviewProjectService = reviewProjectService;
+    this.tmTextUnitCurrentVariantRepository = tmTextUnitCurrentVariantRepository;
+    this.translationIncidentRepository = translationIncidentRepository;
+    this.userService = userService;
+    this.teamService = teamService;
     this.entityManager = entityManager;
-    this.mapper = mapper;
+    this.objectMapper = objectMapper;
   }
 
   public record Request(
@@ -115,9 +115,9 @@ public class AgentReviewReReviewService {
     var decision = request.decision();
     var judgment = decision.getAgentReview();
     AgentReviewProposal next = createRound(projectId, proposalId, request.reopen(), true, decision);
-    var current = projects.getReviewProjectTextUnit(next.getReviewProjectTextUnitId());
+    var current = reviewProjectService.getReviewProjectTextUnit(next.getReviewProjectTextUnitId());
     var receipt =
-        feedback
+        agentReviewFeedbackRepository
             .findByProposalIdAndActorTypeAndRequestKey(
                 next.getId(), ActorType.HUMAN, judgment.requestId())
             .orElse(null);
@@ -125,7 +125,7 @@ public class AgentReviewReReviewService {
       // createRound already validated the full original payload and authenticated actor key.
       // The ordinary save's generated revision/version changed after success, so return its
       // durable receipt rather than reconstructing a different ordinary-save fingerprint.
-      if (!Objects.equals(receipt.getActorUserId(), teams.getCurrentUserIdOrThrow())
+      if (!Objects.equals(receipt.getActorUserId(), teamService.getCurrentUserIdOrThrow())
           || !Objects.equals(currentVariantId(current), receipt.getAppliedVariantId())
           || !Objects.equals(current.tmTextUnit().content(), next.getSource())
           || !Objects.equals(current.tmTextUnit().comment(), next.getSourceComment())
@@ -136,7 +136,7 @@ public class AgentReviewReReviewService {
       }
       return current;
     }
-    AgentReviewProposal original = proposals.findById(proposalId).orElseThrow();
+    AgentReviewProposal original = agentReviewProposalRepository.findById(proposalId).orElseThrow();
     boolean sameReviewedText =
         Objects.equals(original.getSource(), next.getSource())
             && Objects.equals(original.getSourceComment(), next.getSourceComment())
@@ -155,7 +155,7 @@ public class AgentReviewReReviewService {
             sameReviewedText ? judgment.originalAssessment() : null,
             judgment.suggestionAssessment(),
             judgment.explanation());
-    return projects.saveDecision(
+    return reviewProjectService.saveDecision(
         next.getReviewProjectTextUnitId(),
         decision.getTarget(),
         decision.getComment(),
@@ -216,7 +216,7 @@ public class AgentReviewReReviewService {
           HttpStatus.BAD_REQUEST, "Request key, proposal version and current source are required");
     }
     AgentReviewProposal initial =
-        proposals
+        agentReviewProposalRepository
             .findById(proposalId)
             .filter(p -> Objects.equals(p.getReviewProjectId(), projectId))
             .orElseThrow(
@@ -224,24 +224,26 @@ public class AgentReviewReReviewService {
                     new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Proposal not found in project"));
     ReviewProjectTextUnit previousRow =
-        rows.findById(initial.getReviewProjectTextUnitId())
+        reviewProjectTextUnitRepository
+            .findById(initial.getReviewProjectTextUnitId())
             .orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review row not found"));
-    projects.assertCurrentUserCanReadProject(previousRow.getReviewProject());
-    users.checkUserCanEditLocale(initial.getLocaleId());
+    reviewProjectService.assertCurrentUserCanReadProject(previousRow.getReviewProject());
+    userService.checkUserCanEditLocale(initial.getLocaleId());
     // Preserve the translation-save lock order: source, current translation, proposal.
     entityManager.refresh(previousRow.getTmTextUnit(), LockModeType.PESSIMISTIC_WRITE);
     var currentRow =
-        currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(
+        tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
             initial.getLocaleId(), initial.getTmTextUnitId());
     TMTextUnitVariant current = currentRow == null ? null : currentRow.getTmTextUnitVariant();
-    AgentReviewProposal previous = proposals.findForUpdateById(proposalId).orElseThrow();
+    AgentReviewProposal previous =
+        agentReviewProposalRepository.findForUpdateById(proposalId).orElseThrow();
     entityManager.refresh(previous, LockModeType.PESSIMISTIC_WRITE);
     String key =
         (decision != null
                 ? "human-review-edit:"
                 : sameRow ? "human-review-reopen:" : "human-review-again:")
-            + hash(teams.getCurrentUserIdOrThrow() + ":" + request.requestKey());
+            + hash(teamService.getCurrentUserIdOrThrow() + ":" + request.requestKey());
     String fingerprint =
         decision == null
             ? hash(request)
@@ -259,7 +261,9 @@ public class AgentReviewReReviewService {
                     decision.getAgentReview(),
                     decision.getReviewFeedback()));
     AgentReviewProposal replay =
-        proposals.findByRunIdAndSubmissionKey(previous.getRunId(), key).orElse(null);
+        agentReviewProposalRepository
+            .findByRunIdAndSubmissionKey(previous.getRunId(), key)
+            .orElse(null);
     if (replay != null) {
       if (!Objects.equals(replay.getPreviousProposalId(), proposalId)
           || !Objects.equals(replay.getRequestFingerprint(), fingerprint)) {
@@ -285,12 +289,14 @@ public class AgentReviewReReviewService {
       throw conflict(
           "This finding changed or has not been reviewed; refresh before starting another round");
     }
-    if (proposals.findByFindingIdOrderByProposalRevisionAsc(previous.getFindingId()).stream()
+    if (agentReviewProposalRepository
+        .findByFindingIdOrderByProposalRevisionAsc(previous.getFindingId())
+        .stream()
         .anyMatch(p -> p.getProposalRevision() > previous.getProposalRevision())) {
       throw conflict("A newer review round already exists for this finding");
     }
     if (decision != null) {
-      var currentDetail = projects.getReviewProjectTextUnit(previousRow.getId());
+      var currentDetail = reviewProjectService.getReviewProjectTextUnit(previousRow.getId());
       if (!Objects.equals(
               decision.getAgentReview().proposalRevision(), previous.getProposalRevision())
           || !Objects.equals(
@@ -316,9 +322,9 @@ public class AgentReviewReReviewService {
     ReviewProjectTextUnit nextRow =
         sameRow
             ? refreshPending
-                ? projects.refreshPendingHumanReviewRow(previousRow, current)
-                : projects.reopenHumanReviewRow(previousRow, current)
-            : projects.createHumanReReviewProject(previousRow, current);
+                ? reviewProjectService.refreshPendingHumanReviewRow(previousRow, current)
+                : reviewProjectService.reopenHumanReviewRow(previousRow, current)
+            : reviewProjectService.createHumanReReviewProject(previousRow, current);
     AgentReviewProposal next = new AgentReviewProposal();
     next.setRunId(previous.getRunId());
     next.setSubmissionKey(key);
@@ -374,13 +380,13 @@ public class AgentReviewReReviewService {
       // tab cannot still decide this row using KEEP_CURRENT or DEFER from that review round.
       previous.setDisposition(Disposition.SUPERSEDED);
     }
-    proposals.saveAndFlush(next);
+    agentReviewProposalRepository.saveAndFlush(next);
     AgentReviewFeedback event = new AgentReviewFeedback();
     event.setProposalId(previous.getId());
     event.setRequestKey(key);
     event.setRequestFingerprint(fingerprint);
     event.setActorType(ActorType.HUMAN);
-    event.setActorUserId(teams.getCurrentUserIdOrThrow());
+    event.setActorUserId(teamService.getCurrentUserIdOrThrow());
     event.setActorIdentity(reviewerIdentity);
     event.setAction(FeedbackAction.REVIEW_AGAIN);
     event.setExplanation(
@@ -389,12 +395,14 @@ public class AgentReviewReReviewService {
             : "Started a new human review round from the current translation.");
     event.setResponseProposalId(next.getId());
     AgentReviewFeedback latest =
-        feedback.findFirstByProposalIdOrderByIdDesc(previous.getId()).orElse(null);
+        agentReviewFeedbackRepository
+            .findFirstByProposalIdOrderByIdDesc(previous.getId())
+            .orElse(null);
     if (latest != null && latest.getFollowUpRequested())
       event.setRespondsToFeedbackId(latest.getId());
-    feedback.save(event);
+    agentReviewFeedbackRepository.save(event);
     if (previous.getIncidentId() != null) {
-      var incident = incidents.findById(previous.getIncidentId()).orElseThrow();
+      var incident = translationIncidentRepository.findById(previous.getIncidentId()).orElseThrow();
       incident.setStatus(TranslationIncidentStatus.OPEN);
       incident.setResolution(TranslationIncidentResolution.PENDING_REVIEW);
       incident.setClosedAt(null);
@@ -418,7 +426,7 @@ public class AgentReviewReReviewService {
       return HexFormat.of()
           .formatHex(
               MessageDigest.getInstance("SHA-256")
-                  .digest(mapper.writeValueAsString(value).getBytes(StandardCharsets.UTF_8)));
+                  .digest(objectMapper.writeValueAsString(value).getBytes(StandardCharsets.UTF_8)));
     } catch (Exception exception) {
       throw new IllegalStateException("Could not identify review request", exception);
     }

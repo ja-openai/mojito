@@ -23,36 +23,36 @@ import org.springframework.web.server.ResponseStatusException;
 /** Workbench evidence uses exact variant identities and the existing acceptance event store. */
 @Service
 public class WorkbenchReviewFeedbackService {
-  private final UserService users;
-  private final TMTextUnitVariantRepository variants;
-  private final TMTextUnitCurrentVariantRepository currents;
-  private final ReviewFeedbackEventRepository events;
-  private final ReviewFeedbackCaptureService capture;
-  private final ObjectMapper mapper;
+  private final UserService userService;
+  private final TMTextUnitVariantRepository tmTextUnitVariantRepository;
+  private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
+  private final ReviewFeedbackEventRepository reviewFeedbackEventRepository;
+  private final ReviewFeedbackCaptureService reviewFeedbackCaptureService;
+  private final ObjectMapper objectMapper;
   private final EntityManager entityManager;
 
   public WorkbenchReviewFeedbackService(
-      UserService users,
-      TMTextUnitVariantRepository variants,
-      TMTextUnitCurrentVariantRepository currents,
-      ReviewFeedbackEventRepository events,
-      ReviewFeedbackCaptureService capture,
-      ObjectMapper mapper,
+      UserService userService,
+      TMTextUnitVariantRepository tmTextUnitVariantRepository,
+      TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository,
+      ReviewFeedbackEventRepository reviewFeedbackEventRepository,
+      ReviewFeedbackCaptureService reviewFeedbackCaptureService,
+      ObjectMapper objectMapper,
       EntityManager entityManager) {
-    this.users = users;
-    this.variants = variants;
-    this.currents = currents;
-    this.events = events;
-    this.capture = capture;
-    this.mapper = mapper;
+    this.userService = userService;
+    this.tmTextUnitVariantRepository = tmTextUnitVariantRepository;
+    this.tmTextUnitCurrentVariantRepository = tmTextUnitCurrentVariantRepository;
+    this.reviewFeedbackEventRepository = reviewFeedbackEventRepository;
+    this.reviewFeedbackCaptureService = reviewFeedbackCaptureService;
+    this.objectMapper = objectMapper;
     this.entityManager = entityManager;
   }
 
   @Transactional(readOnly = true)
   public ReviewFeedbackCaptureService.Baseline baseline(
       Long unitId, Long localeId, Long variantId) {
-    users.checkUserCanEditLocale(localeId);
-    return capture.baseline(exactVariant(unitId, localeId, variantId));
+    userService.checkUserCanEditLocale(localeId);
+    return reviewFeedbackCaptureService.baseline(exactVariant(unitId, localeId, variantId));
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
@@ -62,7 +62,7 @@ public class WorkbenchReviewFeedbackService {
       String operationId,
       ReviewerFeedback feedback,
       Supplier<TextUnitDTO> saveTranslation) {
-    users.checkUserCanEditLocale(request.getLocaleId());
+    userService.checkUserCanEditLocale(request.getLocaleId());
     if (reviewedVariantId == null || reviewedVariantId <= 0 || operationId == null) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Review variant and operation ID are required");
@@ -74,7 +74,7 @@ public class WorkbenchReviewFeedbackService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid feedback operation ID");
     }
     Long reviewerId =
-        users
+        userService
             .getCurrentUser()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN))
             .getId();
@@ -98,12 +98,12 @@ public class WorkbenchReviewFeedbackService {
             TMTextUnit.class, request.getTmTextUnitId(), LockModeType.PESSIMISTIC_WRITE);
     if (unit != null) entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
     var current =
-        currents.findForUpdateByLocaleIdAndTmTextUnitId(
+        tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
             request.getLocaleId(), request.getTmTextUnitId());
     if (current != null) entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
     // Check the durable receipt before stale-state validation so an exact retry never re-applies
     // a translation over a later edit or fails merely because the current row was removed.
-    var receipt = events.findByEventKey(key).orElse(null);
+    var receipt = reviewFeedbackEventRepository.findByEventKey(key).orElse(null);
     if (receipt != null) {
       JsonNode payload = tree(receipt.getPayload());
       if (!fingerprint.equals(payload.path("requestFingerprint").asText())) {
@@ -130,7 +130,7 @@ public class WorkbenchReviewFeedbackService {
     var accepted =
         exactVariant(
             request.getTmTextUnitId(), request.getLocaleId(), saved.getTmTextUnitVariantId());
-    capture.captureWorkbench(
+    reviewFeedbackCaptureService.captureWorkbench(
         reviewed,
         accepted,
         saved.getTmTextUnitCurrentVariantId(),
@@ -145,7 +145,7 @@ public class WorkbenchReviewFeedbackService {
 
   private TMTextUnitVariant exactVariant(Long unitId, Long localeId, Long variantId) {
     var variant =
-        variants
+        tmTextUnitVariantRepository
             .findById(variantId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     if (!Objects.equals(variant.getTmTextUnit().getId(), unitId)
@@ -171,7 +171,7 @@ public class WorkbenchReviewFeedbackService {
 
   private String json(Object value) {
     try {
-      return mapper.writeValueAsString(value);
+      return objectMapper.writeValueAsString(value);
     } catch (Exception e) {
       throw new IllegalStateException("Could not serialize Workbench feedback", e);
     }
@@ -179,7 +179,7 @@ public class WorkbenchReviewFeedbackService {
 
   private JsonNode tree(String value) {
     try {
-      return mapper.readTree(value);
+      return objectMapper.readTree(value);
     } catch (Exception e) {
       throw new IllegalStateException("Could not read Workbench feedback receipt", e);
     }

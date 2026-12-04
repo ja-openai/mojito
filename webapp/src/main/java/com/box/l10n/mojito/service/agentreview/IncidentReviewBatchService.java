@@ -192,53 +192,53 @@ public class IncidentReviewBatchService {
   @Value("${l10n.incident-review.batch-project-limit:25}")
   private int projectLimit;
 
-  private final EntityManager em;
-  private final UserService users;
-  private final TeamService teams;
-  private final ReviewFeatureRepository features;
-  private final ReviewProjectService projects;
-  private final AgentReviewProposalRepository proposals;
-  private final AgentReviewRunRepository runs;
-  private final AgentReviewArtifactStore artifacts;
-  private final ObjectMapper mapper;
-  private final WordCountService words;
-  private final AgentReviewStateService reviewedStates;
-  private final IncidentReviewBatchCursorRepository cursors;
+  private final EntityManager entityManager;
+  private final UserService userService;
+  private final TeamService teamService;
+  private final ReviewFeatureRepository reviewFeatureRepository;
+  private final ReviewProjectService reviewProjectService;
+  private final AgentReviewProposalRepository agentReviewProposalRepository;
+  private final AgentReviewRunRepository agentReviewRunRepository;
+  private final AgentReviewArtifactStore agentReviewArtifactStore;
+  private final ObjectMapper objectMapper;
+  private final WordCountService wordCountService;
+  private final AgentReviewStateService agentReviewStateService;
+  private final IncidentReviewBatchCursorRepository incidentReviewBatchCursorRepository;
   private final DBUtils dbUtils;
-  private final JdbcTemplate jdbc;
-  private final IncidentReviewAssignmentService assignments;
+  private final JdbcTemplate jdbcTemplate;
+  private final IncidentReviewAssignmentService incidentReviewAssignmentService;
 
   public IncidentReviewBatchService(
-      EntityManager em,
-      UserService users,
-      TeamService teams,
-      ReviewFeatureRepository features,
-      ReviewProjectService projects,
-      AgentReviewProposalRepository proposals,
-      AgentReviewRunRepository runs,
-      AgentReviewArtifactStore artifacts,
-      ObjectMapper mapper,
-      WordCountService words,
-      AgentReviewStateService reviewedStates,
-      IncidentReviewBatchCursorRepository cursors,
+      EntityManager entityManager,
+      UserService userService,
+      TeamService teamService,
+      ReviewFeatureRepository reviewFeatureRepository,
+      ReviewProjectService reviewProjectService,
+      AgentReviewProposalRepository agentReviewProposalRepository,
+      AgentReviewRunRepository agentReviewRunRepository,
+      AgentReviewArtifactStore agentReviewArtifactStore,
+      ObjectMapper objectMapper,
+      WordCountService wordCountService,
+      AgentReviewStateService agentReviewStateService,
+      IncidentReviewBatchCursorRepository incidentReviewBatchCursorRepository,
       DBUtils dbUtils,
-      JdbcTemplate jdbc,
-      IncidentReviewAssignmentService assignments) {
-    this.em = em;
-    this.users = users;
-    this.teams = teams;
-    this.features = features;
-    this.projects = projects;
-    this.proposals = proposals;
-    this.runs = runs;
-    this.artifacts = artifacts;
-    this.mapper = mapper;
-    this.words = words;
-    this.reviewedStates = reviewedStates;
-    this.cursors = cursors;
+      JdbcTemplate jdbcTemplate,
+      IncidentReviewAssignmentService incidentReviewAssignmentService) {
+    this.entityManager = entityManager;
+    this.userService = userService;
+    this.teamService = teamService;
+    this.reviewFeatureRepository = reviewFeatureRepository;
+    this.reviewProjectService = reviewProjectService;
+    this.agentReviewProposalRepository = agentReviewProposalRepository;
+    this.agentReviewRunRepository = agentReviewRunRepository;
+    this.agentReviewArtifactStore = agentReviewArtifactStore;
+    this.objectMapper = objectMapper;
+    this.wordCountService = wordCountService;
+    this.agentReviewStateService = agentReviewStateService;
+    this.incidentReviewBatchCursorRepository = incidentReviewBatchCursorRepository;
     this.dbUtils = dbUtils;
-    this.jdbc = jdbc;
-    this.assignments = assignments;
+    this.jdbcTemplate = jdbcTemplate;
+    this.incidentReviewAssignmentService = incidentReviewAssignmentService;
   }
 
   @Transactional(readOnly = true)
@@ -274,7 +274,8 @@ public class IncidentReviewBatchService {
     cursor.setLastScannedIncidentId(afterId);
     if (upperBoundId == null) {
       upperBoundId =
-          em.createQuery("select max(i.id) from TranslationIncident i", Long.class)
+          entityManager
+              .createQuery("select max(i.id) from TranslationIncident i", Long.class)
               .getSingleResult();
     }
     cursor.setSweepUpperBoundId(upperBoundId == null ? 0 : upperBoundId);
@@ -293,7 +294,7 @@ public class IncidentReviewBatchService {
                           group.localeId(),
                           group.key(),
                           c.locale().getBcp47Tag(),
-                          words.getEnglishWordCount(c.unit().getContent()));
+                          wordCountService.getEnglishWordCount(c.unit().getContent()));
                     })
                 .toList(),
             selection.skipped(),
@@ -302,7 +303,7 @@ public class IncidentReviewBatchService {
             selection.lastScannedId(),
             cursor.getSweepUpperBoundId());
     // Open-in-view otherwise keeps every scanned entity alive across these read transactions.
-    em.clear();
+    entityManager.clear();
     return page;
   }
 
@@ -346,7 +347,7 @@ public class IncidentReviewBatchService {
   private Result createSelected(Request request, Long requestedByUserId, Selection selection) {
     if (selection.candidates().isEmpty()) return result(selection, 0, List.of(), List.of());
     var assignmentState =
-        assignments.load(
+        incidentReviewAssignmentService.load(
             selection.candidates().stream().map(Candidate::incident).toList(),
             selection.candidates().stream().map(Candidate::proposal).toList(),
             true);
@@ -374,7 +375,7 @@ public class IncidentReviewBatchService {
                             c.unit(),
                             c.locale(),
                             c.current(),
-                            assignments.prepareForRouting(
+                            incidentReviewAssignmentService.prepareForRouting(
                                 c.incident(), c.proposal(), assignmentState))
                         : new Candidate(
                             c.incident(),
@@ -388,7 +389,7 @@ public class IncidentReviewBatchService {
     for (List<Candidate> wave : waves(staged)) {
       Candidate first = wave.getFirst();
       List<Long> created =
-          projects.createAgentReviewProjects(
+          reviewProjectService.createAgentReviewProjects(
               first.proposal().getRunId(),
               first.locale().getId(),
               request.name().trim(),
@@ -409,7 +410,8 @@ public class IncidentReviewBatchService {
               request.screenshotImageIds(),
               requestedByUserId);
       List<ReviewProjectTextUnit> rows =
-          em.createQuery(
+          entityManager
+              .createQuery(
                   "select r from ReviewProjectTextUnit r join fetch r.reviewProject p join fetch"
                       + " p.reviewProjectRequest where p.id in :ids",
                   ReviewProjectTextUnit.class)
@@ -437,13 +439,13 @@ public class IncidentReviewBatchService {
 
   /** Validate the actor and request shape without scanning incidents or resolving locale scope. */
   public void validateRequest(Request request, Long requestedByUserId) {
-    if (!users.isCurrentUserAdminOrPm())
+    if (!userService.isCurrentUserAdminOrPm())
       throw new AccessDeniedException("Incident review creation requires a PM or administrator");
     if (request == null || request.teamId() == null || requestedByUserId == null)
       throw new IllegalArgumentException("Request, team and requesting user are required");
-    if (!Objects.equals(requestedByUserId, teams.getCurrentUserIdOrThrow()))
+    if (!Objects.equals(requestedByUserId, teamService.getCurrentUserIdOrThrow()))
       throw new AccessDeniedException("The requesting user must be the authenticated actor");
-    teams.assertCurrentUserCanAccessTeam(request.teamId());
+    teamService.assertCurrentUserCanAccessTeam(request.teamId());
     if (request.name() == null
         || request.name().isBlank()
         || request.name().length() > 255
@@ -486,7 +488,7 @@ public class IncidentReviewBatchService {
     Set<Long> repositoryIds = new LinkedHashSet<>(repositories);
     for (Long id : featureIds) {
       ReviewFeature feature =
-          features
+          reviewFeatureRepository
               .findByIdWithRepositories(id)
               .orElseThrow(() -> new IllegalArgumentException("Unknown review feature: " + id));
       feature.getRepositories().stream()
@@ -494,7 +496,7 @@ public class IncidentReviewBatchService {
           .forEach(r -> repositoryIds.add(r.getId()));
     }
     for (Long id : repositoryIds) {
-      Repository repository = em.find(Repository.class, id);
+      Repository repository = entityManager.find(Repository.class, id);
       if (repository == null || repository.getDeleted())
         throw new IllegalArgumentException("Unknown repository: " + id);
     }
@@ -503,7 +505,7 @@ public class IncidentReviewBatchService {
     Set<Long> locales = new LinkedHashSet<>();
     if (allRepositories || !repositoryIds.isEmpty()) {
       var localeQuery =
-          em.createQuery(
+          entityManager.createQuery(
               "select distinct rl.locale from RepositoryLocale rl where rl.parentLocale is not null"
                   + " and rl.repository.deleted = false"
                   + (allRepositories ? "" : " and rl.repository.id in :ids"),
@@ -514,7 +516,7 @@ public class IncidentReviewBatchService {
         if ((requestedLocales.isEmpty() || requestedLocales.contains(tag))
             && !excluded.contains(tag)) {
           try {
-            users.checkUserCanEditLocale(locale.getId());
+            userService.checkUserCanEditLocale(locale.getId());
             locales.add(locale.getId());
           } catch (AccessDeniedException exception) {
             if (!allRepositories || !requestedLocales.isEmpty()) throw exception;
@@ -536,24 +538,28 @@ public class IncidentReviewBatchService {
                     requestedReviewType(request) == null ? "*" : requestedReviewType(request))));
     IncidentReviewBatchCursor cursor =
         lock
-            ? cursors.findForUpdate(request.teamId(), key).orElse(null)
-            : cursors.findByTeamIdAndScopeFingerprint(request.teamId(), key).orElse(null);
+            ? incidentReviewBatchCursorRepository.findForUpdate(request.teamId(), key).orElse(null)
+            : incidentReviewBatchCursorRepository
+                .findByTeamIdAndScopeFingerprint(request.teamId(), key)
+                .orElse(null);
     if (cursor == null) {
       if (lock) {
         // Serialize only initial cursor creation; the unique scope row owns subsequent calls.
-        em.find(Team.class, request.teamId(), LockModeType.PESSIMISTIC_WRITE);
-        cursor = cursors.findForUpdate(request.teamId(), key).orElse(null);
+        entityManager.find(Team.class, request.teamId(), LockModeType.PESSIMISTIC_WRITE);
+        cursor =
+            incidentReviewBatchCursorRepository.findForUpdate(request.teamId(), key).orElse(null);
       }
       if (cursor == null) {
         cursor = new IncidentReviewBatchCursor();
         cursor.setTeamId(request.teamId());
         cursor.setScopeFingerprint(key);
-        if (lock) cursors.saveAndFlush(cursor);
+        if (lock) incidentReviewBatchCursorRepository.saveAndFlush(cursor);
       }
     }
     if (cursor.getSweepUpperBoundId() == 0) {
       Long upper =
-          em.createQuery("select max(i.id) from TranslationIncident i", Long.class)
+          entityManager
+              .createQuery("select max(i.id) from TranslationIncident i", Long.class)
               .getSingleResult();
       // Preview must never mutate a managed cursor, even within a read-only transaction.
       if (!lock) {
@@ -618,7 +624,8 @@ public class IncidentReviewBatchService {
 
     // Read scalar routing references first. Entity state is loaded only after its locks are held.
     var scopeQuery =
-        em.createQuery(
+        entityManager
+            .createQuery(
                 "select i.selectedTmTextUnitId, i.resolvedLocaleId, i.reviewFindingId,"
                     + " i.reviewRunId, i.id from TranslationIncident i where i.id in :ids and "
                     + repositoryPredicate
@@ -654,7 +661,8 @@ public class IncidentReviewBatchService {
             + " and n.proposalRevision > p.proposalRevision)";
     if (!findings.isEmpty())
       runIds.addAll(
-          em.createQuery(
+          entityManager
+              .createQuery(
                   "select distinct p.runId from AgentReviewProposal p where" + latestPredicate,
                   Long.class)
               .setParameter("findings", findings)
@@ -662,7 +670,8 @@ public class IncidentReviewBatchService {
     Map<Long, AgentReviewRun> runById = new HashMap<>();
     if (!runIds.isEmpty()) {
       var runQuery =
-          em.createQuery(
+          entityManager
+              .createQuery(
                   "select r from AgentReviewRun r where r.id in :ids order by r.id",
                   AgentReviewRun.class)
               .setParameter("ids", runIds);
@@ -674,7 +683,8 @@ public class IncidentReviewBatchService {
     Map<Long, TMTextUnit> units = new HashMap<>();
     if (!unitIds.isEmpty()) {
       var unitQuery =
-          em.createQuery(
+          entityManager
+              .createQuery(
                   "select t from TMTextUnit t join fetch t.asset a"
                       + " join fetch a.repository where t.id in :ids order by t.id",
                   TMTextUnit.class)
@@ -685,14 +695,16 @@ public class IncidentReviewBatchService {
     Map<Long, Locale> locales = new HashMap<>();
     if (!localeIds.isEmpty())
       for (Locale locale :
-          em.createQuery("select l from Locale l where l.id in :ids", Locale.class)
+          entityManager
+              .createQuery("select l from Locale l where l.id in :ids", Locale.class)
               .setParameter("ids", localeIds)
               .getResultList()) locales.put(locale.getId(), locale);
     Map<CurrentKey, TMTextUnitVariant> current = loadCurrent(unitsByLocale, lock);
     Map<String, AgentReviewProposal> latest = new HashMap<>();
     if (!findings.isEmpty()) {
       var proposalQuery =
-          em.createQuery(
+          entityManager
+              .createQuery(
                   "select p from AgentReviewProposal p where" + latestPredicate + " order by p.id",
                   AgentReviewProposal.class)
               .setParameter("findings", findings);
@@ -701,7 +713,8 @@ public class IncidentReviewBatchService {
         latest.put(proposal.getFindingId(), proposal);
     }
     var incidentQuery =
-        em.createQuery(
+        entityManager
+            .createQuery(
                 "select i from TranslationIncident i where i.id in :ids order by i.id",
                 TranslationIncident.class)
             .setParameter("ids", matchingIds);
@@ -719,7 +732,7 @@ public class IncidentReviewBatchService {
                         latest.get(i.getReviewFindingId())))
             .toList();
     var assignmentState =
-        assignments.load(
+        incidentReviewAssignmentService.load(
             scanned.stream().map(Candidate::incident).toList(),
             scanned.stream().map(Candidate::proposal).toList(),
             lock);
@@ -733,7 +746,8 @@ public class IncidentReviewBatchService {
     fingerprintsByType.forEach(
         (reviewType, hashes) ->
             reviewed.put(
-                reviewType, reviewedStates.reviewed(request.teamId(), reviewType, hashes)));
+                reviewType,
+                agentReviewStateService.reviewed(request.teamId(), reviewType, hashes)));
     Map<Long, CheckpointState> checkpoints = new HashMap<>();
     List<Candidate> eligible = new ArrayList<>();
     List<Skipped> skipped = new ArrayList<>();
@@ -790,7 +804,7 @@ public class IncidentReviewBatchService {
     parameters.add(cursor.getSweepUpperBoundId());
     if (reviewType != null) parameters.add(reviewType);
     parameters.add(limit);
-    return jdbc.queryForList(
+    return jdbcTemplate.queryForList(
         "select id from translation_incident"
             + index
             + " where status = 'OPEN'"
@@ -812,7 +826,7 @@ public class IncidentReviewBatchService {
       n++;
     }
     var query =
-        em.createQuery(
+        entityManager.createQuery(
             "select c from TMTextUnitCurrentVariant c left join fetch"
                 + " c.tmTextUnitVariant where "
                 + String.join(" or ", conditions)
@@ -863,7 +877,8 @@ public class IncidentReviewBatchService {
       IncidentReviewAssignmentService.Snapshot assignmentState) {
     TranslationIncident i = c.incident();
     if (i.getStatus() != TranslationIncidentStatus.OPEN) return "Incident is closed";
-    String assignmentReason = assignments.ineligible(i, c.proposal(), assignmentState);
+    String assignmentReason =
+        incidentReviewAssignmentService.ineligible(i, c.proposal(), assignmentState);
     if (assignmentReason != null) return assignmentReason;
     if (i.getResolution() == TranslationIncidentResolution.REJECTED)
       return "Incident was already handled";
@@ -942,7 +957,7 @@ public class IncidentReviewBatchService {
     if (run.getCheckpointSha256() == null) return new CheckpointState(Set.of(), false);
     try {
       var checkpoint =
-          artifacts.readJson(
+          agentReviewArtifactStore.readJson(
               run.getId(), run.getCheckpointSha256(), AgentReviewContracts.Checkpoint.class);
       Set<String> completed = new HashSet<>();
       checkpoint
@@ -1002,7 +1017,7 @@ public class IncidentReviewBatchService {
       Map<Long, Integer> counts = occurrences.computeIfAbsent(key, ignored -> new HashMap<>());
       int waveIndex = counts.getOrDefault(c.unit().getId(), 0);
       List<Long> totals = chunkWords.computeIfAbsent(key, ignored -> new ArrayList<>());
-      int count = words.getEnglishWordCount(c.unit().getContent());
+      int count = wordCountService.getEnglishWordCount(c.unit().getContent());
       boolean newProject = totals.size() <= waveIndex || totals.get(waveIndex) + count > maxWords;
       if (newProject && projectCount == maxProjects) return false;
       counts.put(c.unit().getId(), waveIndex + 1);
@@ -1017,7 +1032,7 @@ public class IncidentReviewBatchService {
     int count = 0, total = 0;
     boolean present = false;
     for (Candidate candidate : wave) {
-      int n = words.getEnglishWordCount(candidate.unit().getContent());
+      int n = wordCountService.getEnglishWordCount(candidate.unit().getContent());
       if (present && total + n > max) {
         count++;
         total = 0;
@@ -1062,7 +1077,7 @@ public class IncidentReviewBatchService {
     run.setManifestSha256("pending");
     run.setInputFingerprint(
         hash(json(candidates.stream().map(c -> c.incident().getId()).toList())));
-    runs.saveAndFlush(run);
+    agentReviewRunRepository.saveAndFlush(run);
     Map<String, List<Candidate>> groups = new LinkedHashMap<>();
     for (Candidate c : candidates)
       groups
@@ -1088,7 +1103,7 @@ public class IncidentReviewBatchService {
           new AgentReviewContracts.GroupCheckpoint(
               AgentReviewContracts.GroupStatus.COMPLETED,
               0,
-              artifacts.putJson(run.getId(), evidence),
+              agentReviewArtifactStore.putJson(run.getId(), evidence),
               "Human incident intake complete; linguistic review is pending."));
       for (Candidate c : group.getValue()) {
         AgentReviewProposal p = new AgentReviewProposal();
@@ -1128,7 +1143,7 @@ public class IncidentReviewBatchService {
         p.setIncidentId(c.incident().getId());
         if (Objects.equals(c.incident().getReviewTeamId(), request.teamId()))
           p.setIntakeFingerprint(c.incident().getIntakeFingerprint());
-        proposals.save(p);
+        agentReviewProposalRepository.save(p);
         staged.put(c.incident().getId(), p);
         c.incident().setReviewFindingId(p.getFindingId());
         c.incident().setReviewRunId(run.getId());
@@ -1142,9 +1157,10 @@ public class IncidentReviewBatchService {
             manifestGroups,
             json(Map.of("kind", "HUMAN_INCIDENT_INTAKE", "requestedByUserId", actor)));
     run.setInputFingerprint(hash(json(manifest)));
-    run.setManifestSha256(artifacts.putJson(run.getId(), manifest));
+    run.setManifestSha256(agentReviewArtifactStore.putJson(run.getId(), manifest));
     run.setCheckpointSha256(
-        artifacts.putJson(run.getId(), new AgentReviewContracts.Checkpoint(checkpoints)));
+        agentReviewArtifactStore.putJson(
+            run.getId(), new AgentReviewContracts.Checkpoint(checkpoints)));
     return staged;
   }
 
@@ -1169,7 +1185,7 @@ public class IncidentReviewBatchService {
 
   private String json(Object value) {
     try {
-      return mapper.writeValueAsString(value);
+      return objectMapper.writeValueAsString(value);
     } catch (java.io.IOException e) {
       throw new IllegalStateException(e);
     }

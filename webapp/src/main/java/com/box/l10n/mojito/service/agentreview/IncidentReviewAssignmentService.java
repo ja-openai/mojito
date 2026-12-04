@@ -28,13 +28,13 @@ import org.springframework.transaction.annotation.Transactional;
 /** Closed assignment recovery; neither project closure nor reassignment is a human decision. */
 @Service
 public class IncidentReviewAssignmentService {
-  private final EntityManager em;
-  private final AgentReviewProposalRepository proposals;
+  private final EntityManager entityManager;
+  private final AgentReviewProposalRepository agentReviewProposalRepository;
 
   public IncidentReviewAssignmentService(
-      EntityManager em, AgentReviewProposalRepository proposals) {
-    this.em = em;
-    this.proposals = proposals;
+      EntityManager entityManager, AgentReviewProposalRepository agentReviewProposalRepository) {
+    this.entityManager = entityManager;
+    this.agentReviewProposalRepository = agentReviewProposalRepository;
   }
 
   public record ProjectState(ReviewProjectStatus status, Long runId, Long localeId) {}
@@ -71,14 +71,15 @@ public class IncidentReviewAssignmentService {
     Map<Long, ProjectState> projectStates = new HashMap<>();
     if (!projectIds.isEmpty()) {
       var query =
-          em.createQuery(
+          entityManager
+              .createQuery(
                   "select p from ReviewProject p where p.id in :ids order by p.id",
                   ReviewProject.class)
               .setParameter("ids", projectIds);
       if (lock) query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
       for (ReviewProject project : query.getResultList()) {
         // A caller may already have loaded this entity before acquiring its status lock.
-        if (lock) em.refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        if (lock) entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
         projectStates.put(
             project.getId(),
             new ProjectState(
@@ -89,7 +90,8 @@ public class IncidentReviewAssignmentService {
     Set<Long> decidedRows = new HashSet<>();
     if (!rowIds.isEmpty()) {
       for (Object[] row :
-          em.createQuery(
+          entityManager
+              .createQuery(
                   "select r.id, r.reviewProject.id, r.tmTextUnit.id from ReviewProjectTextUnit r"
                       + " where r.id in :ids",
                   Object[].class)
@@ -97,7 +99,8 @@ public class IncidentReviewAssignmentService {
               .getResultList())
         rowStates.put((Long) row[0], new RowState((Long) row[1], (Long) row[2]));
       decidedRows.addAll(
-          em.createQuery(
+          entityManager
+              .createQuery(
                   "select d.reviewProjectTextUnit.id from ReviewProjectTextUnitDecision d"
                       + " where d.reviewProjectTextUnit.id in :ids and d.decisionState = :state",
                   Long.class)
@@ -108,7 +111,8 @@ public class IncidentReviewAssignmentService {
     Set<Long> handled = new HashSet<>();
     if (!proposalIds.isEmpty())
       handled.addAll(
-          em.createQuery(
+          entityManager
+              .createQuery(
                   "select distinct f.proposalId from AgentReviewFeedback f where"
                       + " f.proposalId in :ids and f.actorType = :human and"
                       + " (f.action <> :defer or f.followUpRequested = true"
@@ -187,7 +191,8 @@ public class IncidentReviewAssignmentService {
     if (reason != null) throw new IllegalStateException(reason);
     if (previous == null || previous.getDisposition() == Disposition.OPEN) return previous;
     Long newer =
-        em.createQuery(
+        entityManager
+            .createQuery(
                 "select count(p.id) from AgentReviewProposal p where p.findingId = :finding"
                     + " and p.proposalRevision > :revision",
                 Long.class)
@@ -226,10 +231,10 @@ public class IncidentReviewAssignmentService {
     next.setIncidentId(previous.getIncidentId());
     // Existing proposal revision semantics release the unique live claim before inserting its heir.
     previous.setDisposition(Disposition.SUPERSEDED);
-    proposals.flush();
+    agentReviewProposalRepository.flush();
     next.setDisposition(Disposition.OPEN);
     next.setIntakeFingerprint(previous.getIntakeFingerprint());
-    return proposals.saveAndFlush(next);
+    return agentReviewProposalRepository.saveAndFlush(next);
   }
 
   private String hash(String value) {

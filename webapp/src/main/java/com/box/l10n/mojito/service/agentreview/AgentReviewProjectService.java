@@ -34,52 +34,55 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AgentReviewProjectService {
   private static final Logger logger = LoggerFactory.getLogger(AgentReviewProjectService.class);
-  private final AgentReviewService reviews;
-  private final AgentReviewRunRepository runs;
-  private final AgentReviewProposalRepository proposals;
-  private final AgentReviewStateService reviewedStates;
+  private final AgentReviewService agentReviewService;
+  private final AgentReviewRunRepository agentReviewRunRepository;
+  private final AgentReviewProposalRepository agentReviewProposalRepository;
+  private final AgentReviewStateService agentReviewStateService;
   private final com.box.l10n.mojito.service.badtranslation.TranslationIncidentIntakeService
-      incidentIntake;
-  private final com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository currentVariants;
-  private final TranslationIncidentRepository incidents;
-  private final TMTextUnitRepository textUnits;
-  private final ReviewProjectService reviewProjects;
-  private final ReviewProjectRepository projects;
-  private final UserService users;
-  private final TransactionTemplate transactions;
+      translationIncidentIntakeService;
+  private final com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository
+      tmTextUnitCurrentVariantRepository;
+  private final TranslationIncidentRepository translationIncidentRepository;
+  private final TMTextUnitRepository tmTextUnitRepository;
+  private final ReviewProjectService reviewProjectService;
+  private final ReviewProjectRepository reviewProjectRepository;
+  private final UserService userService;
+  private final TransactionTemplate transactionTemplate;
   private final String automaticReviewType;
   @PersistenceContext private EntityManager entityManager;
 
   public AgentReviewProjectService(
-      AgentReviewService reviews,
-      AgentReviewRunRepository runs,
-      AgentReviewProposalRepository proposals,
-      AgentReviewStateService reviewedStates,
-      com.box.l10n.mojito.service.badtranslation.TranslationIncidentIntakeService incidentIntake,
-      com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository currentVariants,
-      TranslationIncidentRepository incidents,
-      TMTextUnitRepository textUnits,
-      ReviewProjectService reviewProjects,
-      ReviewProjectRepository projects,
-      UserService users,
+      AgentReviewService agentReviewService,
+      AgentReviewRunRepository agentReviewRunRepository,
+      AgentReviewProposalRepository agentReviewProposalRepository,
+      AgentReviewStateService agentReviewStateService,
+      com.box.l10n.mojito.service.badtranslation.TranslationIncidentIntakeService
+          translationIncidentIntakeService,
+      com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository
+          tmTextUnitCurrentVariantRepository,
+      TranslationIncidentRepository translationIncidentRepository,
+      TMTextUnitRepository tmTextUnitRepository,
+      ReviewProjectService reviewProjectService,
+      ReviewProjectRepository reviewProjectRepository,
+      UserService userService,
       PlatformTransactionManager transactionManager,
       @Value("${l10n.agent-review.automatic-review-type:TRANSLATION_QUALITY}")
           String automaticReviewType) {
-    this.reviews = reviews;
-    this.runs = runs;
-    this.proposals = proposals;
-    this.reviewedStates = reviewedStates;
-    this.incidentIntake = incidentIntake;
-    this.currentVariants = currentVariants;
-    this.incidents = incidents;
-    this.textUnits = textUnits;
-    this.reviewProjects = reviewProjects;
-    this.projects = projects;
-    this.users = users;
+    this.agentReviewService = agentReviewService;
+    this.agentReviewRunRepository = agentReviewRunRepository;
+    this.agentReviewProposalRepository = agentReviewProposalRepository;
+    this.agentReviewStateService = agentReviewStateService;
+    this.translationIncidentIntakeService = translationIncidentIntakeService;
+    this.tmTextUnitCurrentVariantRepository = tmTextUnitCurrentVariantRepository;
+    this.translationIncidentRepository = translationIncidentRepository;
+    this.tmTextUnitRepository = tmTextUnitRepository;
+    this.reviewProjectService = reviewProjectService;
+    this.reviewProjectRepository = reviewProjectRepository;
+    this.userService = userService;
     this.automaticReviewType = automaticReviewType;
-    this.transactions = new TransactionTemplate(transactionManager);
-    transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    this.transactionTemplate = new TransactionTemplate(transactionManager);
+    transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    transactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
   }
 
   public record RouteResult(
@@ -93,7 +96,7 @@ public class AgentReviewProjectService {
 
   /** Kept outside the checkpoint transaction: routing failure must not erase durable progress. */
   public RouteResult routeRun(long runId) {
-    reviews.getRun(
+    agentReviewService.getRun(
         runId); // Authorize before any recovery handler; denial is never a routing result.
     try {
       return routeWithIncidentRetry(runId);
@@ -109,13 +112,13 @@ public class AgentReviewProjectService {
 
   private RouteResult routeWithIncidentRetry(long runId) {
     try {
-      return transactions.execute(status -> routeLockedRun(runId));
+      return transactionTemplate.execute(status -> routeLockedRun(runId));
     } catch (RuntimeException failure) {
       if (!UniqueConstraintViolation.matches(
           failure, TranslationIncident.ACTIVE_INTAKE_CONSTRAINT)) {
         throw failure;
       }
-      return transactions.execute(status -> routeLockedRun(runId));
+      return transactionTemplate.execute(status -> routeLockedRun(runId));
     }
   }
 
@@ -131,10 +134,11 @@ public class AgentReviewProjectService {
 
   private RouteResult routeLockedRun(long runId) {
     AgentReviewRun run =
-        runs.findForUpdateById(runId)
+        agentReviewRunRepository
+            .findForUpdateById(runId)
             .orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review run not found"));
-    AgentReviewContracts.RunView view = reviews.getRun(runId);
+    AgentReviewContracts.RunView view = agentReviewService.getRun(runId);
     if ((!Objects.equals(automaticReviewType, run.getReviewType())
             && run.getRoutingPolicy() != RoutingPolicy.QUEUED)
         || run.getStatus() == RunStatus.CANCELLED) {
@@ -151,14 +155,16 @@ public class AgentReviewProjectService {
     boolean queued = run.getRoutingPolicy() == RoutingPolicy.QUEUED;
     // Hold the run before selecting candidates, then parent strings before proposals. Delivered
     // queued findings remain OPEN for batching but need no repeat delivery on lease renewal.
-    List<Long> textUnitIds = proposals.findRoutingTextUnitIds(runId, completedGroups, queued);
+    List<Long> textUnitIds =
+        agentReviewProposalRepository.findRoutingTextUnitIds(runId, completedGroups, queued);
     if (textUnitIds.isEmpty()) return new RouteResult(runId, projectIds(runId), 0, 0, List.of());
     textUnitIds.forEach(
         id ->
             entityManager.find(
                 TMTextUnit.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE));
     List<AgentReviewProposal> ready =
-        proposals.findRoutingForUpdate(runId, completedGroups, queued, textUnitIds);
+        agentReviewProposalRepository.findRoutingForUpdate(
+            runId, completedGroups, queued, textUnitIds);
     Map<RoutingGroup, List<AgentReviewProposal>> groups = new LinkedHashMap<>();
     List<String> errors = new ArrayList<>();
     int skipped = 0;
@@ -171,7 +177,7 @@ public class AgentReviewProjectService {
       TMTextUnit unit = entityManager.find(TMTextUnit.class, proposal.getTmTextUnitId());
       entityManager.refresh(unit, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
       var currentRow =
-          currentVariants.findForUpdateByLocaleIdAndTmTextUnitId(
+          tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
               proposal.getLocaleId(), proposal.getTmTextUnitId());
       if (currentRow != null)
         entityManager.refresh(currentRow, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
@@ -207,7 +213,8 @@ public class AgentReviewProjectService {
         continue;
       }
       if (proposal.getRespondsToFeedbackId() == null
-          && reviewedStates.isReviewed(run.getTeamId(), run.getReviewType(), currentState)) {
+          && agentReviewStateService.isReviewed(
+              run.getTeamId(), run.getReviewType(), currentState)) {
         skipped++;
         errors.add(
             "Finding "
@@ -216,7 +223,7 @@ public class AgentReviewProjectService {
         continue;
       }
       Optional<TranslationIncident> existingIncident =
-          incidents.findForUpdateByReviewFindingId(proposal.getFindingId());
+          translationIncidentRepository.findForUpdateByReviewFindingId(proposal.getFindingId());
       if (existingIncident.isPresent()
           && existingIncident.get().getStatus() == TranslationIncidentStatus.CLOSED) {
         skipped++;
@@ -256,7 +263,7 @@ public class AgentReviewProjectService {
           }
         }
         List<Long> created =
-            reviewProjects.createAgentReviewProjects(
+            reviewProjectService.createAgentReviewProjects(
                 runId,
                 group.getKey().localeId(),
                 "Translation review · Run " + runId + " · " + group.getKey().groupKey(),
@@ -287,11 +294,11 @@ public class AgentReviewProjectService {
           if (row == null)
             throw new IllegalStateException("Created project omitted a reviewed string");
           TranslationIncident incident =
-              incidents
+              translationIncidentRepository
                   .findByReviewFindingId(proposal.getFindingId())
                   .orElseGet(() -> createIncident(run, proposal));
           incident.setResolutionReviewProjectId(row.getReviewProject().getId());
-          reviews.linkProposal(
+          agentReviewService.linkProposal(
               proposal.getId(), incident.getId(), row.getReviewProject().getId(), row.getId());
           routed++;
         }
@@ -302,7 +309,7 @@ public class AgentReviewProjectService {
 
   private TranslationIncident createIncident(AgentReviewRun run, AgentReviewProposal proposal) {
     TMTextUnit unit =
-        textUnits
+        tmTextUnitRepository
             .findById(proposal.getTmTextUnitId())
             .orElseThrow(() -> new IllegalStateException("Reviewed string no longer exists"));
     Locale locale = entityManager.find(Locale.class, proposal.getLocaleId());
@@ -334,7 +341,7 @@ public class AgentReviewProjectService {
     incident.setSelectedIncludedInLocalizedFile(proposal.getBaselineIncludedInLocalizedFile());
     incident.setSelectedAssetPath(unit.getAsset().getPath());
     incident.setSelectedCanReject(false);
-    TranslationIncident saved = incidentIntake.saveOrReuse(incident);
+    TranslationIncident saved = translationIncidentIntakeService.saveOrReuse(incident);
     if (saved.getReviewFindingId() == null) {
       saved.setReviewRunId(run.getId());
       saved.setReviewFindingId(proposal.getFindingId());
@@ -383,21 +390,21 @@ public class AgentReviewProjectService {
           HttpStatus.BAD_REQUEST, "afterId must be nonnegative and limit between 1 and 200");
     }
     ReviewProject project =
-        projects
+        reviewProjectRepository
             .findById(projectId)
             .orElseThrow(
                 () ->
                     new ResponseStatusException(HttpStatus.NOT_FOUND, "Review project not found"));
-    reviewProjects.assertCurrentUserCanReadProject(project);
+    reviewProjectService.assertCurrentUserCanReadProject(project);
     AgentReviewProposal proposal =
-        proposals
+        agentReviewProposalRepository
             .findById(proposalId)
             .filter(p -> Objects.equals(p.getReviewProjectId(), projectId))
             .orElseThrow(
                 () ->
                     new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Proposal not found in project"));
-    boolean canViewEvidence = users.isCurrentUserAdmin();
+    boolean canViewEvidence = userService.isCurrentUserAdmin();
     List<Object[]> rows =
         entityManager
             .createQuery(
