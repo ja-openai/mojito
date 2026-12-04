@@ -44,7 +44,6 @@ import com.box.l10n.mojito.service.assetcontent.AssetContentService;
 import com.box.l10n.mojito.service.branch.BranchRepository;
 import com.box.l10n.mojito.service.leveraging.LegacyJsonCommentMigrationService;
 import com.box.l10n.mojito.service.leveraging.LeveragerByTmTextUnit;
-import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.pluralform.PluralFormService;
 import com.box.l10n.mojito.service.pollableTask.ParentTask;
 import com.box.l10n.mojito.service.pollableTask.Pollable;
@@ -159,8 +158,6 @@ public class AssetExtractionService {
   @Autowired MultiBranchStateService multiBranchStateService;
 
   @Autowired TextUnitDTOsCacheService textUnitDTOsCacheService;
-
-  @Autowired LocaleService localeService;
 
   @Autowired PushRunService pushRunService;
 
@@ -483,7 +480,7 @@ public class AssetExtractionService {
               ImmutableMap<String, TextUnitDTO> textUnitDTOsForAssetAndLocaleByMD5 =
                   textUnitDTOsCacheService.getTextUnitDTOsForAssetAndLocaleByMD5(
                       assetContent.getAsset().getId(),
-                      localeService.getDefaultLocale().getId(),
+                      assetContent.getAsset().getRepository().getSourceLocale().getId(),
                       StatusFilter.ALL,
                       true,
                       updateCache ? UpdateType.ALWAYS : UpdateType.IF_MISSING);

@@ -15,7 +15,6 @@ import com.box.l10n.mojito.service.assetExtraction.AssetTextUnitToTMTextUnitRepo
 import com.box.l10n.mojito.service.assetTextUnit.AssetTextUnitRepository;
 import com.box.l10n.mojito.service.leveraging.LeveragerByContentForSourceLeveraging;
 import com.box.l10n.mojito.service.leveraging.LeveragerByTmTextUnit;
-import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.pluralform.PluralFormService;
 import com.box.l10n.mojito.service.repository.statistics.RepositoryStatisticsJobScheduler;
 import com.box.l10n.mojito.service.tm.TMService;
@@ -65,8 +64,6 @@ public class VirtualTextUnitBatchUpdaterService {
 
   @Autowired TextUnitDTOsCacheService textUnitDTOsCacheService;
 
-  @Autowired LocaleService localeService;
-
   @Transactional
   public void updateTextUnits(
       Asset asset, List<VirtualAssetTextUnit> virtualAssetTextUnits, boolean replace)
@@ -78,7 +75,10 @@ public class VirtualTextUnitBatchUpdaterService {
 
     List<TextUnitDTO> allAssetTextUnitDTOs =
         textUnitDTOsCacheService.getTextUnitDTOsForAssetAndLocale(
-            asset.getId(), localeService.getDefaultLocale().getId(), true, UpdateType.ALWAYS);
+            asset.getId(),
+            asset.getRepository().getSourceLocale().getId(),
+            true,
+            UpdateType.ALWAYS);
 
     HashMap<String, TextUnitDTO> nameToUsedtextUnitDTOs = new HashMap<>();
     HashMap<String, TextUnitDTO> md5ToTextUnitDTOs = new HashMap<>();
