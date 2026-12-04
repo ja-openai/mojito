@@ -16,7 +16,7 @@ public class RepositoryGenerationSettings {
   private Long repositoryId;
 
   @Convert(converter = GenerationExcludedLocaleTagsConverter.class)
-  @Column(name = "excluded_locale_tags_json", length = Integer.MAX_VALUE)
+  @Column(name = "excluded_locale_tags_json", nullable = false, length = Integer.MAX_VALUE)
   private List<String> excludedLocaleTags = List.of();
 
   public Long getRepositoryId() {

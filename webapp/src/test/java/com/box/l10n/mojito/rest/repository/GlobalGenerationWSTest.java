@@ -9,19 +9,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.box.l10n.mojito.entity.GlobalGenerationSettings;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.GlobalGenerationService;
+import com.box.l10n.mojito.service.repository.GlobalGenerationSettingsRepository;
 import java.util.List;
-import java.util.UUID;
-import org.junit.After;
+import java.util.Optional;
 import org.junit.Before;
 import org.junit.Test;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -30,32 +27,19 @@ public class GlobalGenerationWSTest {
   private static final String PATH = "/api/generation-excluded-locales";
 
   private final LocaleService locales = mock(LocaleService.class);
-  private JdbcTemplate jdbc;
   private GlobalGenerationService service;
   private MockMvc mvc;
 
   @Before
   public void setUp() {
-    var dataSource =
-        new DriverManagerDataSource(
-            "jdbc:hsqldb:mem:global-generation-api-" + UUID.randomUUID() + ";sql.syntax_mys=true",
-            "sa",
-            "");
-    jdbc = new JdbcTemplate(dataSource);
-    new ResourceDatabasePopulator(
-            new ClassPathResource("db/migration/V129__Generation_Settings.sql"))
-        .execute(dataSource);
-    service = new GlobalGenerationService(jdbc, locales);
+    var settings = mock(GlobalGenerationSettingsRepository.class);
+    when(settings.findById(1L)).thenReturn(Optional.of(new GlobalGenerationSettings()));
+    service = new GlobalGenerationService(settings, locales);
     when(locales.findByBcp47Tag("en")).thenReturn(locale("en"));
     when(locales.findByBcp47Tag("fr-FR")).thenReturn(locale("fr-FR"));
     when(locales.findByBcp47Tag("FR-fr")).thenReturn(locale("fr-FR"));
     when(locales.findByBcp47Tag("ja-JP")).thenReturn(locale("ja-JP"));
     mvc = MockMvcBuilders.standaloneSetup(new GlobalGenerationWS(service)).build();
-  }
-
-  @After
-  public void tearDown() {
-    jdbc.execute("shutdown");
   }
 
   @Test
