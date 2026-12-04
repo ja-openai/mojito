@@ -8,6 +8,7 @@ import com.box.l10n.mojito.service.jsonconfiglocalization.JsonConfigLocalization
 import com.box.l10n.mojito.service.jsonconfiglocalization.JsonConfigLocalizationProcessorService.ExtractForRepositoryResult;
 import com.box.l10n.mojito.service.jsonconfiglocalization.JsonConfigLocalizationProcessorService.SourceConfigProfile;
 import com.box.l10n.mojito.service.jsonconfiglocalization.JsonConfigLocalizationService.JsonConfigLocalization;
+import com.box.l10n.mojito.service.jsonconfiglocalization.JsonConfigLocalizationService.JsonConfigLocalizationInput;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -85,43 +86,26 @@ public class StatsigJsonConfigLocalizationService {
       throws VirtualAssetBadRequestException, VirtualAssetRequiredException {
     String configId = requireConfigId(input == null ? null : input.configId());
     StatsigDynamicConfig dynamicConfig = fetchDynamicConfig(configId);
-    boolean extract = input == null || input.extract() == null || input.extract();
-
-    if (!extract) {
+    if (input != null && Boolean.FALSE.equals(input.extract())) {
+      var setupInput =
+          new JsonConfigLocalizationInput(
+              firstNonBlank(dynamicConfig.name(), configId),
+              input.assetPath(),
+              JsonConfigLocalizationService.PROVIDER_STATSIG,
+              configId,
+              dynamicConfig.schemaJson(),
+              dynamicConfig.sourceConfigJson(),
+              input.profile() == null ? null : writeJson(input.profile()),
+              input.outputLocaleMappingJson(),
+              null,
+              null,
+              null,
+              null,
+              input.expectedLastModifiedDate());
       JsonConfigLocalization setup =
           systemAccess
-              ? jsonConfigLocalizationService.upsertForRepositoryForSystem(
-                  repositoryId,
-                  new JsonConfigLocalizationService.JsonConfigLocalizationInput(
-                      firstNonBlank(dynamicConfig.name(), configId),
-                      input == null ? null : input.assetPath(),
-                      JsonConfigLocalizationService.PROVIDER_STATSIG,
-                      configId,
-                      dynamicConfig.schemaJson(),
-                      dynamicConfig.sourceConfigJson(),
-                      input == null || input.profile() == null ? null : writeJson(input.profile()),
-                      input == null ? null : input.outputLocaleMappingJson(),
-                      null,
-                      null,
-                      null,
-                      null,
-                      input == null ? null : input.expectedLastModifiedDate()))
-              : jsonConfigLocalizationService.upsertForRepository(
-                  repositoryId,
-                  new JsonConfigLocalizationService.JsonConfigLocalizationInput(
-                      firstNonBlank(dynamicConfig.name(), configId),
-                      input == null ? null : input.assetPath(),
-                      JsonConfigLocalizationService.PROVIDER_STATSIG,
-                      configId,
-                      dynamicConfig.schemaJson(),
-                      dynamicConfig.sourceConfigJson(),
-                      input == null || input.profile() == null ? null : writeJson(input.profile()),
-                      input == null ? null : input.outputLocaleMappingJson(),
-                      null,
-                      null,
-                      null,
-                      null,
-                      input == null ? null : input.expectedLastModifiedDate()));
+              ? jsonConfigLocalizationService.upsertForRepositoryForSystem(repositoryId, setupInput)
+              : jsonConfigLocalizationService.upsertForRepository(repositoryId, setupInput);
       return new ExtractForRepositoryResult(setup, List.of(), List.of(), null);
     }
 
@@ -154,57 +138,26 @@ public class StatsigJsonConfigLocalizationService {
         requireConfigId(
             firstNonBlank(input == null ? null : input.configId(), setup.providerConfigId()));
     StatsigDynamicConfig dynamicConfig = fetchDynamicConfig(configId);
-    boolean extract = input == null || input.extract() == null || input.extract();
-
-    if (!extract) {
+    if (input != null && Boolean.FALSE.equals(input.extract())) {
+      var setupInput =
+          new JsonConfigLocalizationInput(
+              firstNonBlank(dynamicConfig.name(), setup.name()),
+              firstNonBlank(input.assetPath(), setup.assetPath()),
+              JsonConfigLocalizationService.PROVIDER_STATSIG,
+              configId,
+              dynamicConfig.schemaJson(),
+              dynamicConfig.sourceConfigJson(),
+              input.profile() == null ? setup.extractionMappingJson() : writeJson(input.profile()),
+              firstNonBlank(input.outputLocaleMappingJson(), setup.outputLocaleMappingJson()),
+              setup.automationEnabled(),
+              setup.automationCronExpression(),
+              setup.automationTimeZone(),
+              setup.automationOptionsJson(),
+              input.expectedLastModifiedDate());
       JsonConfigLocalization updatedSetup =
           systemAccess
-              ? jsonConfigLocalizationService.updateForSystem(
-                  setupId,
-                  new JsonConfigLocalizationService.JsonConfigLocalizationInput(
-                      firstNonBlank(dynamicConfig.name(), setup.name()),
-                      input == null
-                          ? setup.assetPath()
-                          : firstNonBlank(input.assetPath(), setup.assetPath()),
-                      JsonConfigLocalizationService.PROVIDER_STATSIG,
-                      configId,
-                      dynamicConfig.schemaJson(),
-                      dynamicConfig.sourceConfigJson(),
-                      input == null || input.profile() == null
-                          ? setup.extractionMappingJson()
-                          : writeJson(input.profile()),
-                      input == null
-                          ? setup.outputLocaleMappingJson()
-                          : firstNonBlank(
-                              input.outputLocaleMappingJson(), setup.outputLocaleMappingJson()),
-                      setup.automationEnabled(),
-                      setup.automationCronExpression(),
-                      setup.automationTimeZone(),
-                      setup.automationOptionsJson(),
-                      input == null ? null : input.expectedLastModifiedDate()))
-              : jsonConfigLocalizationService.update(
-                  setupId,
-                  new JsonConfigLocalizationService.JsonConfigLocalizationInput(
-                      firstNonBlank(dynamicConfig.name(), setup.name()),
-                      input == null
-                          ? setup.assetPath()
-                          : firstNonBlank(input.assetPath(), setup.assetPath()),
-                      JsonConfigLocalizationService.PROVIDER_STATSIG,
-                      configId,
-                      dynamicConfig.schemaJson(),
-                      dynamicConfig.sourceConfigJson(),
-                      input == null || input.profile() == null
-                          ? setup.extractionMappingJson()
-                          : writeJson(input.profile()),
-                      input == null
-                          ? setup.outputLocaleMappingJson()
-                          : firstNonBlank(
-                              input.outputLocaleMappingJson(), setup.outputLocaleMappingJson()),
-                      setup.automationEnabled(),
-                      setup.automationCronExpression(),
-                      setup.automationTimeZone(),
-                      setup.automationOptionsJson(),
-                      input == null ? null : input.expectedLastModifiedDate()));
+              ? jsonConfigLocalizationService.updateForSystem(setupId, setupInput)
+              : jsonConfigLocalizationService.update(setupId, setupInput);
       return new ExtractForRepositoryResult(updatedSetup, List.of(), List.of(), null);
     }
 
