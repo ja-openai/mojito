@@ -1468,7 +1468,12 @@ function ReviewProjectRowView({
             >
               <span className="review-projects-page__project-name">{project.name}</span>
             </Link>
-            <span className="review-projects-page__project-info-id">#{project.id}</span>
+            <span className="review-projects-page__project-info-id">Project #{project.id}</span>
+            {project.requestId != null && (
+              <span className="review-projects-page__project-info-id">
+                Request #{project.requestId}
+              </span>
+            )}
           </div>
         </div>
         <div className="review-projects-page__counts">

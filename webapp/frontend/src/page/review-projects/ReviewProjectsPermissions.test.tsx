@@ -54,14 +54,14 @@ const project: ReviewProjectsApi.ApiReviewProjectSummary = {
   reviewProjectRequest: { id: 70, name: 'Checkout review' },
 };
 
-function renderPage(role: ApiUserProfile['role']) {
+function renderPage(role: ApiUserProfile['role'], path = '/review-projects') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <UserContext.Provider
         value={{ username: 'alice', role, canTranslateAllLocales: false, userLocales: [] }}
       >
-        <MemoryRouter initialEntries={['/review-projects']}>
+        <MemoryRouter initialEntries={[path]}>
           <ReviewProjectsPage />
         </MemoryRouter>
       </UserContext.Provider>
@@ -135,4 +135,22 @@ describe('review project batch permissions', () => {
       ).not.toBeInTheDocument();
     },
   );
+
+  it('shows both IDs when a translator follows a request link to their project', async () => {
+    renderPage('ROLE_TRANSLATOR', '/review-projects?requestId=70');
+
+    await waitFor(() =>
+      expect(mocks.searchProjects).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          assignedScope: 'TO_ME',
+          searchField: 'REQUEST_ID',
+          searchMatchType: 'EXACT',
+          searchQuery: '70',
+        }),
+      ),
+    );
+    expect(await screen.findByText('Project #7')).toBeInTheDocument();
+    expect(screen.getByText('Request #70')).toBeInTheDocument();
+    expect(mocks.searchRequests).not.toHaveBeenCalled();
+  });
 });
