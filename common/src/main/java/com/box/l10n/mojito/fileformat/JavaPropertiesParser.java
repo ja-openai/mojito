@@ -29,31 +29,8 @@ final class JavaPropertiesParser {
         comments.add(preserveCommentWhitespace ? comment : comment.strip());
         continue;
       }
-      int keyEnd = 0;
-      boolean escaped = false;
-      while (keyEnd < leading.length()) {
-        char character = leading.charAt(keyEnd);
-        if (!escaped && (character == '=' || character == ':' || isPropertyWhitespace(character))) {
-          break;
-        }
-        if (character == '\\') {
-          escaped = !escaped;
-        } else {
-          escaped = false;
-        }
-        keyEnd++;
-      }
-      int valueStart = keyEnd;
-      while (valueStart < leading.length() && isPropertyWhitespace(leading.charAt(valueStart))) {
-        valueStart++;
-      }
-      if (valueStart < leading.length()
-          && (leading.charAt(valueStart) == '=' || leading.charAt(valueStart) == ':')) {
-        valueStart++;
-      }
-      while (valueStart < leading.length() && isPropertyWhitespace(leading.charAt(valueStart))) {
-        valueStart++;
-      }
+      int keyEnd = keyEnd(leading, 0);
+      int valueStart = valueStart(leading, keyEnd);
       String key = unescape(leading.substring(0, keyEnd));
       String value = unescape(leading.substring(valueStart));
       List<LocalizationPlaceholder> placeholders = PlaceholderNormalizer.placeholders();
@@ -80,6 +57,33 @@ final class JavaPropertiesParser {
       comments.clear();
     }
     return catalog;
+  }
+
+  static int keyEnd(String line, int start) {
+    boolean escaped = false;
+    for (int i = start; i < line.length(); i++) {
+      char character = line.charAt(i);
+      if (!escaped && (character == '=' || character == ':' || isPropertyWhitespace(character))) {
+        return i;
+      }
+      escaped = character == '\\' && !escaped;
+    }
+    return line.length();
+  }
+
+  static int valueStart(String line, int keyEnd) {
+    int valueStart = keyEnd;
+    while (valueStart < line.length() && isPropertyWhitespace(line.charAt(valueStart))) {
+      valueStart++;
+    }
+    if (valueStart < line.length()
+        && (line.charAt(valueStart) == '=' || line.charAt(valueStart) == ':')) {
+      valueStart++;
+    }
+    while (valueStart < line.length() && isPropertyWhitespace(line.charAt(valueStart))) {
+      valueStart++;
+    }
+    return valueStart;
   }
 
   private static List<String> logicalLines(String source) {

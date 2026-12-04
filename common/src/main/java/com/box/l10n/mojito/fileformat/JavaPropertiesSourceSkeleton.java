@@ -35,27 +35,8 @@ final class JavaPropertiesSourceSkeleton {
           || logical.charAt(leading) == '!') {
         continue;
       }
-      int keyEnd = leading;
-      boolean escaped = false;
-      while (keyEnd < logical.length()) {
-        char value = logical.charAt(keyEnd);
-        if (!escaped && (value == '=' || value == ':' || whitespace(value))) {
-          break;
-        }
-        escaped = value == '\\' && !escaped;
-        keyEnd++;
-      }
-      int valueStart = keyEnd;
-      while (valueStart < logical.length() && whitespace(logical.charAt(valueStart))) {
-        valueStart++;
-      }
-      if (valueStart < logical.length()
-          && (logical.charAt(valueStart) == '=' || logical.charAt(valueStart) == ':')) {
-        valueStart++;
-      }
-      while (valueStart < logical.length() && whitespace(logical.charAt(valueStart))) {
-        valueStart++;
-      }
+      int keyEnd = JavaPropertiesParser.keyEnd(logical, leading);
+      int valueStart = JavaPropertiesParser.valueStart(logical, keyEnd);
       String id = JavaPropertiesParser.unescape(logical.substring(leading, keyEnd));
       if (!catalog.messages().containsKey(id)) {
         throw invalid("UNSUPPORTED_SKELETON_SOURCE", "Unmapped Java properties key");
@@ -146,16 +127,7 @@ final class JavaPropertiesSourceSkeleton {
       if (leading == logical.length()) {
         continue;
       }
-      int end = leading;
-      boolean escaped = false;
-      while (end < logical.length()) {
-        char character = logical.charAt(end);
-        if (!escaped && (character == '=' || character == ':' || whitespace(character))) {
-          break;
-        }
-        escaped = character == '\\' && !escaped;
-        end++;
-      }
+      int end = JavaPropertiesParser.keyEnd(logical, leading);
       if (!removed.contains(JavaPropertiesParser.unescape(logical.substring(leading, end)))) {
         continue;
       }
@@ -185,16 +157,7 @@ final class JavaPropertiesSourceSkeleton {
           || logical.charAt(leading) == '!') {
         continue;
       }
-      int end = leading;
-      boolean escaped = false;
-      while (end < logical.length()) {
-        char character = logical.charAt(end);
-        if (!escaped && (character == '=' || character == ':' || whitespace(character))) {
-          break;
-        }
-        escaped = character == '\\' && !escaped;
-        end++;
-      }
+      int end = JavaPropertiesParser.keyEnd(logical, leading);
       if (end == logical.length()) {
         result.add(JavaPropertiesParser.unescape(logical.substring(leading, end)));
       }
