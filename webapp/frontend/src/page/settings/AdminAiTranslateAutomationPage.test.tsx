@@ -28,7 +28,9 @@ vi.mock('../../hooks/useRepositories', () => ({
       {
         id: 1,
         name: 'First repository',
-        repositoryLocales: [{ locale: { bcp47Tag: 'fr' }, parentLocale: { bcp47Tag: 'en' } }],
+        repositoryLocales: [
+          { locale: { bcp47Tag: 'fr' }, parentLocale: { locale: { bcp47Tag: 'en' } } },
+        ],
       },
       { id: 2, name: 'Second repository', repositoryLocales: [] },
     ],

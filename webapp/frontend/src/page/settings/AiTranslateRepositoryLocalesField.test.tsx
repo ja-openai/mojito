@@ -17,7 +17,7 @@ const repositories: ApiRepository[] = [
     name: 'First repository',
     repositoryLocales: ['en', 'fr', 'fr-CA'].map((tag) => ({
       locale: { bcp47Tag: tag },
-      parentLocale: tag === 'en' ? null : { bcp47Tag: 'en' },
+      parentLocale: tag === 'en' ? null : { locale: { bcp47Tag: 'en' } },
       toBeFullyTranslated: true,
     })),
   },
@@ -27,7 +27,7 @@ const repositories: ApiRepository[] = [
     repositoryLocales: [
       {
         locale: { bcp47Tag: 'de' },
-        parentLocale: { bcp47Tag: 'en' },
+        parentLocale: { locale: { bcp47Tag: 'en' } },
         toBeFullyTranslated: true,
       },
     ],

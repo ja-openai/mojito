@@ -43,12 +43,12 @@ const repositories: ApiRepository[] = [
     repositoryLocales: [
       {
         locale: { bcp47Tag: 'fr' },
-        parentLocale: { bcp47Tag: 'en' },
+        parentLocale: { locale: { bcp47Tag: 'en' } },
         toBeFullyTranslated: true,
       },
       {
         locale: { bcp47Tag: 'de' },
-        parentLocale: { bcp47Tag: 'en' },
+        parentLocale: { locale: { bcp47Tag: 'en' } },
         toBeFullyTranslated: true,
       },
     ],

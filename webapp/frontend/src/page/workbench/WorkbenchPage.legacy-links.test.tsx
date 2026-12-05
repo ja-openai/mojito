@@ -30,7 +30,7 @@ vi.mock('../../hooks/useRepositories', () => ({
           {
             locale: { bcp47Tag: 'fr' },
             toBeFullyTranslated: true,
-            parentLocale: { bcp47Tag: 'en' },
+            parentLocale: { locale: { bcp47Tag: 'en' } },
           },
         ],
       },
@@ -42,7 +42,7 @@ vi.mock('../../hooks/useRepositories', () => ({
           {
             locale: { bcp47Tag: 'fr' },
             toBeFullyTranslated: true,
-            parentLocale: { bcp47Tag: 'en' },
+            parentLocale: { locale: { bcp47Tag: 'en' } },
           },
         ],
       },
@@ -54,7 +54,7 @@ vi.mock('../../hooks/useRepositories', () => ({
           {
             locale: { bcp47Tag: 'fr-FR' },
             toBeFullyTranslated: true,
-            parentLocale: { bcp47Tag: 'en' },
+            parentLocale: { locale: { bcp47Tag: 'en' } },
           },
         ],
       },

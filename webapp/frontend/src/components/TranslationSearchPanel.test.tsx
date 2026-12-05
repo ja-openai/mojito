@@ -26,7 +26,7 @@ const repositories = [
     repositoryLocales: locales.map((locale) => ({
       locale,
       toBeFullyTranslated: true,
-      parentLocale: { bcp47Tag: 'en' },
+      parentLocale: { locale: { bcp47Tag: 'en' } },
     })),
   },
   { id: 2, name: 'example-web' },

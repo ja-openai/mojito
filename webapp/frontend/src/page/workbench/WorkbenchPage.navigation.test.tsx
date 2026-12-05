@@ -37,7 +37,7 @@ vi.mock('../../hooks/useRepositories', () => ({
       repositoryLocales: (id === 24 ? ['en', 'de'] : ['fr', 'de']).map((bcp47Tag) => ({
         locale: { bcp47Tag },
         toBeFullyTranslated: true,
-        parentLocale: { bcp47Tag: id === 24 ? 'fr' : 'en' },
+        parentLocale: { locale: { bcp47Tag: id === 24 ? 'fr' : 'en' } },
       })),
     })),
     isLoading: false,

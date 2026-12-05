@@ -20,7 +20,9 @@ vi.mock('../../hooks/useRepositories', () => ({
       {
         id: 1,
         name: 'repository-a',
-        repositoryLocales: [{ locale: { bcp47Tag: 'fr' }, parentLocale: { bcp47Tag: 'en' } }],
+        repositoryLocales: [
+          { locale: { bcp47Tag: 'fr' }, parentLocale: { locale: { bcp47Tag: 'en' } } },
+        ],
       },
     ],
     isLoading: false,

@@ -11,7 +11,7 @@ export type ApiScreenshotRun = {
 export type ApiRepositoryLocale = {
   locale: ApiLocale;
   toBeFullyTranslated: boolean;
-  parentLocale: ApiLocale | null;
+  parentLocale: { locale: ApiLocale } | null;
 };
 
 export type ApiRepositoryLocaleStatistic = {
