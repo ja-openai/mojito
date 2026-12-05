@@ -79,8 +79,12 @@ export function GlobalRepositoryLocaleEditor({ setting }: { setting: LocaleSetti
         if (event.currentTarget.open) setOpened(true);
       }}
     >
-      <summary className="settings-card__summary">{LOCALE_SETTINGS[setting].globalLabel}</summary>
-      {opened && <LocaleSettingsForm setting={setting} inline />}
+      <summary className="repository-globals__row">{LOCALE_SETTINGS[setting].globalLabel}</summary>
+      {opened && (
+        <div className="repository-globals__editor">
+          <LocaleSettingsForm setting={setting} inline />
+        </div>
+      )}
     </details>
   );
 }

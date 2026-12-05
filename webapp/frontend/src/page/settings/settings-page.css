@@ -262,6 +262,94 @@
   margin-bottom: var(--space-2);
 }
 
+.repository-globals {
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.repository-globals__heading,
+.repository-globals__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text);
+  cursor: pointer;
+  list-style: none;
+  text-decoration: none;
+}
+
+.repository-globals__heading {
+  padding-inline-start: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.repository-globals__list {
+  margin: var(--space-1) 0 0 var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-2);
+}
+
+.repository-globals__list > * + * {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.repository-globals__row {
+  min-height: 2.5rem;
+  font-size: var(--font-size-sm);
+}
+
+.repository-globals__heading::-webkit-details-marker,
+.repository-globals__row::-webkit-details-marker {
+  display: none;
+}
+
+.repository-globals__heading::after,
+summary.repository-globals__row::after {
+  content: '';
+  flex: 0 0 auto;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid var(--color-text-muted);
+  border-width: 0 var(--border-width) var(--border-width) 0;
+  transform: rotate(45deg);
+}
+
+details[open] > .repository-globals__heading::after,
+details[open] > .repository-globals__row::after {
+  transform: rotate(225deg);
+}
+
+.repository-globals__row span {
+  color: var(--color-text-muted);
+}
+
+.repository-globals__row:hover,
+.repository-globals__heading:hover {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 5%, transparent);
+}
+
+.repository-globals__editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-4);
+}
+
+.repository-globals__editor .settings-actions-footer__content {
+  padding-inline: 0;
+  flex-wrap: wrap;
+}
+
+.repository-globals__editor .settings-actions {
+  flex-shrink: 1;
+  flex-wrap: wrap;
+}
+
 .settings-field {
   display: flex;
   flex-direction: column;

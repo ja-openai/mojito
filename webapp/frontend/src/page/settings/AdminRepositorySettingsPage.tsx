@@ -267,13 +267,17 @@ function RepositorySettingsForm() {
       />
       <div className="settings-editor__scroll">
         <div className="settings-page">
-          <details open className="settings-card">
-            <summary className="settings-card__summary">Global repository settings</summary>
-            <GlobalRepositoryLocaleEditor setting="translation" />
-            <GlobalRepositoryLocaleEditor setting="generation" />
-            <div className="settings-field">
-              <Link to="/settings/system/integrity-checkers">Manage checker configurations</Link>
-              <Link to="/settings/system/ai-translate">Edit global AI translation settings</Link>
+          <details open className="repository-globals">
+            <summary className="repository-globals__heading">Global repository settings</summary>
+            <div className="repository-globals__list">
+              <GlobalRepositoryLocaleEditor setting="translation" />
+              <GlobalRepositoryLocaleEditor setting="generation" />
+              <Link className="repository-globals__row" to="/settings/system/integrity-checkers">
+                Manage checker configurations <span aria-hidden="true">→</span>
+              </Link>
+              <Link className="repository-globals__row" to="/settings/system/ai-translate">
+                Edit global AI translation settings <span aria-hidden="true">→</span>
+              </Link>
             </div>
           </details>
           <div className="settings-field">
