@@ -9,7 +9,7 @@ Integrity checkers compare translations with their source strings. Each rule pai
 
 ### Shared configurations
 
-In **System settings → Integrity checker configurations**, create a configuration and add its rules. In **Repository settings**, select the configuration and save. Each linked repository uses the shared rules on its next check. Selecting an empty configuration runs zero checks. Switching back to repository rules restores the repository's own rules.
+In **Repository settings → Manage checker configurations**, create a configuration and add its rules. Return to **Repository settings**, select a repository, choose its configuration, and save. Each linked repository uses the shared rules on its next check. Selecting an empty configuration runs zero checks. Switching back to repository rules restores the repository's own rules.
 
 The configuration editor lists the repositories that will be affected by an edit. Its history shows changes to the name and rules. Repository history shows when the selected configuration changed. To undo an edit, restore the previous values to the draft, review them, and save.
 

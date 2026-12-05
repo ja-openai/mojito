@@ -79,7 +79,7 @@ Repository settings
   for retry. Switching repositories prompts before discarding an unsaved draft.
 - Above the repository picker, administrators can edit global translation locales and file-generation
   exclusions. Each editor has its own Save action and preserves its draft when the selected repository
-  changes. The same editors are available at `/settings/system/translation-locales` and
+  changes. Direct links to the same editors are available at `/settings/system/translation-locales` and
   `/settings/system/generation`. A repository can inherit or replace either list independently.
 - **View history** on the repository, global translation locales, and global generation exclusions
   pages shows when each setting changed and its previous and new values. Global edits appear on
@@ -88,6 +88,7 @@ Repository settings
   the inheritance choice and tags to its `/override` endpoint. The source locale, retained targets' inheritance and partial-translation
   flags, integrity checkers, and generation exclusions are preserved. New targets inherit from
   the source and require full translation. Removing a parent needed by a retained child is rejected.
-- `/settings/system/integrity-checkers` lists the named checker configurations. Open a name
+- **Manage checker configurations** in Repository settings opens the catalog at
+  `/settings/system/integrity-checkers`. Open a name
   to edit its rules and see which repositories use it. Repository settings saves the selection.
   Its history records links and unlinks. The configuration editor’s history records rule and name changes.

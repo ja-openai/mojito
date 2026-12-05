@@ -111,6 +111,10 @@ describe('AdminIntegrityCheckerConfigurationsPage', () => {
   it('lists configuration summaries and opens a dedicated editor', async () => {
     renderPage();
     const name = await screen.findByRole('link', { name: config.name });
+    expect(screen.getByRole('link', { name: 'Back to repository settings' })).toHaveAttribute(
+      'href',
+      '/settings/system/repositories',
+    );
     const row = name.closest('tr');
     expect(row).not.toBeNull();
     expect(within(row!).getByText('json')).toBeInTheDocument();

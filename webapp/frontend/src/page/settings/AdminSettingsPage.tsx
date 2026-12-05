@@ -257,44 +257,8 @@ export function AdminSettingsPage() {
               >
                 <div className="settings-directory__title">Repository settings</div>
                 <div className="settings-directory__description">
-                  Configure translation locales, AI context, file generation, and integrity checkers
-                  for a repository.
-                </div>
-              </button>
-              <button
-                type="button"
-                className="settings-directory__card"
-                onClick={() => {
-                  void navigate('/settings/system/translation-locales');
-                }}
-              >
-                <div className="settings-directory__title">Global translation locales</div>
-                <div className="settings-directory__description">
-                  Set the default target locales for repositories without an override.
-                </div>
-              </button>
-              <button
-                type="button"
-                className="settings-directory__card"
-                onClick={() => {
-                  void navigate('/settings/system/integrity-checkers');
-                }}
-              >
-                <div className="settings-directory__title">Integrity checker configurations</div>
-                <div className="settings-directory__description">
-                  Create named checker configurations to share across repositories.
-                </div>
-              </button>
-              <button
-                type="button"
-                className="settings-directory__card"
-                onClick={() => {
-                  void navigate('/settings/system/generation');
-                }}
-              >
-                <div className="settings-directory__title">Localized file generation</div>
-                <div className="settings-directory__description">
-                  Set default file generation exclusions for repositories without an override.
+                  Manage translation locales, AI context, file generation, and integrity checkers
+                  across repositories.
                 </div>
               </button>
               <button

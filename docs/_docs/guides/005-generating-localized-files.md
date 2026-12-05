@@ -57,11 +57,11 @@ bye = Goodbye.  Have a nice day!
 
 ### Withholding a locale from generation
 
-Administrators can open **System Settings → Localized file generation**, choose excluded locales,
-and select **Save changes**. Repositories inherit this list unless they have an override. The picker
+Administrators can open **Repository settings → Global generation exclusions**, choose excluded
+locales, and select **Save global generation exclusions**. Repositories inherit this list unless they have an override. The picker
 includes the full locale catalog, so exclusions can be saved before a locale is enabled on a repo.
-**Clear selection** followed by **Save changes** removes global exclusions; **Reset draft** discards
-unsaved edits. Locales remain available for translation, review, imports, and inheritance.
+To remove global exclusions, choose **Clear selection** and save. Locales remain available for
+translation, review, imports, and inheritance.
 
 Under **System Settings → Repository settings → File generation / pull**, choose **Use global
 exclusions** to follow future global changes. Choose **Override exclusions** to supply a

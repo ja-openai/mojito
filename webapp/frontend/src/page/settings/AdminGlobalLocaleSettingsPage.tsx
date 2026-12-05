@@ -260,9 +260,9 @@ function LocaleSettingsForm({
   return (
     <div className="settings-subpage settings-editor">
       <SettingsSubpageHeader
-        backTo="/settings/system"
-        backLabel="Back to system settings"
-        context="System settings"
+        backTo="/settings/system/repositories"
+        backLabel="Back to repository settings"
+        context="Repository settings"
         title={config.title}
       />
       <div className="settings-editor__scroll">
