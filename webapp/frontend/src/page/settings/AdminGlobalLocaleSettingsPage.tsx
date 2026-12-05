@@ -1,7 +1,7 @@
 import './settings-page.css';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 
 import { configurationHistoryQueryKey } from '../../api/configuration-history';
@@ -9,6 +9,10 @@ import {
   fetchGenerationExcludedLocales,
   updateGenerationExcludedLocales,
 } from '../../api/generation-settings';
+import {
+  type GlobalRepositoryLocaleSettings,
+  updateGlobalRepositoryLocaleSettings,
+} from '../../api/repository-settings';
 import {
   applyGlobalTranslationLocales,
   fetchGlobalTranslationLocales,
@@ -27,6 +31,7 @@ import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 
 const LOCALE_SETTINGS = {
   generation: {
+    field: 'generationExcludedLocaleTags',
     title: 'Localized file generation',
     globalLabel: 'Global generation exclusions',
     label: 'Excluded locales',
@@ -35,10 +40,10 @@ const LOCALE_SETTINGS = {
     hint: 'Leave empty to remove exclusions for inheriting repositories.',
     queryKey: ['generation-excluded-locales'],
     load: fetchGenerationExcludedLocales,
-    save: updateGenerationExcludedLocales,
     invalidate: [['repository-generation-excluded-locales']],
   },
   translation: {
+    field: 'targetLocaleTags',
     title: 'Global translation locales',
     globalLabel: 'Global translation locales',
     label: 'Translation locales',
@@ -47,10 +52,9 @@ const LOCALE_SETTINGS = {
     hint: "Each repository's source locale is excluded automatically. An empty list leaves inheriting repositories with no target locales.",
     queryKey: ['global-translation-locales'],
     load: fetchGlobalTranslationLocales,
-    save: updateGlobalTranslationLocales,
     invalidate: [['repository-target-locales'], REPOSITORIES_QUERY_KEY],
   },
-};
+} as const;
 
 type LocaleSetting = keyof typeof LOCALE_SETTINGS;
 const EMPTY_LOCALES: string[] = [];
@@ -58,69 +62,72 @@ const EMPTY_LOCALES: string[] = [];
 export function AdminGlobalLocaleSettingsPage({ setting }: { setting: LocaleSetting }) {
   const user = useUser();
   if (user.role !== 'ROLE_ADMIN') return <Navigate to="/settings/me" replace />;
-  return <LocaleSettingsForm key={setting} setting={setting} />;
+  return <GlobalRepositoryLocaleEditors key={setting} setting={setting} />;
 }
 
-export function GlobalRepositoryLocaleEditor({ setting }: { setting: LocaleSetting }) {
-  const [opened, setOpened] = useState(false);
-  return (
-    <details
-      onToggle={(event) => {
-        if (event.currentTarget.open) setOpened(true);
-      }}
-    >
-      <summary className="repository-globals__row">{LOCALE_SETTINGS[setting].globalLabel}</summary>
-      {opened && (
-        <div className="repository-globals__editor">
-          <LocaleSettingsForm setting={setting} inline />
-        </div>
-      )}
-    </details>
-  );
-}
-
-function LocaleSettingsForm({
-  setting,
-  inline = false,
-}: {
-  setting: LocaleSetting;
-  inline?: boolean;
-}) {
+function useLocaleSetting(setting: LocaleSetting, initiallyActive: boolean) {
   const config = LOCALE_SETTINGS[setting];
-  const queryClient = useQueryClient();
-  const settings = useQuery({
+  const client = useQueryClient();
+  const [active, setActive] = useState(initiallyActive);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const query = useQuery({
     queryKey: config.queryKey,
     queryFn: config.load,
+    enabled: active,
     staleTime: 30_000,
   });
+  const selectedTags = draft ?? query.data ?? EMPTY_LOCALES;
+  return {
+    active,
+    activate: () => setActive(true),
+    query,
+    selectedTags,
+    dirty: draft !== null && query.data !== undefined && !hasSameSet(draft, query.data),
+    setDraft,
+    async accept(saved: string[]) {
+      await client.cancelQueries({ queryKey: config.queryKey });
+      client.setQueryData(config.queryKey, saved);
+      setDraft(null);
+      void client.invalidateQueries({ queryKey: configurationHistoryQueryKey(setting) });
+      for (const queryKey of config.invalidate) void client.invalidateQueries({ queryKey });
+    },
+  };
+}
+
+export function GlobalRepositoryLocaleEditors({ setting }: { setting?: LocaleSetting }) {
+  const inline = setting === undefined;
+  const queryClient = useQueryClient();
+  const translation = useLocaleSetting('translation', setting === 'translation');
+  const generation = useLocaleSetting('generation', setting === 'generation');
   const locales = useLocales();
-  const resolveLocaleName = useLocaleDisplayNameResolver();
-  const [draft, setDraft] = useState<string[] | null>(null);
   const [applyOpen, setApplyOpen] = useState(false);
   const applyTrigger = useRef<HTMLButtonElement>(null);
   const restoreApplyFocus = useRef(false);
-  const selectedTags = draft ?? settings.data ?? EMPTY_LOCALES;
-  const dirty = settings.data !== undefined && !hasSameSet(selectedTags, settings.data);
-  const options = useMemo(
-    () =>
-      [...new Set([...(locales.data ?? []).map((locale) => locale.bcp47Tag), ...selectedTags])]
-        .sort((first, second) => first.localeCompare(second))
-        .map((tag) => ({ tag, label: resolveLocaleName(tag) })),
-    [locales.data, resolveLocaleName, selectedTags],
-  );
   const save = useMutation({
-    mutationFn: config.save,
+    mutationFn: async (changes: GlobalRepositoryLocaleSettings) => {
+      if (setting === 'translation' && changes.targetLocaleTags) {
+        return { targetLocaleTags: await updateGlobalTranslationLocales(changes.targetLocaleTags) };
+      }
+      if (setting === 'generation' && changes.generationExcludedLocaleTags) {
+        return {
+          generationExcludedLocaleTags: await updateGenerationExcludedLocales(
+            changes.generationExcludedLocaleTags,
+          ),
+        };
+      }
+      return updateGlobalRepositoryLocaleSettings(changes);
+    },
     onSuccess: async (saved) => {
-      await queryClient.cancelQueries({ queryKey: config.queryKey });
-      queryClient.setQueryData(config.queryKey, saved);
-      setDraft(null);
-      void queryClient.invalidateQueries({ queryKey: configurationHistoryQueryKey(setting) });
-      for (const queryKey of config.invalidate) void queryClient.invalidateQueries({ queryKey });
+      await Promise.all([
+        saved.targetLocaleTags && translation.accept(saved.targetLocaleTags),
+        saved.generationExcludedLocaleTags && generation.accept(saved.generationExcludedLocaleTags),
+      ]);
     },
   });
   const apply = useMutation({
     mutationFn: applyGlobalTranslationLocales,
     onSuccess: async ({ repositoryIds, globalLocaleTags }) => {
+      const config = LOCALE_SETTINGS.translation;
       await queryClient.cancelQueries({ queryKey: config.queryKey });
       queryClient.setQueryData(config.queryKey, globalLocaleTags);
       for (const queryKey of config.invalidate) void queryClient.invalidateQueries({ queryKey });
@@ -130,18 +137,12 @@ function LocaleSettingsForm({
     },
   });
   const busy = save.isPending || apply.isPending;
-  const disabled =
-    settings.data === undefined ||
-    settings.isError ||
-    locales.data === undefined ||
-    locales.isError ||
-    busy;
-
-  function changeSelection(tags: string[]) {
-    setDraft(tags);
-    save.reset();
-    apply.reset();
-  }
+  const localePickerDisabled = locales.data === undefined || locales.isError || busy;
+  const applyDisabled =
+    localePickerDisabled ||
+    translation.query.data === undefined ||
+    translation.query.isError ||
+    translation.dirty;
 
   function closeApplyDialog() {
     restoreApplyFocus.current = true;
@@ -149,55 +150,179 @@ function LocaleSettingsForm({
   }
 
   useLayoutEffect(() => {
-    if (restoreApplyFocus.current && !applyOpen && !disabled) {
+    if (restoreApplyFocus.current && !applyOpen && !applyDisabled) {
       applyTrigger.current?.focus();
       restoreApplyFocus.current = false;
     }
-  }, [applyOpen, disabled]);
+  }, [applyOpen, applyDisabled]);
 
   const appliedCount = apply.data?.repositoryIds.length;
+  const applyMessage =
+    appliedCount === undefined
+      ? undefined
+      : appliedCount === 1
+        ? '1 repository now uses the global locale list.'
+        : `${appliedCount} repositories now use the global locale list.`;
+  const applyButton = (
+    <button
+      ref={applyTrigger}
+      type="button"
+      className="settings-button settings-button--ghost"
+      aria-haspopup="dialog"
+      disabled={applyDisabled}
+      title={
+        translation.dirty ? 'Save or discard your changes to the global list first.' : undefined
+      }
+      onClick={() => {
+        apply.reset();
+        save.reset();
+        setApplyOpen(true);
+      }}
+    >
+      Apply to repositories…
+    </button>
+  );
   const actions = (
     <SettingsActionsFooter
-      scope={inline ? config.globalLabel.toLowerCase() : undefined}
-      dirty={dirty}
+      scope={inline ? 'global repository settings' : undefined}
+      dirty={translation.dirty || generation.dirty}
       pending={save.isPending}
       saved={save.isSuccess}
       error={save.error?.message}
-      idleMessage={
-        appliedCount === undefined
-          ? undefined
-          : appliedCount === 1
-            ? '1 repository now uses the global locale list.'
-            : `${appliedCount} repositories now use the global locale list.`
+      idleMessage={inline ? undefined : applyMessage}
+      saveDisabled={
+        localePickerDisabled ||
+        (translation.dirty && translation.query.isError) ||
+        (generation.dirty && generation.query.isError)
       }
-      saveDisabled={disabled}
-      onSave={() => save.mutate(selectedTags)}
+      discardDisabled={apply.isPending}
+      onSave={() =>
+        save.mutate({
+          targetLocaleTags: translation.dirty ? translation.selectedTags : undefined,
+          generationExcludedLocaleTags: generation.dirty ? generation.selectedTags : undefined,
+        })
+      }
       onDiscard={() => {
-        setDraft(null);
+        translation.setDraft(null);
+        generation.setDraft(null);
         save.reset();
       }}
     >
-      {setting === 'translation' && (
-        <button
-          ref={applyTrigger}
-          type="button"
-          className="settings-button settings-button--ghost"
-          aria-haspopup="dialog"
-          disabled={disabled || dirty}
-          title={dirty ? 'Save or discard your changes to the global list first.' : undefined}
-          onClick={() => {
-            apply.reset();
-            save.reset();
-            setApplyOpen(true);
-          }}
-        >
-          Apply to repositories…
-        </button>
-      )}
+      {setting === 'translation' && applyButton}
     </SettingsActionsFooter>
   );
 
-  const fields = (
+  function renderEditor(name: LocaleSetting) {
+    const editor = name === 'translation' ? translation : generation;
+    const fields = editor.active && (
+      <LocaleSettingFields
+        setting={name}
+        inline={inline}
+        editor={editor}
+        locales={locales}
+        busy={busy}
+        onChange={(tags) => {
+          editor.setDraft(tags);
+          save.reset();
+          apply.reset();
+        }}
+      >
+        {inline && name === 'translation' && (
+          <>
+            {applyButton}
+            {applyMessage && (
+              <span role="status" className="settings-hint">
+                {applyMessage}
+              </span>
+            )}
+          </>
+        )}
+      </LocaleSettingFields>
+    );
+    if (!inline) return fields;
+    return (
+      <details
+        onToggle={(event) => {
+          if (event.currentTarget.open) editor.activate();
+        }}
+      >
+        <summary className="repository-globals__row">{LOCALE_SETTINGS[name].globalLabel}</summary>
+        {fields && <div className="repository-globals__editor">{fields}</div>}
+      </details>
+    );
+  }
+
+  const applyDialog = applyOpen && translation.query.data && (
+    <ApplyGlobalLocalesDialog
+      savedTags={translation.query.data}
+      pending={apply.isPending}
+      error={apply.error?.message}
+      onClose={closeApplyDialog}
+      onApply={(ids) => apply.mutate(ids, { onSuccess: closeApplyDialog })}
+    />
+  );
+
+  if (!setting) {
+    return (
+      <>
+        {renderEditor('translation')}
+        {renderEditor('generation')}
+        {(translation.active || generation.active) && actions}
+        {applyDialog}
+      </>
+    );
+  }
+  return (
+    <div className="settings-subpage settings-editor">
+      <SettingsSubpageHeader
+        backTo="/settings/system/repositories"
+        backLabel="Back to repository settings"
+        context="Repository settings"
+        title={LOCALE_SETTINGS[setting].title}
+      />
+      <div className="settings-editor__scroll">
+        <div className="settings-page">{renderEditor(setting)}</div>
+      </div>
+      {actions}
+      {applyDialog}
+    </div>
+  );
+}
+
+function LocaleSettingFields({
+  setting,
+  inline,
+  editor,
+  locales,
+  busy,
+  onChange,
+  children,
+}: {
+  setting: LocaleSetting;
+  inline: boolean;
+  editor: ReturnType<typeof useLocaleSetting>;
+  locales: ReturnType<typeof useLocales>;
+  busy: boolean;
+  onChange: (tags: string[]) => void;
+  children: ReactNode;
+}) {
+  const config = LOCALE_SETTINGS[setting];
+  const { query: settings, selectedTags } = editor;
+  const disabled =
+    settings.data === undefined ||
+    settings.isError ||
+    locales.data === undefined ||
+    locales.isError ||
+    busy;
+  const resolveLocaleName = useLocaleDisplayNameResolver();
+  const options = useMemo(
+    () =>
+      [...new Set([...(locales.data ?? []).map((locale) => locale.bcp47Tag), ...selectedTags])]
+        .sort((first, second) => first.localeCompare(second))
+        .map((tag) => ({ tag, label: resolveLocaleName(tag) })),
+    [locales.data, resolveLocaleName, selectedTags],
+  );
+  return (
     <>
       <section className="settings-card" aria-label={inline ? config.globalLabel : config.label}>
         {!inline && (
@@ -219,7 +344,7 @@ function LocaleSettingsForm({
             buttonAriaLabel={config.label}
             options={options}
             selectedTags={selectedTags}
-            onChange={changeSelection}
+            onChange={onChange}
             disabled={disabled}
             showAllSelectedSummary={false}
           />
@@ -255,22 +380,13 @@ function LocaleSettingsForm({
             type="button"
             className="settings-button settings-button--ghost"
             disabled={disabled || selectedTags.length === 0}
-            onClick={() => changeSelection([])}
+            onClick={() => onChange([])}
           >
             Clear selection
           </button>
+          {children}
         </div>
-        {inline && actions}
       </section>
-      {applyOpen && settings.data && (
-        <ApplyGlobalLocalesDialog
-          savedTags={settings.data}
-          pending={apply.isPending}
-          error={apply.error?.message}
-          onClose={closeApplyDialog}
-          onApply={(ids) => apply.mutate(ids, { onSuccess: closeApplyDialog })}
-        />
-      )}
       <ConfigurationHistory
         scope={setting}
         currentValues={
@@ -280,29 +396,10 @@ function LocaleSettingsForm({
         }
         restoreDisabled={disabled}
         onRestore={(values) => {
-          const tags =
-            setting === 'translation'
-              ? values.targetLocaleTags
-              : values.generationExcludedLocaleTags;
-          if (tags) changeSelection(tags);
+          const tags = values[config.field];
+          if (tags) onChange(tags);
         }}
       />
     </>
-  );
-
-  if (inline) return fields;
-  return (
-    <div className="settings-subpage settings-editor">
-      <SettingsSubpageHeader
-        backTo="/settings/system/repositories"
-        backLabel="Back to repository settings"
-        context="Repository settings"
-        title={config.title}
-      />
-      <div className="settings-editor__scroll">
-        <div className="settings-page">{fields}</div>
-      </div>
-      {actions}
-    </div>
   );
 }

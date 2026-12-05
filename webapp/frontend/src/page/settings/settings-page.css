@@ -359,8 +359,8 @@ details[open] > .repository-globals__row::after {
   padding: var(--space-2) var(--space-3) var(--space-4);
 }
 
-.repository-globals__editor .settings-actions-footer__content {
-  padding-inline: 0;
+.repository-globals__list > .settings-actions-footer .settings-actions-footer__content {
+  padding-inline: var(--space-3);
   flex-wrap: wrap;
 }
 

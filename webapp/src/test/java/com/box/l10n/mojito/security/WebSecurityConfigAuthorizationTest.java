@@ -59,6 +59,8 @@ public class WebSecurityConfigAuthorizationTest {
   private static final String TARGET_LOCALES_PATH = "/api/repositories/7/target-locales";
   private static final String TARGET_LOCALES_OVERRIDE_PATH = TARGET_LOCALES_PATH + "/override";
   private static final String GLOBAL_TRANSLATION_LOCALES_PATH = "/api/translation-locales";
+  private static final String GLOBAL_REPOSITORY_LOCALES_PATH =
+      "/api/global-settings/repository-locales";
   private static final String APPLY_TRANSLATION_LOCALES_PATH =
       GLOBAL_TRANSLATION_LOCALES_PATH + "/apply";
   private static final String GENERATION_OVERRIDE_PATH = GENERATION_EXCLUSIONS_PATH + "/override";
@@ -199,16 +201,17 @@ public class WebSecurityConfigAuthorizationTest {
 
   @Test
   public void onlyAdministratorsCanChangeLocaleDefaultsAndOverrides() throws Exception {
-    for (String path :
+    for (var request :
         List.of(
-            TARGET_LOCALES_OVERRIDE_PATH,
-            GLOBAL_TRANSLATION_LOCALES_PATH,
-            GENERATION_OVERRIDE_PATH)) {
-      mockMvc.perform(put(path).with(user("test").roles("ADMIN"))).andExpect(status().isOk());
+            put(TARGET_LOCALES_OVERRIDE_PATH),
+            put(GLOBAL_TRANSLATION_LOCALES_PATH),
+            put(GENERATION_OVERRIDE_PATH),
+            patch(GLOBAL_REPOSITORY_LOCALES_PATH))) {
+      mockMvc.perform(request).andExpect(status().isForbidden());
       for (String role : List.of("USER", "TRANSLATOR", "PM")) {
-        mockMvc.perform(put(path).with(user("test").roles(role))).andExpect(status().isForbidden());
+        mockMvc.perform(request.with(user("test").roles(role))).andExpect(status().isForbidden());
       }
-      mockMvc.perform(put(path)).andExpect(status().isForbidden());
+      mockMvc.perform(request.with(user("test").roles("ADMIN"))).andExpect(status().isOk());
     }
   }
 
@@ -471,7 +474,7 @@ public class WebSecurityConfigAuthorizationTest {
       return "ok";
     }
 
-    @PatchMapping(PREFERENCES_PATH)
+    @PatchMapping({PREFERENCES_PATH, GLOBAL_REPOSITORY_LOCALES_PATH})
     String patchPreferences() {
       return "ok";
     }

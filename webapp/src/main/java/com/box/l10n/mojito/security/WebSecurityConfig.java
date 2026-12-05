@@ -337,6 +337,8 @@ public class WebSecurityConfig {
                 .hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/translation-locales/apply")
                 .hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/global-settings/repository-locales")
+                .hasRole("ADMIN")
                 // Read-only is OK for everyone
                 .requestMatchers(HttpMethod.GET, "/api/**")
                 .authenticated()

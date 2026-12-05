@@ -5,11 +5,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchRepositoryTargetLocales,
   fetchRepositoryTranslationContext,
+  updateGlobalRepositoryLocaleSettings,
   updateRepositoryTargetLocaleOverride,
   updateRepositoryTranslationContext,
 } from './repository-settings';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('can clear generation exclusions without sending translation locales', async () => {
+  const changes = { generationExcludedLocaleTags: [] };
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(changes));
+  vi.stubGlobal('fetch', fetchMock);
+
+  await expect(updateGlobalRepositoryLocaleSettings(changes)).resolves.toEqual(changes);
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/global-settings/repository-locales', {
+    method: 'PATCH',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+});
 
 describe('repository target locales API', () => {
   it('loads the source and saved targets for the selected repository', async () => {

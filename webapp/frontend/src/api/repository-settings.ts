@@ -1,3 +1,24 @@
+export type GlobalRepositoryLocaleSettings = {
+  targetLocaleTags?: string[];
+  generationExcludedLocaleTags?: string[];
+};
+
+export async function updateGlobalRepositoryLocaleSettings(
+  changes: GlobalRepositoryLocaleSettings,
+): Promise<GlobalRepositoryLocaleSettings> {
+  const response = await fetch('/api/global-settings/repository-locales', {
+    method: 'PATCH',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+  if (!response.ok) {
+    const message = await response.text().catch(() => '');
+    throw new Error(message || 'Failed to save global repository settings');
+  }
+  return (await response.json()) as GlobalRepositoryLocaleSettings;
+}
+
 export type RepositoryTargetLocales = {
   sourceLocaleTag: string;
   targetLocaleTags: string[];

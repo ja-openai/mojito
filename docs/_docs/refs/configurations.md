@@ -145,17 +145,23 @@ The global list starts empty. Existing repositories keep their target lists as e
 overrides on upgrade. New ordinary repositories inherit the global list unless given their
 own targets. Managed glossary repositories keep their explicit targets.
 
-To switch repositories to the saved list, choose **Apply to repositories…** beside Save.
+In **Global repository settings**, **Save** commits edits to translation locales and generation
+exclusions together. **Discard** resets both drafts. Each section keeps its own history.
+
+To switch repositories to the saved list, choose **Apply to repositories…** in **Global translation locales**.
 Select the repositories and review the target locales each will gain or lose. You can change
 your selection before applying. Selected repositories then follow future global changes.
-Applying an empty list removes their target locales. Save or discard any global edits first.
+Applying an empty list removes their target locales. Save or discard any edits to the translation list first.
 
 On the page where you edited a setting, open **View history** to see when it changed
 and compare its previous and new values. **Restore previous values** previews the change.
-Choose **Use these values** to put it in your draft, then **Save changes** to apply it.
+Choose **Use these values** to put it in your draft, then save to apply it.
 Restoring a repository setting to **Use global** makes it follow the current global list.
 
 Use `GET` and `PUT /api/translation-locales` to read or save the global array of tags.
+To save both global lists together, send `targetLocaleTags` and `generationExcludedLocaleTags`
+to `PATCH /api/global-settings/repository-locales`. Omit a field to keep its saved value or
+send `[]` to clear its list.
 `GET /api/repositories/{id}/target-locales` returns the effective, global and override lists.
 Send `{"overrideLocaleTags":null}` to `PUT /api/repositories/{id}/target-locales/override`
 to inherit, or supply an array to replace the list. The original array PUT at

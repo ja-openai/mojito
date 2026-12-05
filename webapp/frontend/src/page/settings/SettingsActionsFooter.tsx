@@ -46,18 +46,20 @@ export function SettingsActionsFooter({
           <button
             type="button"
             className="settings-button settings-button--ghost"
+            aria-label={scope ? `Discard changes to ${scope}` : undefined}
             onClick={onDiscard}
             disabled={pending || !dirty || discardDisabled}
           >
-            {scope ? `Discard changes to ${scope}` : 'Discard changes'}
+            {scope ? 'Discard' : 'Discard changes'}
           </button>
           <button
             type="button"
             className="settings-button settings-button--primary"
+            aria-label={scope ? `Save ${scope}` : undefined}
             onClick={onSave}
             disabled={pending || !dirty || saveDisabled}
           >
-            {scope ? `Save ${scope}` : 'Save changes'}
+            {scope ? 'Save' : 'Save changes'}
           </button>
         </div>
       </div>

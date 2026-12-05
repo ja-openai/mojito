@@ -30,7 +30,7 @@ import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
-import { GlobalRepositoryLocaleEditor } from './AdminGlobalLocaleSettingsPage';
+import { GlobalRepositoryLocaleEditors } from './AdminGlobalLocaleSettingsPage';
 import { ConfigurationHistory } from './ConfigurationHistory';
 import { IntegrityCheckerRules } from './IntegrityCheckerRules';
 import { RepositoryTranslationModeFields } from './RepositoryTranslationModeFields';
@@ -266,8 +266,7 @@ function RepositorySettingsForm() {
           <details open className="repository-globals">
             <summary className="repository-globals__heading">Global repository settings</summary>
             <div className="repository-globals__list">
-              <GlobalRepositoryLocaleEditor setting="translation" />
-              <GlobalRepositoryLocaleEditor setting="generation" />
+              <GlobalRepositoryLocaleEditors />
               <Link className="repository-globals__row" to="/settings/system/integrity-checkers">
                 Manage checker configurations <span aria-hidden="true">→</span>
               </Link>
