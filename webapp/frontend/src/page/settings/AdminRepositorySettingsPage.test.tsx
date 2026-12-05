@@ -66,7 +66,9 @@ const localRules = [{ assetExtension: 'xml', integrityCheckerType: 'MESSAGE_FORM
 const defaultContext: RepositoryTranslationContext = {
   overrideMode: null,
   defaultMode: 'USAGES',
-  recommendationMode: 'AUTO',
+  recommendationMode: 'INHERIT',
+  defaultRecommendationMode: 'AUTO',
+  effectiveRecommendationMode: 'AUTO',
   configuredTranslateType: null,
   configuredRelatedStringsType: null,
   effectiveTranslateType: 'TARGET_ONLY_NEW',
@@ -210,7 +212,12 @@ describe('AdminRepositorySettingsPage', () => {
     );
     vi.mocked(fetchRepositoryTranslationContext).mockResolvedValue(defaultContext);
     vi.mocked(updateRepositoryTranslationContext).mockImplementation((_id, update) =>
-      Promise.resolve({ ...defaultContext, ...update }),
+      Promise.resolve({
+        ...defaultContext,
+        ...update,
+        effectiveRecommendationMode:
+          update.recommendationMode === 'INHERIT' ? 'AUTO' : update.recommendationMode,
+      }),
     );
     vi.mocked(fetchRepositoryGenerationExclusions).mockResolvedValue(generationSettings());
     vi.mocked(updateRepositoryGenerationExclusionOverride).mockImplementation((_id, tags) =>
@@ -371,6 +378,48 @@ describe('AdminRepositorySettingsPage', () => {
     expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
   });
+
+  it.each(['Manual', 'Auto with a hint'])(
+    'preserves %s when reviewing an incompatible historical context override',
+    async (mode) => {
+      vi.spyOn(history, 'fetchConfigurationHistory').mockResolvedValue({
+        items: [
+          {
+            id: 1,
+            createdDate: '2026-01-10T12:00:00Z',
+            before: { contextMode: 'ID_PREFIX' },
+            after: { contextMode: null },
+          },
+        ],
+        nextBeforeId: null,
+      });
+      await loadedPage();
+      await chooseMode(mode);
+      await chooseContext('Same asset');
+      async function review() {
+        await userEvent.click(screen.getByRole('button', { name: 'View history' }));
+        await userEvent.click(
+          await screen.findByRole('button', { name: 'Restore previous values' }),
+        );
+      }
+      await review();
+      expect(screen.getByRole('button', { name: 'Use these values' })).toBeDisabled();
+      expect(screen.getByText(/Select Auto or Use global in the draft/)).toBeVisible();
+      await userEvent.click(screen.getByRole('button', { name: 'Close history' }));
+      expect(modeButton()).toHaveTextContent(mode);
+      expect(contextButton()).toHaveTextContent('Same asset');
+      await chooseMode('Auto');
+      await review();
+      await userEvent.click(screen.getByRole('button', { name: 'Use these values' }));
+      await userEvent.click(saveButton());
+      expect(updateRepositoryTranslationContext).toHaveBeenCalledExactlyOnceWith(7, {
+        recommendationMode: 'AUTO',
+        configuredTranslateType: null,
+        configuredRelatedStringsType: null,
+        overrideMode: 'ID_PREFIX',
+      });
+    },
+  );
 
   it('restores a target override while context has a draft and checker settings are unavailable', async () => {
     vi.mocked(fetchRepositoryIntegrityCheckers).mockRejectedValue(
@@ -700,14 +749,20 @@ describe('AdminRepositorySettingsPage', () => {
     expect(japanese()).not.toBeChecked();
   });
 
-  it('preserves the existing context override in Auto until the user clears it', async () => {
+  it('preserves an existing context override on a server that only supports explicit modes', async () => {
     vi.mocked(fetchRepositoryTranslationContext).mockResolvedValueOnce({
       ...defaultContext,
+      recommendationMode: 'AUTO',
+      defaultRecommendationMode: undefined,
+      effectiveRecommendationMode: undefined,
       overrideMode: 'NONE',
       effectiveRelatedStringsType: 'NONE',
     });
     await loadedPage();
     expect(modeButton()).toHaveTextContent('Auto');
+    await userEvent.click(modeButton());
+    expect(within(screen.getByRole('menu')).queryByText(/Use global/)).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
     expect(screen.getByText(/Repository context override:/)).toHaveTextContent(
       'No related strings',
     );
@@ -722,6 +777,71 @@ describe('AdminRepositorySettingsPage', () => {
       configuredRelatedStringsType: null,
     });
     expect(screen.queryByText(/Repository context override:/)).not.toBeInTheDocument();
+  });
+
+  it('distinguishes inherited Manual from explicit Auto and uses the saved mode for check status', async () => {
+    const inherited: RepositoryTranslationContext = {
+      ...defaultContext,
+      defaultRecommendationMode: 'MANUAL',
+      effectiveRecommendationMode: 'MANUAL',
+    };
+    vi.mocked(fetchRepositoryTranslationContext).mockResolvedValue(inherited);
+    vi.mocked(updateRepositoryTranslationContext).mockImplementation((_id, update) =>
+      Promise.resolve({
+        ...inherited,
+        ...update,
+        effectiveRecommendationMode:
+          update.recommendationMode === 'INHERIT' ? 'MANUAL' : update.recommendationMode,
+      }),
+    );
+    await loadedPage();
+    expect(modeButton()).toHaveTextContent('Use global (Manual)');
+    expect(screen.queryByRole('button', { name: 'Translation prompt' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/No assessment saved yet/)).not.toBeInTheDocument();
+    await chooseMode('Auto');
+    expect(screen.queryByText(/No assessment saved yet/)).not.toBeInTheDocument();
+    await userEvent.click(saveButton());
+    await screen.findByText(/No assessment saved yet/);
+    expect(modeButton()).toHaveTextContent(/^Auto$/);
+    const defaults = {
+      overrideMode: null,
+      configuredTranslateType: null,
+      configuredRelatedStringsType: null,
+    };
+    expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, {
+      ...defaults,
+      recommendationMode: 'AUTO',
+    });
+    await chooseMode('Use global (Manual)');
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
+    expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, {
+      ...defaults,
+      recommendationMode: 'INHERIT',
+    });
+    expect(screen.queryByText(/No assessment saved yet/)).not.toBeInTheDocument();
+  });
+
+  it('retains a context override when an inheriting repository pins Auto', async () => {
+    vi.mocked(fetchRepositoryTranslationContext).mockResolvedValueOnce({
+      ...defaultContext,
+      overrideMode: 'NONE',
+      effectiveRelatedStringsType: 'NONE',
+    });
+    await loadedPage();
+    expect(modeButton()).toHaveTextContent('Use global (Auto)');
+    expect(screen.getByText(/Repository context override:/)).toHaveTextContent(
+      'No related strings',
+    );
+    await chooseMode('Auto');
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
+    expect(updateRepositoryTranslationContext).toHaveBeenCalledWith(7, {
+      recommendationMode: 'AUTO',
+      overrideMode: 'NONE',
+      configuredTranslateType: null,
+      configuredRelatedStringsType: null,
+    });
   });
 
   it('saves a hint after a failed save, then pins the same pair in Manual and returns to Auto', async () => {

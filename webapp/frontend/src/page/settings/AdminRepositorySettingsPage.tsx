@@ -4,6 +4,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/reac
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
+import { repositoryTranslationDefaultsQueryKey } from '../../api/ai-translate';
 import { configurationHistoryQueryKey } from '../../api/configuration-history';
 import {
   fetchRepositoryGenerationExclusions,
@@ -54,7 +55,7 @@ function useRepositorySetting<Saved, Value>(
   update: (id: number, value: Value) => Promise<Saved>,
   getValue: (saved: Saved) => Value,
   sameValue: (first: Value, second: Value) => boolean,
-  onSaved?: () => void,
+  onSaved?: (repositoryId: number) => void,
 ) {
   const client = useQueryClient();
   const keyForRepository = [key, repositoryId];
@@ -73,7 +74,7 @@ function useRepositorySetting<Saved, Value>(
       client.setQueryData(keyForRepository, result);
       void client.invalidateQueries({ queryKey: configurationHistoryQueryKey(id) });
       setDraft(undefined);
-      onSaved?.();
+      onSaved?.(id);
     },
   });
   return {
@@ -178,6 +179,8 @@ function RepositorySettingsForm() {
       a.recommendationMode === b.recommendationMode &&
       a.configuredTranslateType === b.configuredTranslateType &&
       a.configuredRelatedStringsType === b.configuredRelatedStringsType,
+    (id) =>
+      void queryClient.invalidateQueries({ queryKey: repositoryTranslationDefaultsQueryKey(id) }),
   );
   const exclusions = useRepositorySetting(
     repositoryId,
@@ -469,6 +472,13 @@ function RepositorySettingsForm() {
                     : exclusions.value?.tags,
                 }}
                 restoreDisabled={anySaving}
+                getRestoreProblem={({ contextMode }) =>
+                  contextMode != null &&
+                  (context.value?.recommendationMode === 'MANUAL' ||
+                    context.value?.recommendationMode === 'AUTO_WITH_HINT')
+                    ? 'This revision restores a separate context override. Select Auto or Use global in the draft to restore it.'
+                    : undefined
+                }
                 onRestore={({
                   targetLocaleTags,
                   contextMode,
@@ -482,16 +492,7 @@ function RepositorySettingsForm() {
                       localeList(targetLocaleTags, targets.query.data?.globalLocaleTags ?? []),
                     );
                   if (contextMode !== undefined && context.value) {
-                    context.edit(
-                      contextMode === null
-                        ? { ...context.value, overrideMode: null }
-                        : {
-                            recommendationMode: 'AUTO',
-                            overrideMode: contextMode,
-                            configuredTranslateType: null,
-                            configuredRelatedStringsType: null,
-                          },
-                    );
+                    context.edit({ ...context.value, overrideMode: contextMode });
                   }
                   if (generationExcludedLocaleTags !== undefined)
                     exclusions.edit(

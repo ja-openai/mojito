@@ -112,12 +112,14 @@ export function ConfigurationHistory({
   currentValues,
   onRestore,
   restoreDisabled,
+  getRestoreProblem,
 }: {
   scope: HistoryScope;
   configurationNames?: ReadonlyMap<number, string>;
   currentValues: SettingsSnapshot;
   onRestore: (values: SettingsSnapshot) => void;
   restoreDisabled: boolean;
+  getRestoreProblem?: (values: SettingsSnapshot) => string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [reviewId, setReviewId] = useState<number | null>(null);
@@ -144,6 +146,7 @@ export function ConfigurationHistory({
   const items = history.data?.pages.flatMap((page) => page.items) ?? [];
   const review = items.find((item) => item.id === reviewId);
   const values = review?.before;
+  const restoreProblem = values && getRestoreProblem?.(values);
   function canRestore(previous: SettingsSnapshot) {
     return (
       !restoreDisabled &&
@@ -232,6 +235,7 @@ export function ConfigurationHistory({
                 configurationNames={configurationNames}
                 preview
               />
+              {restoreProblem && <p className="settings-hint">{restoreProblem}</p>}
               <div className="settings-actions">
                 <button
                   type="button"
@@ -243,7 +247,7 @@ export function ConfigurationHistory({
                 <button
                   type="button"
                   className="settings-button settings-button--primary"
-                  disabled={!canRestore(values)}
+                  disabled={!canRestore(values) || !!restoreProblem}
                   onClick={() => {
                     onRestore(values);
                     close();

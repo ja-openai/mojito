@@ -20,9 +20,14 @@ public class RepositoryAiTranslateRecommendation {
   @Version private Long version;
 
   public enum Mode {
+    INHERIT,
     AUTO,
     AUTO_WITH_HINT,
-    MANUAL
+    MANUAL;
+
+    public boolean hasConfiguredPair() {
+      return this == AUTO_WITH_HINT || this == MANUAL;
+    }
   }
 
   public enum Status {
@@ -32,7 +37,7 @@ public class RepositoryAiTranslateRecommendation {
 
   @Enumerated(EnumType.STRING)
   @Column(name = "recommendation_mode", length = 32, nullable = false)
-  private Mode mode = Mode.AUTO;
+  private Mode mode = Mode.INHERIT;
 
   @Column(name = "configured_translate_type", length = 64)
   private String configuredTranslateType;
@@ -58,6 +63,10 @@ public class RepositoryAiTranslateRecommendation {
 
   public Long getRepositoryId() {
     return repositoryId;
+  }
+
+  public static Mode effectiveMode(RepositoryAiTranslateRecommendation row, Mode globalMode) {
+    return row == null || row.getMode() == Mode.INHERIT ? globalMode : row.getMode();
   }
 
   public Mode getMode() {

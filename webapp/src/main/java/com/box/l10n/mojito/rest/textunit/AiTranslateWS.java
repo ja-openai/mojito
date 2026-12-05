@@ -69,7 +69,7 @@ public class AiTranslateWS {
       throws RepositoryWithIdNotFoundException {
     var context = aiTranslateAutomationConfigService.getRepositoryContext(repositoryId);
     return new RepositoryDefaults(
-        context.recommendationMode(),
+        context.effectiveRecommendationMode(),
         context.recommendationStatus(),
         context.effectiveTranslateType(),
         context.effectiveRelatedStringsType());

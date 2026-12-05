@@ -31,9 +31,6 @@ public interface RepositoryRepository
 
   List<Repository> findByDeletedFalseAndHiddenFalseOrderByNameAsc();
 
-  @Query("select r.id from Repository r where r.deleted = false and r.hidden = false order by r.id")
-  List<Long> findVisibleRepositoryIds();
-
   @Query(
       "select r from Repository r where r.deleted = false and r.hidden = false order by r.name asc")
   List<Repository> findByDeletedFalseOrderByNameAsc();

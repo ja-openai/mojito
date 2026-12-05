@@ -28,15 +28,18 @@ export type RepositoryTargetLocales = {
 
 export type RepositoryTranslationContextMode = 'USAGES' | 'ASSET' | 'ID_PREFIX' | 'NONE';
 export type RepositoryRecommendationMode = 'AUTO' | 'AUTO_WITH_HINT' | 'MANUAL';
+export type RepositoryModeSelection = 'INHERIT' | RepositoryRecommendationMode;
 
 export type RepositoryTranslationContextUpdate = {
   overrideMode: RepositoryTranslationContextMode | null;
-  recommendationMode: RepositoryRecommendationMode;
+  recommendationMode: RepositoryModeSelection;
   configuredTranslateType: string | null;
   configuredRelatedStringsType: RepositoryTranslationContextMode | null;
 };
 
 export type RepositoryTranslationContext = RepositoryTranslationContextUpdate & {
+  defaultRecommendationMode?: RepositoryRecommendationMode;
+  effectiveRecommendationMode?: RepositoryRecommendationMode;
   defaultMode: RepositoryTranslationContextMode;
   effectiveTranslateType: string;
   effectiveRelatedStringsType: RepositoryTranslationContextMode;

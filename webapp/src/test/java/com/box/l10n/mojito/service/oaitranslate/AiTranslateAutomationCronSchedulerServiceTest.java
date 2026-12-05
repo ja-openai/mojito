@@ -55,6 +55,7 @@ public class AiTranslateAutomationCronSchedulerServiceTest {
             null,
             AiTranslateDefaults.TRANSLATE_TYPE,
             "USAGES",
+            null,
             null);
     when(quartzSchedulerManager.getScheduler(DEFAULT_SCHEDULER_NAME)).thenReturn(scheduler);
     when(scheduler.checkExists(aiTranslateAutomationCronJobDetail.getKey())).thenReturn(false);

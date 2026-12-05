@@ -2,10 +2,8 @@ package com.box.l10n.mojito.service.oaitranslate;
 
 import static org.mockito.Mockito.*;
 
-import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.Test;
 
 public class DailyTranslationRecommendationJobTest {
@@ -14,21 +12,18 @@ public class DailyTranslationRecommendationJobTest {
   public DailyTranslationRecommendationJobTest() {
     job.aiTranslateRecommendationService = mock(AiTranslateRecommendationService.class);
     job.repositoryAiTranslationClassifier = mock(RepositoryAiTranslationClassifier.class);
-    job.repositoryRepository = mock(RepositoryRepository.class);
   }
 
   @Test
-  public void disabledCheckDoesNotReadRepositories() {
+  public void emptyCandidateListDoesNotReadSourceData() {
     job.execute(null);
-    verifyNoInteractions(job.repositoryRepository, job.repositoryAiTranslationClassifier);
+    verifyNoInteractions(job.repositoryAiTranslationClassifier);
   }
 
   @Test
   public void skipsExcludedAndInconclusiveRepositoriesAndContinuesAfterAFailure() {
-    when(job.aiTranslateRecommendationService.recommendationsEnabled()).thenReturn(true);
-    when(job.aiTranslateRecommendationService.findManualRepositoryIds()).thenReturn(Set.of(1L));
-    when(job.repositoryRepository.findVisibleRepositoryIds())
-        .thenReturn(List.of(1L, 2L, 3L, 4L, 5L));
+    when(job.aiTranslateRecommendationService.findDailyRepositoryIds())
+        .thenReturn(List.of(2L, 3L, 4L, 5L));
     when(job.repositoryAiTranslationClassifier.classify(2L))
         .thenReturn(new RepositoryAiTranslationClassifier.Assessment(60, Optional.empty()));
     when(job.repositoryAiTranslationClassifier.classify(5L))

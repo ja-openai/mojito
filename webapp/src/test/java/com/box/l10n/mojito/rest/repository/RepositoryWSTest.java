@@ -74,14 +74,27 @@ public class RepositoryWSTest extends WSTestBase {
   @Autowired RepositoryRepository repositoryRepository;
 
   @Test
-  public void projectManagerCanCreateWithAutoButCannotSetAnExplicitTranslationPolicy()
-      throws Exception {
+  public void projectManagerCanCreateWithInheritedOrAutomaticPolicy() throws Exception {
     var mvc =
         MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
     var pm =
         new UserDetailsImpl(
             userService.createUserWithRole(
                 testIdWatcher.getEntityName("manager"), "test", Role.ROLE_PM));
+    for (String preference : new String[] {"", ",\"recommendationMode\":\"INHERIT\""}) {
+      String inherited =
+          testIdWatcher.getEntityName(preference.isEmpty() ? "omitted" : "inherited");
+      mvc.perform(
+              post("/api/repositories")
+                  .with(user(pm))
+                  .with(csrf())
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"name\":\"" + inherited + "\"" + preference + "}"))
+          .andExpect(status().isCreated());
+      assertFalse(
+          repositoryAiTranslateRecommendationRepository.existsById(
+              repositoryRepository.findByName(inherited).getId()));
+    }
     String name = testIdWatcher.getEntityName("created");
     String manual =
         """
@@ -104,9 +117,12 @@ public class RepositoryWSTest extends WSTestBase {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"" + name + "\",\"recommendationMode\":\"AUTO\"}"))
         .andExpect(status().isCreated());
-    assertFalse(
-        repositoryAiTranslateRecommendationRepository.existsById(
-            repositoryRepository.findByName(name).getId()));
+    assertEquals(
+        Mode.AUTO,
+        repositoryAiTranslateRecommendationRepository
+            .findById(repositoryRepository.findByName(name).getId())
+            .orElseThrow()
+            .getMode());
   }
 
   @Test

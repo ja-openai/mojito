@@ -173,24 +173,29 @@ or a locale that would lose its required parent, causes the whole selection to r
 
 ### AI translation context
 
-**Settings → System → AI translation automation → Global translation settings** shows **Auto** as the
-default repository mode. Auto uses **Fallback translation prompt** and **Fallback related strings**
-until it has a confident recommendation. An existing repository override takes precedence for related
-strings. The initial context fallback is **Shared usage paths within this asset** (`USAGES`).
-The document-aware prompt can use a bilingual document with **Same asset**.
+In **Settings → System → AI translation automation → Global translation settings**, choose the
+**Default repository mode** and save. It starts at **Auto**. Repositories set to **Use global**
+follow the saved mode and its prompt and related-string settings.
 
-Choose **Mode selection** under **Settings → System → Repository settings → Translation context**.
-The choice applies to manual, scheduled and JSON configuration translations.
+During a rolling upgrade, leave the global mode at Auto until all API servers and workers can
+honor the new setting.
+
+To choose a different policy for a repository, select it under **Settings → System → Repository
+settings** and open **AI translation**. **Current settings** shows the effective prompt and related
+strings. Automatic modes also show the latest assessment. These choices apply to manual,
+scheduled and JSON configuration translations.
 
 | Repository setting | Prompt and related strings used for translation |
 | --- | --- |
-| Auto (default) | Use the most recent confident recommendation. Until there is one, use the global defaults. |
+| Auto | Use the most recent confident recommendation. Until there is one, use the global prompt and related strings. |
 | Auto with a hint | Choose a prompt and context during setup. A confident assessment supplies the pair. An inconclusive assessment uses the hint. |
 | Manual | Pin the chosen pair. Mojito skips automatic assessments for this repository. |
 
 The first translation that needs an automatic choice checks the current sources and saves its
-assessment before selecting the prompt and context. Empty repositories remain pending until they
-have translatable strings. Opening the settings or translation page only previews the choices.
+assessment before selecting the prompt and context. Small repositories can use a recommendation
+as soon as at least two strings show consistent grouping. Until the first assessment is saved,
+a repository with fewer than 20 translatable strings and no clear grouping uses its configured
+fallback and is checked again on the next translation. Opening the settings or translation page only previews the choices.
 Subsequent translations reuse the recorded result, including an inconclusive assessment.
 
 Enable **Check repository translation modes daily** to refresh automatic choices at 03:30 UTC.
@@ -204,7 +209,7 @@ Envers records changes to the repository settings and assessment. A repeat of th
 creates no new revision.
 
 Administrators can set the mode at creation through `POST /api/repositories` or the CLI.
-Supplying only the normal repository creation fields selects Auto. For example, this repository
+Omitting the mode makes the repository follow the global mode. For example, this repository
 starts with a document hint.
 
 ```sh
@@ -213,8 +218,10 @@ mojito repo-create --name guide --locales fr --recommendation-mode AUTO_WITH_HIN
 ```
 
 The admin endpoint `GET /api/repositories/{id}/translation-context` returns the configuration,
-last assessment and effective pair. Use `PUT` on the same URL to edit the mode. Existing
-context-only overrides remain effective in Auto. Clients can still set them with
+last assessment and effective pair. Use `PUT` on the same URL with
+`{"recommendationMode":"INHERIT","overrideMode":null}` to inherit both the mode and related
+strings. Explicit repository modes survive global changes.
+Clients can still set a context-only override with
 `{"overrideMode":"NONE"}` or clear them with `{"overrideMode":null}`.
 
 The global context is stored in `ai_translate_automation_config.related_strings_type` and exposed as
@@ -245,12 +252,12 @@ Choose **Text units (v1)** (`TARGET_ONLY_NEW`) for the original translation prom
 JSON. **Document context (v1)** (`TARGET_ONLY_DOCUMENT_V1`) uses a document-aware prompt. Choose
 the mode in AI Translate or pass its identifier to `--translate-type` on the CLI.
 
-Admins can save the **Fallback translation prompt** under **Global translation settings**. The
-fallback applies to subsequent manual, scheduled and JSON configuration localization runs that
-inherit the global prompt. Choose **Text units (v1)** to use the original prompt as the fallback.
+Admins can save the prompt under **Global translation settings**. In **Auto** it supplies the
+fallback, in **Auto with a hint** it supplies the hint, and in **Manual** it supplies the prompt
+for repositories following the global mode.
 Run-specific choices take precedence. Each queued run retains its resolved mode.
-The automation settings API accepts `translateType` and preserves the saved choice when
-a client omits it.
+The automation settings API accepts `defaultRecommendationMode` and `translateType`. Omitting
+either field preserves its saved value.
 
 V132 adds the nullable prompt column after V131. Earlier development builds reused
 migration numbers, including V132 and V142. If you switched builds, compare the

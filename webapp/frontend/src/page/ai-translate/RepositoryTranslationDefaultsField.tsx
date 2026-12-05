@@ -10,13 +10,12 @@ import { translationPromptLabel } from './translation-modes';
 
 function describeDefaults(defaults: RepositoryTranslationDefaults) {
   const pair = `${translationPromptLabel(defaults.effectiveTranslateType)} with ${translationContextLabel(defaults.effectiveRelatedStringsType)}`;
-  if (defaults.recommendationMode === 'MANUAL')
-    return `Manual mode uses the repository’s saved settings: ${pair}.`;
+  if (defaults.recommendationMode === 'MANUAL') return `Manual mode uses ${pair}.`;
   if (defaults.recommendationStatus === null) {
     return `Mojito will check the repository’s source strings when a translation starts with repository defaults. If the check is inconclusive, it will use ${pair}.`;
   }
   if (defaults.recommendationStatus === 'INCONCLUSIVE') {
-    return `The last check found no clear recommendation. ${defaults.recommendationMode === 'AUTO_WITH_HINT' ? 'The repository’s hint applies' : 'Repository default'}: ${pair}.`;
+    return `The last check found no clear recommendation. ${defaults.recommendationMode === 'AUTO_WITH_HINT' ? 'The configured hint applies' : 'Repository default'}: ${pair}.`;
   }
   return `The last check found a clear recommendation. Repository default: ${pair}.`;
 }

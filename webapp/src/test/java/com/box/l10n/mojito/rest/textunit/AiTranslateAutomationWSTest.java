@@ -108,6 +108,28 @@ public class AiTranslateAutomationWSTest {
   }
 
   @Test
+  public void globalPolicyRoundTripsAndOlderClientsKeepTheSavedValue() throws Exception {
+    var path = "/api/ai-translate/automation";
+    mvc.perform(get(path)).andExpect(jsonPath("$.defaultRecommendationMode").value("AUTO"));
+    for (String policy : new String[] {"AUTO_WITH_HINT", "MANUAL", "AUTO"}) {
+      mvc.perform(
+              put(path)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"defaultRecommendationMode\":\"" + policy + "\"}"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.defaultRecommendationMode").value(policy));
+      mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.defaultRecommendationMode").value(policy));
+    }
+    mvc.perform(
+            put(path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"defaultRecommendationMode\":\"INHERIT\"}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
   public void rejectsManualOnlyPromptForAutomation() throws Exception {
     mvc.perform(
             put("/api/ai-translate/automation")

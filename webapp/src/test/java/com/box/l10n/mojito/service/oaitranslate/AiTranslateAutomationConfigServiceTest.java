@@ -13,6 +13,7 @@ import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
@@ -68,6 +69,7 @@ public class AiTranslateAutomationConfigServiceTest {
                 null,
                 null,
                 null,
+                null,
                 null));
 
     verify(repository).save(entity);
@@ -92,6 +94,7 @@ public class AiTranslateAutomationConfigServiceTest {
                 100,
                 null,
                 Map.of(),
+                null,
                 null,
                 null,
                 null,
@@ -267,6 +270,90 @@ public class AiTranslateAutomationConfigServiceTest {
   }
 
   @Test
+  public void inheritedManualUsesGlobalPairWithoutRunningAnalysis() throws Exception {
+    var repo = addRepository(7L);
+    entity.setDefaultRecommendationMode(Mode.MANUAL);
+    entity.setRelatedStringsType("ID_PREFIX");
+    var config = service.getConfig();
+    var expected = new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_NEW", "ID_PREFIX");
+
+    assertEquals(expected, service.resolveModes(config, repo, null, null));
+    assertEquals(expected, service.automationModes(config, List.of(7L)).apply(7L));
+    var row = new RepositoryAiTranslateRecommendation(7L);
+    row.setRecommendation("TARGET_ONLY_DOCUMENT_V1", "ASSET");
+    when(recommendationRepository.findById(7L)).thenReturn(Optional.of(row));
+    assertEquals(expected, service.resolveModes(config, repo, null, null));
+    var preview = service.getRepositoryContext(7L);
+    assertEquals(Mode.INHERIT, preview.recommendationMode());
+    assertEquals(Mode.MANUAL, preview.effectiveRecommendationMode());
+    assertEquals("ID_PREFIX", preview.effectiveRelatedStringsType());
+    verifyNoInteractions(recommendations);
+  }
+
+  @Test
+  public void explicitAutoRunsFirstAnalysisEvenWhenTheGlobalDefaultIsManual() {
+    var repo = addRepository(7L);
+    entity.setDefaultRecommendationMode(Mode.MANUAL);
+    var row = new RepositoryAiTranslateRecommendation(7L);
+    row.configure(Mode.AUTO, null, null);
+    when(recommendationRepository.findById(7L)).thenReturn(Optional.of(row));
+    when(recommendations.assessOnFirstUse(7L))
+        .thenAnswer(
+            invocation -> {
+              row.setRecommendation("TARGET_ONLY_DOCUMENT_V1", "ASSET");
+              return row;
+            });
+
+    var expected = new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_DOCUMENT_V1", "ASSET");
+    assertEquals(expected, service.resolveModes(service.getConfig(), repo, null, null));
+    verify(recommendations).assessOnFirstUse(7L);
+  }
+
+  @Test
+  public void inheritedHintUsesGlobalPairUntilAssessmentIsConfident() {
+    var repo = addRepository(7L);
+    var row = new RepositoryAiTranslateRecommendation(7L);
+    when(recommendationRepository.findById(7L)).thenReturn(Optional.of(row));
+    entity.setDefaultRecommendationMode(Mode.AUTO_WITH_HINT);
+    entity.setRelatedStringsType("USAGES");
+    var config = service.getConfig();
+    row.setRecommendation("TARGET_ONLY_DOCUMENT_V1", "ASSET");
+
+    assertEquals(
+        new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_DOCUMENT_V1", "ASSET"),
+        service.resolveModes(config, repo, null, null));
+    row.recordInconclusive();
+    assertEquals(
+        new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_NEW", "USAGES"),
+        service.resolveModes(config, repo, null, null));
+    row.configure(Mode.AUTO_WITH_HINT, "TARGET_ONLY_DOCUMENT_V1", "NONE");
+    assertEquals(
+        new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_DOCUMENT_V1", "NONE"),
+        service.resolveModes(config, repo, null, null));
+    verifyNoInteractions(recommendations);
+  }
+
+  @Test
+  public void inheritedManualRespectsExistingRepositoryContextAndExplicitCommandOverrides() {
+    var repo = addRepository(7L);
+    entity.setDefaultRecommendationMode(Mode.MANUAL);
+    entity.setRelatedStringsType("ASSET");
+    entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"NONE\"}");
+    var config = service.getConfig();
+
+    assertEquals(
+        new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_NEW", "NONE"),
+        service.resolveModes(config, repo, null, null));
+    assertEquals(
+        new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_DOCUMENT_V1", "NONE"),
+        service.resolveModes(config, repo, "TARGET_ONLY_DOCUMENT_V1", null));
+    assertEquals(
+        new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_NEW", "ID_PREFIX"),
+        service.resolveModes(config, repo, null, "ID_PREFIX"));
+    verifyNoInteractions(recommendations);
+  }
+
+  @Test
   public void normalizesLocaleTagsAndKeepsRepositoryScopesSeparate() {
     addRepository(7L);
     addRepository(8L);
@@ -400,11 +487,11 @@ public class AiTranslateAutomationConfigServiceTest {
   private AiTranslateAutomationConfigService.Config config(
       Map<Long, List<String>> localeExclusions) {
     return new AiTranslateAutomationConfigService.Config(
-        true, List.of(), List.of(), 100, null, localeExclusions, null, null, null, null);
+        true, List.of(), List.of(), 100, null, localeExclusions, null, null, null, null, null);
   }
 
   private AiTranslateAutomationConfigService.Config contextConfig(Map<Long, String> contextModes) {
     return new AiTranslateAutomationConfigService.Config(
-        true, List.of(), List.of(), 100, null, Map.of(), contextModes, null, null, null);
+        true, List.of(), List.of(), 100, null, Map.of(), contextModes, null, null, null, null);
   }
 }

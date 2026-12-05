@@ -77,10 +77,10 @@ describe('AiTranslatePage related strings', () => {
     [
       'AUTO_WITH_HINT',
       'INCONCLUSIVE',
-      'The last check found no clear recommendation. The repository’s hint applies',
+      'The last check found no clear recommendation. The configured hint applies',
     ],
     ['AUTO', 'CONFIDENT', 'The last check found a clear recommendation.'],
-    ['MANUAL', null, 'Manual mode uses the repository’s saved settings'],
+    ['MANUAL', null, 'Manual mode uses'],
   ])(
     'shows the effective pair for %s after assessment %s',
     async (recommendationMode, recommendationStatus, status) => {

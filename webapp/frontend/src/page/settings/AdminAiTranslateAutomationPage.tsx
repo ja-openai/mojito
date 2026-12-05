@@ -27,7 +27,11 @@ import { useRepositories } from '../../hooks/useRepositories';
 import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
-import { TARGET_TRANSLATION_MODES, translationPromptHelp } from '../ai-translate/translation-modes';
+import {
+  REPOSITORY_TRANSLATION_MODES,
+  TARGET_TRANSLATION_MODES,
+  translationPromptHelp,
+} from '../ai-translate/translation-modes';
 import { AiTranslateRepositoryLocalesField } from './AiTranslateRepositoryLocalesField';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 import { TRANSLATION_CONTEXT_OPTIONS } from './translation-context-options';
@@ -38,6 +42,12 @@ const CRON_PRESETS = [
   { label: 'Every 15 min', value: '0 */15 * * * ?' },
   { label: 'Hourly', value: '0 0 * * * ?' },
 ];
+
+const GLOBAL_TRANSLATION_FIELDS = {
+  AUTO: ['Fallback translation prompt', 'Fallback related strings'],
+  AUTO_WITH_HINT: ['Preferred translation prompt', 'Preferred related strings'],
+  MANUAL: ['Translation prompt', 'Related strings'],
+} as const;
 
 const RECENT_RUN_LIMIT_PRESETS = [20, 50, 100];
 const DEFAULT_RECENT_RUN_LIMIT = 20;
@@ -74,7 +84,12 @@ export function AdminAiTranslateAutomationPage() {
     enabled: isAdmin,
   });
   const saved = automationConfigQuery.data;
+  const defaultMode = draft.defaultRecommendationMode ?? saved?.defaultRecommendationMode;
+  const defaultModeChanged =
+    draft.defaultRecommendationMode !== undefined &&
+    draft.defaultRecommendationMode !== saved?.defaultRecommendationMode;
   const savedTranslateType = saved?.translateType ?? 'TARGET_ONLY_NEW';
+  const [promptLabel, contextLabel] = GLOBAL_TRANSLATION_FIELDS[defaultMode ?? 'AUTO'];
   const savedContext = saved?.relatedStringsType ?? null;
   const translateTypeChanged =
     draft.translateType !== undefined && draft.translateType !== savedTranslateType;
@@ -121,8 +136,13 @@ export function AdminAiTranslateAutomationPage() {
     mutationFn: updateAiTranslateAutomationConfig,
     onSuccess: async (nextConfig, update) => {
       queryClient.setQueryData(['ai-translate-automation-config'], nextConfig);
-      if (update.translateType !== undefined || update.relatedStringsType !== undefined) {
+      if (
+        update.defaultRecommendationMode !== undefined ||
+        update.translateType !== undefined ||
+        update.relatedStringsType !== undefined
+      ) {
         void queryClient.invalidateQueries({ queryKey: ['repository-translation-context'] });
+        void queryClient.invalidateQueries({ queryKey: ['ai-translate-repository-defaults'] });
       }
       await queryClient.invalidateQueries({ queryKey: ['ai-translate-automation-config'] });
       setDraft({});
@@ -173,6 +193,7 @@ export function AdminAiTranslateAutomationPage() {
       return false;
     }
     if (
+      defaultModeChanged ||
       recommendationsChanged ||
       translateTypeChanged ||
       contextChanged ||
@@ -243,6 +264,7 @@ export function AdminAiTranslateAutomationPage() {
       return;
     }
     saveAutomationMutation.mutate({
+      ...(defaultModeChanged && { defaultRecommendationMode: draft.defaultRecommendationMode }),
       ...(recommendationsChanged && { recommendationsEnabled: draft.recommendationsEnabled }),
       ...(translateTypeChanged && { translateType: draft.translateType }),
       ...(contextChanged && { relatedStringsType: draft.relatedStringsType }),
@@ -269,24 +291,34 @@ export function AdminAiTranslateAutomationPage() {
         <details className="settings-card" open>
           <summary className="settings-card__summary">Global translation settings</summary>
           <div className="settings-card">
-            <div className="settings-field" role="group" aria-labelledby="default-repository-mode">
-              <div className="settings-field__label" id="default-repository-mode">
-                Default repository mode
+            {saved?.defaultRecommendationMode && (
+              <div className="settings-field">
+                <div className="settings-field__label">Default repository mode</div>
+                <SingleSelectDropdown
+                  label="Default repository mode"
+                  options={REPOSITORY_TRANSLATION_MODES}
+                  value={defaultMode ?? null}
+                  onChange={(next) => next && edit({ defaultRecommendationMode: next })}
+                  searchable={false}
+                  disabled={automationConfigQuery.isError || saveAutomationMutation.isPending}
+                />
+                <p className="settings-hint">
+                  {
+                    REPOSITORY_TRANSLATION_MODES.find((option) => option.value === defaultMode)
+                      ?.helper
+                  }{' '}
+                  Choose a different mode for a repository in{' '}
+                  <Link className="settings-table__link" to="/settings/system/repositories">
+                    Repository settings
+                  </Link>
+                  .
+                </p>
               </div>
-              <strong>Auto</strong>
-              <p className="settings-hint">
-                On first use, Mojito checks the source strings to choose a prompt and related
-                strings. Auto uses the fallbacks below until it has a confident recommendation.
-              </p>
-              <p className="settings-hint">
-                Choose Auto, Auto with a hint, or Manual for a repository in{' '}
-                <Link to="/settings/system/repositories">Repository settings</Link>.
-              </p>
-            </div>
+            )}
             <div className="settings-field">
-              <div className="settings-field__label">Fallback translation prompt</div>
+              <div className="settings-field__label">{promptLabel}</div>
               <SingleSelectDropdown
-                label="Fallback translation prompt"
+                label={promptLabel}
                 options={TARGET_TRANSLATION_MODES}
                 value={draft.translateType ?? savedTranslateType}
                 onChange={(value) => edit({ translateType: value ?? undefined })}
@@ -302,9 +334,9 @@ export function AdminAiTranslateAutomationPage() {
               </div>
             </div>
             <div className="settings-field">
-              <div className="settings-field__label">Fallback related strings</div>
+              <div className="settings-field__label">{contextLabel}</div>
               <SingleSelectDropdown
-                label="Fallback related strings"
+                label={contextLabel}
                 options={TRANSLATION_CONTEXT_OPTIONS}
                 value={draft.relatedStringsType ?? savedContext}
                 onChange={(value) => edit({ relatedStringsType: value ?? undefined })}

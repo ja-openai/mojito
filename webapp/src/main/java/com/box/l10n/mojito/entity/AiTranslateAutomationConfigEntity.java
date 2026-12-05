@@ -1,7 +1,10 @@
 package com.box.l10n.mojito.entity;
 
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
@@ -18,6 +21,19 @@ public class AiTranslateAutomationConfigEntity extends AuditableEntity {
   @ColumnDefault("false")
   @Column(name = "recommendations_enabled", nullable = false)
   private boolean recommendationsEnabled;
+
+  @Enumerated(EnumType.STRING)
+  @ColumnDefault("'AUTO'")
+  @Column(name = "default_recommendation_mode", nullable = false, length = 32)
+  private Mode defaultRecommendationMode = Mode.AUTO;
+
+  public Mode getDefaultRecommendationMode() {
+    return defaultRecommendationMode;
+  }
+
+  public void setDefaultRecommendationMode(Mode defaultRecommendationMode) {
+    this.defaultRecommendationMode = defaultRecommendationMode;
+  }
 
   public boolean isRecommendationsEnabled() {
     return recommendationsEnabled;

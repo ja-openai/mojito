@@ -184,7 +184,7 @@ public class RepositoryWS {
               request.configuredTranslateType(),
               request.configuredRelatedStringsType());
       if (preference != null
-          && preference.recommendationMode() != Mode.AUTO
+          && preference.recommendationMode().hasConfiguredPair()
           && !servletRequest.isUserInRole("ADMIN")) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
             .body("Administrator access is required to configure AI translation.");

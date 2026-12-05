@@ -38,7 +38,9 @@ public class RepositoryTranslationContextWS {
       String recommendedTranslateType,
       String recommendedRelatedStringsType,
       String effectiveTranslateType,
-      String effectiveRelatedStringsType) {
+      String effectiveRelatedStringsType,
+      Mode defaultRecommendationMode,
+      Mode effectiveRecommendationMode) {
     RepositoryTranslationContext(RepositoryContext context) {
       this(
           context.overrideMode(),
@@ -50,7 +52,9 @@ public class RepositoryTranslationContextWS {
           context.recommendedTranslateType(),
           context.recommendedRelatedStringsType(),
           context.effectiveTranslateType(),
-          context.effectiveRelatedStringsType());
+          context.effectiveRelatedStringsType(),
+          context.defaultRecommendationMode(),
+          context.effectiveRecommendationMode());
     }
   }
 

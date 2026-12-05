@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 public class RepositoryTranslationContextWSTest {
   private static final String DEFAULT_CONTEXT =
       """
-      {"overrideMode":null,"defaultMode":"ASSET","recommendationMode":"AUTO","configuredTranslateType":null,"configuredRelatedStringsType":null,
+      {"overrideMode":null,"defaultMode":"ASSET","recommendationMode":"INHERIT","defaultRecommendationMode":"AUTO","effectiveRecommendationMode":"AUTO","configuredTranslateType":null,"configuredRelatedStringsType":null,
        "recommendationStatus":null,"effectiveTranslateType":"TARGET_ONLY_NEW","effectiveRelatedStringsType":"ASSET",
        "recommendedTranslateType":null,"recommendedRelatedStringsType":null}
       """;
@@ -102,6 +102,26 @@ public class RepositoryTranslationContextWSTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.effectiveTranslateType").value("TARGET_ONLY_DOCUMENT_V1"))
         .andExpect(jsonPath("$.effectiveRelatedStringsType").value("ID_PREFIX"));
+  }
+
+  @Test
+  public void resettingExplicitAutoImmediatelyUsesTheGlobalManualPair() throws Exception {
+    config.setDefaultRecommendationMode(RepositoryAiTranslateRecommendation.Mode.MANUAL);
+    var row = new RepositoryAiTranslateRecommendation(7L);
+    row.setRecommendation("TARGET_ONLY_DOCUMENT_V1", "ASSET");
+    when(recommendations.findById(7L)).thenReturn(Optional.of(row));
+    when(recommendations.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+    update("{\"overrideMode\":null,\"recommendationMode\":\"AUTO\"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.effectiveRecommendationMode").value("AUTO"))
+        .andExpect(jsonPath("$.effectiveRelatedStringsType").value("ASSET"));
+    update("{\"overrideMode\":null,\"recommendationMode\":\"INHERIT\"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.recommendationMode").value("INHERIT"))
+        .andExpect(jsonPath("$.defaultRecommendationMode").value("MANUAL"))
+        .andExpect(jsonPath("$.effectiveRecommendationMode").value("MANUAL"))
+        .andExpect(jsonPath("$.effectiveRelatedStringsType").value("USAGES"));
   }
 
   @Test

@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 
 import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
 import com.box.l10n.mojito.json.ObjectMapper;
 import java.util.Map;
 import java.util.UUID;
@@ -120,11 +121,13 @@ public class AiTranslateAutomationContextPersistenceTest {
         assertNull(config.getTranslateType());
         assertEquals("USAGES", config.getRelatedStringsType());
         assertFalse(config.isRecommendationsEnabled());
+        assertEquals(Mode.AUTO, config.getDefaultRecommendationMode());
         assertEquals("[7,8]", config.getRepositoryIdsJson());
         assertEquals("{\"7\":[\"fr\"]}", config.getExcludedLocaleTagsByRepositoryIdJson());
         assertEquals(25, config.getSourceTextMaxCountPerLocale());
         config.setRelatedStringsTypeByRepositoryIdJson(contextJson);
         config.setTranslateType("TARGET_ONLY_DOCUMENT_V1");
+        config.setDefaultRecommendationMode(Mode.MANUAL);
         entityManager.getTransaction().commit();
       }
       assertEquals(
@@ -139,6 +142,7 @@ public class AiTranslateAutomationContextPersistenceTest {
       }
       assertEquals(contextJson, detached.getRelatedStringsTypeByRepositoryIdJson());
       assertEquals("TARGET_ONLY_DOCUMENT_V1", detached.getTranslateType());
+      assertEquals(Mode.MANUAL, detached.getDefaultRecommendationMode());
       assertEquals("{\"7\":[\"fr\"]}", detached.getExcludedLocaleTagsByRepositoryIdJson());
 
       try (var entityManager = entityManagerFactory.createEntityManager()) {

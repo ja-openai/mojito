@@ -47,6 +47,7 @@ const automationSettings = {
 };
 const config: ApiAiTranslateAutomationConfig = {
   ...automationSettings,
+  defaultRecommendationMode: 'AUTO',
   recommendationsEnabled: false,
   relatedStringsType: 'ASSET',
 };
@@ -98,7 +99,7 @@ describe('AdminAiTranslateAutomationPage', () => {
       relatedStringsTypeByRepositoryId: { '1': 'ASSET' },
     });
     renderPage();
-    expect(screen.getByRole('link', { name: 'Repository settings' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Repository settings' })).toHaveAttribute(
       'href',
       '/settings/system/repositories',
     );
@@ -269,11 +270,8 @@ describe('AdminAiTranslateAutomationPage', () => {
     });
     await waitFor(() => expect(check).toBeEnabled());
     expect(check).not.toBeChecked();
-    const defaultMode = within(screen.getByRole('group', { name: 'Default repository mode' }));
-    expect(defaultMode.getByText('Auto')).toBeVisible();
-    expect(defaultMode.getByRole('link', { name: 'Repository settings' })).toHaveAttribute(
-      'href',
-      '/settings/system/repositories',
+    expect(screen.getByRole('button', { name: 'Default repository mode' })).toHaveTextContent(
+      'Auto',
     );
     expect(check).toHaveAccessibleDescription(/First-use checks also run when this is off/);
     fireEvent.click(check);
@@ -315,6 +313,48 @@ describe('AdminAiTranslateAutomationPage', () => {
       expect.objectContaining({ recommendationsEnabled: false }),
       expect.anything(),
     );
+  });
+
+  it('hides the mode selector when the server lacks a configurable default', async () => {
+    mocks.fetchAiTranslateAutomationConfig.mockResolvedValue({
+      ...config,
+      defaultRecommendationMode: undefined,
+    });
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Fallback translation prompt' })).toBeEnabled(),
+    );
+    expect(screen.queryByRole('button', { name: 'Default repository mode' })).toBeNull();
+  });
+
+  it('saves the global mode independently of daily checks and shows its meaning after reload', async () => {
+    const page = renderPage();
+    const mode = await screen.findByRole('button', { name: 'Default repository mode' });
+    await waitFor(() => expect(mode).toBeEnabled());
+    fireEvent.click(mode);
+    fireEvent.click(
+      within(screen.getByRole('menu')).getByRole('button', { name: /^Auto with a hint/ }),
+    );
+    expect(screen.getByRole('button', { name: 'Preferred translation prompt' })).toBeVisible();
+    fireEvent.click(mode);
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('button', { name: /^Manual/ }));
+    expect(screen.getByRole('button', { name: 'Related strings' })).toHaveTextContent('Same asset');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Settings saved.');
+    expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
+      { ...automationSettings, defaultRecommendationMode: 'MANUAL' },
+      expect.anything(),
+    );
+    page.unmount();
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Default repository mode' })).toHaveTextContent(
+        'Manual',
+      ),
+    );
+    expect(
+      screen.getByRole('checkbox', { name: 'Check repository translation modes daily' }),
+    ).not.toBeChecked();
   });
 
   it('saves the document default and can switch future runs back to text units', async () => {

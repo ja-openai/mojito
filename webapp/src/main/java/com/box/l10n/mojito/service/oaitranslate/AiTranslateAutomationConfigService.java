@@ -63,29 +63,34 @@ public class AiTranslateAutomationConfigService {
       Map<Long, String> relatedStringsTypeByRepositoryId,
       String translateType,
       String relatedStringsType,
-      Boolean recommendationsEnabled) {}
+      Boolean recommendationsEnabled,
+      Mode defaultRecommendationMode) {}
 
   public record Modes(String translateType, String relatedStringsType) {}
 
   private static Modes repositoryModes(
       RepositoryAiTranslateRecommendation row,
+      Mode globalMode,
       String globalPrompt,
       String globalContext,
       String legacyContext) {
-    if (row != null) {
-      if (row.getMode() == Mode.MANUAL
-          || (row.getMode() == Mode.AUTO_WITH_HINT && row.getStatus() != Status.CONFIDENT)) {
-        return new Modes(row.getConfiguredTranslateType(), row.getConfiguredRelatedStringsType());
-      }
-      if (row.getTranslateType() != null) {
-        globalPrompt = row.getTranslateType();
-        globalContext = row.getRelatedStringsType();
-      }
+    Mode localMode = row == null ? Mode.INHERIT : row.getMode();
+    Mode mode = RepositoryAiTranslateRecommendation.effectiveMode(row, globalMode);
+    boolean useConfigured =
+        mode == Mode.MANUAL
+            || (mode == Mode.AUTO_WITH_HINT
+                && (row == null || row.getStatus() != Status.CONFIDENT));
+
+    if (useConfigured && localMode.hasConfiguredPair()) {
+      return new Modes(row.getConfiguredTranslateType(), row.getConfiguredRelatedStringsType());
     }
-    if (legacyContext != null && (row == null || row.getMode() == Mode.AUTO)) {
-      return new Modes(globalPrompt, legacyContext);
+    if (!useConfigured && row != null && row.getTranslateType() != null) {
+      globalPrompt = row.getTranslateType();
+      globalContext = row.getRelatedStringsType();
     }
-    return new Modes(globalPrompt, globalContext);
+    return new Modes(
+        globalPrompt,
+        legacyContext != null && !localMode.hasConfiguredPair() ? legacyContext : globalContext);
   }
 
   /**
@@ -131,15 +136,24 @@ public class AiTranslateAutomationConfigService {
         id == null || config.relatedStringsTypeByRepositoryId() == null
             ? null
             : config.relatedStringsTypeByRepositoryId().get(id);
-    boolean hasLegacyContext = legacyContext != null && (row == null || row.getMode() == Mode.AUTO);
+    boolean hasLegacyContext =
+        legacyContext != null && (row == null || !row.getMode().hasConfiguredPair());
     boolean needsDefault = prompt == null || (context == null && !hasLegacyContext);
     if (needsDefault
         && id != null
-        && (row == null || (row.getMode() != Mode.MANUAL && row.getStatus() == null))) {
+        && RepositoryAiTranslateRecommendation.effectiveMode(
+                row, config.defaultRecommendationMode())
+            != Mode.MANUAL
+        && (row == null || row.getStatus() == null)) {
       row = aiTranslateRecommendationService.assessOnFirstUse(id);
     }
     var defaults =
-        repositoryModes(row, config.translateType(), config.relatedStringsType(), legacyContext);
+        repositoryModes(
+            row,
+            config.defaultRecommendationMode(),
+            config.translateType(),
+            config.relatedStringsType(),
+            legacyContext);
     return new Modes(
         prompt == null ? defaults.translateType() : prompt,
         context == null ? defaults.relatedStringsType() : context);
@@ -160,7 +174,8 @@ public class AiTranslateAutomationConfigService {
         decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson()),
         Objects.requireNonNullElse(entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE),
         entity.getRelatedStringsType(),
-        entity.isRecommendationsEnabled());
+        entity.isRecommendationsEnabled(),
+        entity.getDefaultRecommendationMode());
   }
 
   /** Explicit requests, including NONE, take precedence over saved repository defaults. */
@@ -186,10 +201,10 @@ public class AiTranslateAutomationConfigService {
     public RecommendationPreference {
       if (recommendationMode == null)
         throw new IllegalArgumentException("A recommendation mode is required");
-      if (recommendationMode == Mode.AUTO) {
+      if (!recommendationMode.hasConfiguredPair()) {
         if (configuredTranslateType != null || configuredRelatedStringsType != null)
           throw new IllegalArgumentException(
-              "Auto does not take a configured translation prompt or context");
+              "Choose a prompt and context only for Auto with a hint or Manual");
       } else {
         if (configuredTranslateType == null
             || configuredRelatedStringsType == null
@@ -225,7 +240,9 @@ public class AiTranslateAutomationConfigService {
       String recommendedTranslateType,
       String recommendedRelatedStringsType,
       String effectiveTranslateType,
-      String effectiveRelatedStringsType) {}
+      String effectiveRelatedStringsType,
+      Mode defaultRecommendationMode,
+      Mode effectiveRecommendationMode) {}
 
   private RepositoryContext repositoryContext(
       AiTranslateAutomationConfigEntity entity,
@@ -234,21 +251,25 @@ public class AiTranslateAutomationConfigService {
     var effective =
         repositoryModes(
             row,
+            entity.getDefaultRecommendationMode(),
             Objects.requireNonNullElse(
                 entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE),
             entity.getRelatedStringsType(),
             legacyContext);
     return new RepositoryContext(
-        row == null || row.getMode() == Mode.AUTO ? legacyContext : null,
+        row == null || !row.getMode().hasConfiguredPair() ? legacyContext : null,
         entity.getRelatedStringsType(),
-        row == null ? Mode.AUTO : row.getMode(),
+        row == null ? Mode.INHERIT : row.getMode(),
         row == null ? null : row.getConfiguredTranslateType(),
         row == null ? null : row.getConfiguredRelatedStringsType(),
         row == null ? null : row.getStatus(),
         row == null ? null : row.getTranslateType(),
         row == null ? null : row.getRelatedStringsType(),
         effective.translateType(),
-        effective.relatedStringsType());
+        effective.relatedStringsType(),
+        entity.getDefaultRecommendationMode(),
+        RepositoryAiTranslateRecommendation.effectiveMode(
+            row, entity.getDefaultRecommendationMode()));
   }
 
   public RepositoryContext getRepositoryContext(long repositoryId)
@@ -267,7 +288,7 @@ public class AiTranslateAutomationConfigService {
       long repositoryId, RecommendationPreference preference) {
     var row = repositoryAiTranslateRecommendationRepository.findById(repositoryId).orElse(null);
     if (row == null) {
-      if (preference.recommendationMode() == Mode.AUTO) return null;
+      if (preference.recommendationMode() == Mode.INHERIT) return null;
       row = new RepositoryAiTranslateRecommendation(repositoryId);
     }
     row.configure(
@@ -286,16 +307,13 @@ public class AiTranslateAutomationConfigService {
         overrideMode == null
             ? null
             : AiTranslateRelatedStringsProvider.Type.fromString(overrideMode.trim()).name();
-    if (mode != null && preference != null && preference.recommendationMode() != Mode.AUTO) {
-      throw new IllegalArgumentException("A separate repository context override requires Auto");
-    }
     var row =
         preference == null
             ? repositoryAiTranslateRecommendationRepository.findById(repositoryId).orElse(null)
             : saveRepositoryRecommendationPreference(repositoryId, preference);
-    if (mode != null && row != null && row.getMode() != Mode.AUTO) {
+    if (mode != null && row != null && row.getMode().hasConfiguredPair()) {
       throw new IllegalArgumentException(
-          "Switch to Auto before setting a separate repository context override");
+          "A separate repository context override requires Auto or Inherit");
     }
     AiTranslateAutomationConfigEntity entity = getSettingsRow();
     Map<Long, String> overrides =
@@ -330,6 +348,9 @@ public class AiTranslateAutomationConfigService {
 
   @Transactional
   public Config updateConfig(Config config) {
+    if (config.defaultRecommendationMode() == Mode.INHERIT) {
+      throw new IllegalArgumentException("The global translation mode cannot inherit");
+    }
     AiTranslateAutomationConfigEntity entity = getSettingsRow();
 
     List<Long> normalizedRepositoryIds = normalizeRepositoryIds(config.repositoryIds());
@@ -359,6 +380,9 @@ public class AiTranslateAutomationConfigService {
           AiTranslateRelatedStringsProvider.Type.fromString(config.relatedStringsType().trim())
               .name());
     }
+    if (config.defaultRecommendationMode() != null) {
+      entity.setDefaultRecommendationMode(config.defaultRecommendationMode());
+    }
     if (config.recommendationsEnabled() != null) {
       entity.setRecommendationsEnabled(config.recommendationsEnabled());
     }
@@ -385,7 +409,8 @@ public class AiTranslateAutomationConfigService {
         normalizedRelatedStringsTypes,
         Objects.requireNonNullElse(entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE),
         entity.getRelatedStringsType(),
-        entity.isRecommendationsEnabled());
+        entity.isRecommendationsEnabled(),
+        entity.getDefaultRecommendationMode());
   }
 
   private Map<Long, String> decodeRelatedStringsTypes(String json) {

@@ -2,6 +2,7 @@ package com.box.l10n.mojito.service.oaitranslate;
 
 import static com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode.AUTO;
 import static com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode.AUTO_WITH_HINT;
+import static com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode.INHERIT;
 import static com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode.MANUAL;
 import static com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Status.CONFIDENT;
 import static com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Status.INCONCLUSIVE;
@@ -11,8 +12,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
 import com.box.l10n.mojito.service.asset.VirtualAsset;
 import com.box.l10n.mojito.service.asset.VirtualAssetService;
 import com.box.l10n.mojito.service.asset.VirtualAssetTextUnit;
@@ -118,10 +122,11 @@ public class AiTranslateRecommendationPersistenceTest extends ServiceTestBase {
     assertThat(aiTranslateRecommendationService.saveInconclusive(id)).isFalse();
     assertThat(aiTranslateRecommendationService.saveRecommendation(id, text, usages)).isTrue();
     var stale = repositoryAiTranslateRecommendationRepository.findById(id).orElseThrow();
+    assertThat(stale.getMode()).isEqualTo(INHERIT);
     aiTranslateAutomationConfigService.updateRepositoryContextOverride(id, "ID_PREFIX", null);
     var manual = new RecommendationPreference(MANUAL, "TARGET_ONLY_DOCUMENT_V1", "NONE");
     aiTranslateAutomationConfigService.updateRepositoryContextOverride(id, null, manual);
-    assertThat(aiTranslateRecommendationService.findManualRepositoryIds()).contains(id);
+    assertThat(aiTranslateRecommendationService.findDailyRepositoryIds()).doesNotContain(id);
     assertThat(aiTranslateRecommendationService.saveRecommendation(id, text, usages)).isFalse();
     assertThat(aiTranslateRecommendationService.saveInconclusive(id)).isFalse();
     stale.setRecommendation("TARGET_ONLY_DOCUMENT_V1", "ASSET");
@@ -214,6 +219,97 @@ public class AiTranslateRecommendationPersistenceTest extends ServiceTestBase {
   private void setEnabled(boolean enabled) {
     var config = aiTranslateAutomationConfigRepository.findFirstByOrderByIdAsc();
     config.setRecommendationsEnabled(enabled);
+    aiTranslateAutomationConfigRepository.save(config);
+  }
+
+  @Test
+  public void dailyAndFirstUseHonorInheritedAndExplicitPolicies() throws Exception {
+    long missing =
+        repositoryService.createRepository(testIdWatcher.getEntityName("missing")).getId();
+    long inherited = repositoryWithMode(INHERIT);
+    long automatic = repositoryWithMode(AUTO);
+    long hinted = repositoryWithMode(AUTO_WITH_HINT);
+    long manual = repositoryWithMode(MANUAL);
+    var classifier = mock(RepositoryAiTranslationClassifier.class);
+    var service =
+        new AiTranslateRecommendationService(
+            aiTranslateAutomationConfigRepository,
+            repositoryAiTranslateRecommendationRepository,
+            classifier,
+            transactionTemplate);
+    var original = aiTranslateAutomationConfigRepository.findFirstByOrderByIdAsc();
+    try {
+      setDailyPolicy(true, MANUAL);
+      assertThat(service.findDailyRepositoryIds())
+          .contains(automatic, hinted)
+          .doesNotContain(missing, inherited, manual);
+      assertThat(service.assessOnFirstUse(missing)).isNull();
+      assertThat(service.assessOnFirstUse(inherited).getStatus()).isNull();
+      verifyNoInteractions(classifier);
+      assertThat(service.saveInconclusive(missing)).isFalse();
+      assertThat(service.saveInconclusive(inherited)).isFalse();
+      assertThat(service.saveInconclusive(automatic)).isTrue();
+      setDailyPolicy(false, MANUAL);
+      assertThat(service.findDailyRepositoryIds()).isEmpty();
+      when(classifier.classify(hinted)).thenReturn(new Assessment(20, Optional.empty()));
+      assertThat(service.assessOnFirstUse(hinted).getStatus()).isEqualTo(INCONCLUSIVE);
+
+      setDailyPolicy(true, AUTO_WITH_HINT);
+      assertThat(service.findDailyRepositoryIds())
+          .contains(missing, inherited, automatic, hinted)
+          .doesNotContain(manual);
+      when(classifier.classify(missing))
+          .thenAnswer(
+              invocation -> {
+                setDailyPolicy(true, MANUAL);
+                return new Assessment(20, Optional.empty());
+              });
+      assertThat(service.assessOnFirstUse(missing)).isNull();
+      assertThat(repositoryAiTranslateRecommendationRepository.findById(missing)).isEmpty();
+    } finally {
+      setDailyPolicy(original.isRecommendationsEnabled(), original.getDefaultRecommendationMode());
+    }
+  }
+
+  @Test
+  public void storesInheritedAndExplicitAutoModesInRevisionHistory() throws Exception {
+    long id = repositoryWithMode(INHERIT);
+    for (Mode mode : List.of(AUTO, INHERIT)) {
+      aiTranslateAutomationConfigService.saveRepositoryRecommendationPreference(
+          id, new RecommendationPreference(mode, null, null));
+      assertThat(aiTranslateAutomationConfigService.getRepositoryContext(id).recommendationMode())
+          .isEqualTo(mode);
+    }
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select recommendation_mode from repository_ai_translate_recommendation where repository_id = ?",
+                String.class,
+                id))
+        .isEqualTo("INHERIT");
+    assertThat(
+            jdbcTemplate.queryForList(
+                "select recommendation_mode from repository_ai_translate_recommendation_aud where repository_id = ? order by rev",
+                String.class,
+                id))
+        .containsExactly("INHERIT", "AUTO", "INHERIT");
+  }
+
+  private long repositoryWithMode(Mode mode) throws Exception {
+    long id = repositoryService.createRepository(testIdWatcher.getEntityName(mode.name())).getId();
+    var preference = new RepositoryAiTranslateRecommendation(id);
+    if (mode == AUTO_WITH_HINT || mode == MANUAL) {
+      preference.configure(mode, "TARGET_ONLY_NEW", "ID_PREFIX");
+    } else {
+      preference.configure(mode, null, null);
+    }
+    repositoryAiTranslateRecommendationRepository.save(preference);
+    return id;
+  }
+
+  private void setDailyPolicy(boolean enabled, Mode mode) {
+    var config = aiTranslateAutomationConfigRepository.findFirstByOrderByIdAsc();
+    config.setRecommendationsEnabled(enabled);
+    config.setDefaultRecommendationMode(mode);
     aiTranslateAutomationConfigRepository.save(config);
   }
 }

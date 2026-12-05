@@ -95,7 +95,7 @@ public class RepoCreateCommand extends RepoCommand {
 
   @Parameter(
       names = "--recommendation-mode",
-      description = "AI translation settings: AUTO, AUTO_WITH_HINT, or MANUAL")
+      description = "AI translation settings: INHERIT (default), AUTO, AUTO_WITH_HINT, or MANUAL")
   String recommendationMode;
 
   @Parameter(

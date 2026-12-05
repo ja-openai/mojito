@@ -1,5 +1,6 @@
 package com.box.l10n.mojito.rest.textunit;
 
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService.Config;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationCronSchedulerService;
@@ -73,7 +74,8 @@ public class AiTranslateAutomationWS {
         config.relatedStringsTypeByRepositoryId(),
         config.translateType(),
         config.relatedStringsType(),
-        config.recommendationsEnabled());
+        config.recommendationsEnabled(),
+        config.defaultRecommendationMode());
   }
 
   @RequestMapping(method = RequestMethod.POST, value = "/api/ai-translate/automation/run")
@@ -173,7 +175,8 @@ public class AiTranslateAutomationWS {
       Map<Long, String> relatedStringsTypeByRepositoryId,
       String translateType,
       String relatedStringsType,
-      Boolean recommendationsEnabled) {
+      Boolean recommendationsEnabled,
+      Mode defaultRecommendationMode) {
     Config settings() {
       return new Config(
           enabled,
@@ -185,7 +188,8 @@ public class AiTranslateAutomationWS {
           relatedStringsTypeByRepositoryId,
           translateType,
           relatedStringsType,
-          recommendationsEnabled);
+          recommendationsEnabled,
+          defaultRecommendationMode);
     }
   }
 

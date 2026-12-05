@@ -1,13 +1,13 @@
 import { isTransientHttpError, poll } from '../utils/poller';
-import type { RepositoryTranslationContext } from './repository-settings';
+import type {
+  RepositoryRecommendationMode,
+  RepositoryTranslationContext,
+} from './repository-settings';
 
 export type RepositoryTranslationDefaults = Pick<
   RepositoryTranslationContext,
-  | 'recommendationMode'
-  | 'recommendationStatus'
-  | 'effectiveTranslateType'
-  | 'effectiveRelatedStringsType'
->;
+  'recommendationStatus' | 'effectiveTranslateType' | 'effectiveRelatedStringsType'
+> & { recommendationMode: RepositoryRecommendationMode };
 
 export type AiTranslateRequest = {
   repositoryName: string;

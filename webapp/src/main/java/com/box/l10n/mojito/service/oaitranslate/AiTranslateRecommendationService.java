@@ -4,8 +4,8 @@ import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation;
 import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
 import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Status;
 import com.box.l10n.mojito.service.oaitranslate.RepositoryAiTranslationClassifier.Recommendation;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -34,14 +34,13 @@ public class AiTranslateRecommendationService {
         repositoryAiTranslateRecommendationRepository;
   }
 
-  public boolean recommendationsEnabled() {
-    return aiTranslateAutomationConfigRepository
-        .findFirstByOrderByIdAsc()
-        .isRecommendationsEnabled();
-  }
-
-  public Set<Long> findManualRepositoryIds() {
-    return repositoryAiTranslateRecommendationRepository.findRepositoryIdsByMode(Mode.MANUAL);
+  public List<Long> findDailyRepositoryIds() {
+    var policy = aiTranslateAutomationConfigRepository.findFirstPolicyByOrderByIdAsc();
+    if (!policy.isRecommendationsEnabled()) {
+      return List.of();
+    }
+    return repositoryAiTranslateRecommendationRepository.findDailyRepositoryIds(
+        policy.getDefaultRecommendationMode() != Mode.MANUAL);
   }
 
   public RepositoryAiTranslateRecommendation assessOnFirstUse(long repositoryId) {
@@ -84,7 +83,13 @@ public class AiTranslateRecommendationService {
   }
 
   private boolean hasDecision(RepositoryAiTranslateRecommendation row) {
-    return row != null && (row.getMode() == Mode.MANUAL || row.getStatus() != null);
+    if (row != null && row.getStatus() != null) {
+      return true;
+    }
+    var policy = aiTranslateAutomationConfigRepository.findFirstPolicyByOrderByIdAsc();
+    return RepositoryAiTranslateRecommendation.effectiveMode(
+            row, policy.getDefaultRecommendationMode())
+        == Mode.MANUAL;
   }
 
   @Transactional
@@ -99,14 +104,18 @@ public class AiTranslateRecommendationService {
   }
 
   private boolean saveDailyResult(long repositoryId, Optional<Recommendation> recommendation) {
-    if (!recommendationsEnabled()) {
+    var policy = aiTranslateAutomationConfigRepository.findFirstPolicyByOrderByIdAsc();
+    if (!policy.isRecommendationsEnabled()) {
       return false;
     }
     var row =
         repositoryAiTranslateRecommendationRepository
             .findById(repositoryId)
             .orElseGet(() -> new RepositoryAiTranslateRecommendation(repositoryId));
-    if (row.getMode() == Mode.MANUAL || !record(row, recommendation)) {
+    if (RepositoryAiTranslateRecommendation.effectiveMode(
+                row, policy.getDefaultRecommendationMode())
+            == Mode.MANUAL
+        || !record(row, recommendation)) {
       return false;
     }
     repositoryAiTranslateRecommendationRepository.save(row);

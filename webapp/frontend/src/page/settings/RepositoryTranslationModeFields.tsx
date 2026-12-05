@@ -1,5 +1,5 @@
 import type {
-  RepositoryRecommendationMode,
+  RepositoryModeSelection,
   RepositoryTranslationContext,
   RepositoryTranslationContextUpdate,
 } from '../../api/repository-settings';
@@ -8,6 +8,8 @@ import {
   type SingleSelectOption,
 } from '../../components/SingleSelectDropdown';
 import {
+  REPOSITORY_TRANSLATION_MODES,
+  repositoryTranslationModeLabel,
   TARGET_TRANSLATION_MODES,
   translationPromptHelp,
   translationPromptLabel,
@@ -17,26 +19,9 @@ import {
   translationContextLabel,
 } from './translation-context-options';
 
-const MODES: SingleSelectOption<RepositoryRecommendationMode>[] = [
-  {
-    value: 'AUTO',
-    label: 'Auto',
-    helper:
-      'Use the last confident recommendation. Until there is one, use the global translation settings.',
-  },
-  {
-    value: 'AUTO_WITH_HINT',
-    label: 'Auto with a hint',
-    helper:
-      'Use your chosen prompt and related strings unless the latest check finds a clear recommendation.',
-  },
-  {
-    value: 'MANUAL',
-    label: 'Manual',
-    helper:
-      'Always use your chosen prompt and related strings. The daily check skips this repository.',
-  },
-];
+function usesLocalPair(mode: RepositoryModeSelection) {
+  return mode === 'AUTO_WITH_HINT' || mode === 'MANUAL';
+}
 
 function lastCheck(settings: RepositoryTranslationContext) {
   if (settings.recommendationStatus === 'INCONCLUSIVE')
@@ -44,7 +29,7 @@ function lastCheck(settings: RepositoryTranslationContext) {
   if (settings.recommendedTranslateType && settings.recommendedRelatedStringsType) {
     return `Last recommendation: ${translationPromptLabel(settings.recommendedTranslateType)} with ${translationContextLabel(settings.recommendedRelatedStringsType)}.`;
   }
-  return 'No check yet. The first translation using repository defaults will check the source strings.';
+  return 'No assessment saved yet. The next translation using repository defaults will check the source strings.';
 }
 
 export function RepositoryTranslationModeFields({
@@ -58,18 +43,26 @@ export function RepositoryTranslationModeFields({
   disabled: boolean;
   onChange: (value: RepositoryTranslationContextUpdate) => void;
 }) {
-  const mode = MODES.find((item) => item.value === value?.recommendationMode);
-  function selectMode(next: RepositoryRecommendationMode | null) {
+  const options: SingleSelectOption<RepositoryModeSelection>[] = [...REPOSITORY_TRANSLATION_MODES];
+  if (saved?.defaultRecommendationMode) {
+    options.unshift({
+      value: 'INHERIT',
+      label: `Use global (${repositoryTranslationModeLabel(saved.defaultRecommendationMode)})`,
+      helper: 'Follow the global repository mode, including future changes.',
+    });
+  }
+  const mode = options.find((item) => item.value === value?.recommendationMode);
+  function selectMode(next: RepositoryModeSelection | null) {
     if (!next || !value || !saved || next === value.recommendationMode) return;
     onChange({
       recommendationMode: next,
-      overrideMode: null,
-      configuredTranslateType:
-        next === 'AUTO' ? null : (value.configuredTranslateType ?? saved.effectiveTranslateType),
-      configuredRelatedStringsType:
-        next === 'AUTO'
-          ? null
-          : (value.configuredRelatedStringsType ?? saved.effectiveRelatedStringsType),
+      overrideMode: usesLocalPair(next) ? null : value.overrideMode,
+      configuredTranslateType: usesLocalPair(next)
+        ? (value.configuredTranslateType ?? saved.effectiveTranslateType)
+        : null,
+      configuredRelatedStringsType: usesLocalPair(next)
+        ? (value.configuredRelatedStringsType ?? saved.effectiveRelatedStringsType)
+        : null,
     });
   }
   return (
@@ -78,7 +71,7 @@ export function RepositoryTranslationModeFields({
         <span className="settings-field__label">Mode selection</span>
         <SingleSelectDropdown
           label="Mode selection"
-          options={MODES}
+          options={options}
           value={mode?.value ?? null}
           onChange={selectMode}
           searchable={false}
@@ -86,7 +79,7 @@ export function RepositoryTranslationModeFields({
         />
         {mode && <p className="settings-hint">{mode.helper}</p>}
       </div>
-      {value && value.recommendationMode !== 'AUTO' && (
+      {value && usesLocalPair(value.recommendationMode) && (
         <>
           <div className="settings-field">
             <span className="settings-field__label">Translation prompt</span>
@@ -115,7 +108,7 @@ export function RepositoryTranslationModeFields({
           </div>
         </>
       )}
-      {value?.recommendationMode === 'AUTO' && value.overrideMode && (
+      {value && !usesLocalPair(value.recommendationMode) && value.overrideMode && (
         <div className="settings-field">
           <p className="settings-hint">
             Repository context override: {translationContextLabel(value.overrideMode)}.
@@ -136,7 +129,7 @@ export function RepositoryTranslationModeFields({
             Current settings: {translationPromptLabel(saved.effectiveTranslateType)} with{' '}
             {translationContextLabel(saved.effectiveRelatedStringsType)}.
           </p>
-          {value?.recommendationMode !== 'MANUAL' && (
+          {(saved.effectiveRecommendationMode ?? saved.recommendationMode) !== 'MANUAL' && (
             <p className="settings-hint">{lastCheck(saved)}</p>
           )}
         </>

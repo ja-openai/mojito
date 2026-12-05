@@ -166,6 +166,7 @@ public class AiTranslateAutomationSchedulerServiceTest {
             Map.of(1L, "ASSET", 2L, "ID_PREFIX", 4L, "NONE"),
             "TARGET_ONLY_DOCUMENT_V1",
             "ASSET",
+            null,
             null);
     when(aiTranslateAutomationConfigService.getConfig()).thenReturn(snapshot);
     when(repositoryRepository.findByDeletedFalseAndHiddenFalseOrderByNameAsc())
@@ -433,6 +434,7 @@ public class AiTranslateAutomationSchedulerServiceTest {
         null,
         AiTranslateDefaults.TRANSLATE_TYPE,
         "USAGES",
+        null,
         null);
   }
 

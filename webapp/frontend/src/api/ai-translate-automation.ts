@@ -1,6 +1,10 @@
-import type { RepositoryTranslationContextMode } from './repository-settings';
+import type {
+  RepositoryRecommendationMode,
+  RepositoryTranslationContextMode,
+} from './repository-settings';
 
 export type ApiAiTranslateAutomationConfig = {
+  defaultRecommendationMode?: RepositoryRecommendationMode;
   recommendationsEnabled: boolean;
   translateType?: string;
   relatedStringsType: RepositoryTranslationContextMode;
@@ -14,6 +18,7 @@ export type ApiAiTranslateAutomationConfig = {
 };
 
 export type ApiAiTranslateAutomationConfigUpdate = {
+  defaultRecommendationMode?: ApiAiTranslateAutomationConfig['defaultRecommendationMode'];
   recommendationsEnabled?: boolean;
   translateType?: string;
   relatedStringsType?: RepositoryTranslationContextMode;
