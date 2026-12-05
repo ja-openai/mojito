@@ -158,17 +158,21 @@ to inherit, or supply an array to replace the list. The original array PUT at
 
 ### AI translation context
 
-AI Translate uses `USAGES` for every repository by default. Configure repository overrides under
-**Settings → System → Repository settings → Translation context**. Select a repository, choose its
-mode and click **Save changes**. **Use server default** clears the override. The choice applies to the
-next request, including for repositories outside the automation scope.
+Choose the global **Default translation context** under **Settings → System → AI translation automation**.
+It controls which related strings accompany a translation and starts at **Shared usage paths within this asset** (`USAGES`).
+**Default translation mode** selects the prompt separately.
+
+Choose a repository override under **Settings → System → Repository settings → Translation context**.
+Select **No override (use global setting)** and save to follow the current global choice, including
+future changes. This applies to repositories outside the automation scope as well.
 
 Admins can read one repository's `overrideMode` and `defaultMode` with
 `GET /api/repositories/{id}/translation-context`. To disable context for a repository that currently
 inherits the default, send `{"overrideMode":"NONE"}` with `PUT` to the
 same URL. To restore inheritance, send `{"overrideMode":null}`.
 
-The choices are stored in the database as a JSON map in
+The global context is stored in `ai_translate_automation_config.related_strings_type` and exposed as
+`relatedStringsType` by the automation settings API. Repository overrides are stored as a JSON map in
 `ai_translate_automation_config.related_strings_type_by_repository_id_json`, keyed by repository ID.
 Migration `V130__AI_Translate_Repository_Context.sql` adds this nullable text column; existing rows
 start with no overrides. The admin-only `GET` and `PUT /api/ai-translate/automation` expose it as
@@ -179,7 +183,7 @@ Mojito initializes one automation settings row when the table is empty. Automati
 with a limit of 100 source strings per locale. Upgrades preserve the existing settings.
 
 An explicit request choice takes precedence over the saved repository choice. A repository
-without a saved choice uses `USAGES`.
+without an override uses the saved global context.
 An omitted, null, or blank `relatedStringsType` at `POST /api/proto-ai-translate` inherits the
 repository default. Explicit `NONE` disables related-string context even if the repository has an
 override. The AI Translate page starts with **Repository default**, and the CLI inherits it when

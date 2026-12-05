@@ -22,7 +22,7 @@ function describeSetting(
   if (value === undefined) return 'Not recorded';
   if (Array.isArray(value)) return value.join(', ') || 'None';
   if (value === null) {
-    if (field === 'contextMode') return 'Use server default';
+    if (field === 'contextMode') return 'No override (use global setting)';
     return field === 'generationExcludedLocaleTags'
       ? 'Use global exclusions'
       : 'Use global locales';

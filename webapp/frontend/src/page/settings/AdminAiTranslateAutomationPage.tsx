@@ -14,6 +14,7 @@ import {
   runAiTranslateAutomationNow,
   updateAiTranslateAutomationConfig,
 } from '../../api/ai-translate-automation';
+import type { RepositoryTranslationContextMode } from '../../api/repository-settings';
 import {
   buildAiTranslateAttemptDetailsUrl,
   buildAiTranslateAttemptPayloadUrl,
@@ -29,6 +30,7 @@ import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
 import { TARGET_TRANSLATION_MODES } from '../ai-translate/translation-modes';
 import { AiTranslateRepositoryLocalesField } from './AiTranslateRepositoryLocalesField';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
+import { TRANSLATION_CONTEXT_OPTIONS } from './translation-context-options';
 
 const CRON_PRESETS = [
   { label: 'Off', value: '' },
@@ -51,6 +53,7 @@ export function AdminAiTranslateAutomationPage() {
   const repositorySelectionOptions = useRepositorySelectionOptions(repositories ?? []);
   const [automationEnabledDraft, setAutomationEnabledDraft] = useState(false);
   const [translateTypeDraft, setTranslateTypeDraft] = useState<string | null>(null);
+  const [contextDraft, setContextDraft] = useState<RepositoryTranslationContextMode | null>(null);
   const [automationRepositoryModeDraft, setAutomationRepositoryModeDraft] =
     useState<AutomationRepositoryMode>('EXCLUDED');
   const [automationRepositoryIdsDraft, setAutomationRepositoryIdsDraft] = useState<number[]>([]);
@@ -77,6 +80,8 @@ export function AdminAiTranslateAutomationPage() {
   const savedTranslateType = automationConfigQuery.data?.translateType ?? 'TARGET_ONLY_NEW';
   const translateTypeChanged =
     translateTypeDraft !== null && translateTypeDraft !== savedTranslateType;
+  const savedContext = automationConfigQuery.data?.relatedStringsType ?? null;
+  const contextChanged = contextDraft !== null && contextDraft !== savedContext;
   const automationRunsQuery = useQuery<ApiAiTranslateAutomationRun[]>({
     queryKey: ['ai-translate-automation-runs', runHistoryRepositoryIds, runHistoryLimit],
     queryFn: () =>
@@ -102,11 +107,15 @@ export function AdminAiTranslateAutomationPage() {
 
   const saveAutomationMutation = useMutation({
     mutationFn: updateAiTranslateAutomationConfig,
-    onSuccess: async (nextConfig) => {
+    onSuccess: async (nextConfig, update) => {
       queryClient.setQueryData(['ai-translate-automation-config'], nextConfig);
+      if (update.relatedStringsType !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: ['repository-translation-context'] });
+      }
       await queryClient.invalidateQueries({ queryKey: ['ai-translate-automation-config'] });
       const nextRepositoryMode = getAutomationRepositoryMode(nextConfig);
       setTranslateTypeDraft(null);
+      setContextDraft(null);
       setAutomationEnabledDraft(nextConfig.enabled);
       setAutomationRepositoryModeDraft(nextRepositoryMode);
       setAutomationRepositoryIdsDraft(
@@ -138,6 +147,7 @@ export function AdminAiTranslateAutomationPage() {
     }
     const nextRepositoryMode = getAutomationRepositoryMode(config);
     setTranslateTypeDraft(null);
+    setContextDraft(null);
     setAutomationEnabledDraft(config.enabled);
     setAutomationRepositoryModeDraft(nextRepositoryMode);
     setAutomationRepositoryIdsDraft(nextRepositoryMode === 'INCLUDED' ? config.repositoryIds : []);
@@ -182,7 +192,7 @@ export function AdminAiTranslateAutomationPage() {
     if (!saved) {
       return false;
     }
-    if (translateTypeChanged || automationEnabledDraft !== saved.enabled) {
+    if (translateTypeChanged || contextChanged || automationEnabledDraft !== saved.enabled) {
       return true;
     }
     if (
@@ -222,6 +232,7 @@ export function AdminAiTranslateAutomationPage() {
   }, [
     automationConfigQuery.data,
     translateTypeChanged,
+    contextChanged,
     automationEnabledDraft,
     automationRepositoryModeDraft,
     automationRepositoryIdsDraft,
@@ -261,6 +272,7 @@ export function AdminAiTranslateAutomationPage() {
     }
     saveAutomationMutation.mutate({
       ...(translateTypeChanged && { translateType: translateTypeDraft }),
+      ...(contextChanged && { relatedStringsType: contextDraft }),
       enabled: automationEnabledDraft,
       repositoryIds:
         automationRepositoryModeDraft === 'INCLUDED' ? automationRepositoryIdsDraft : [],
@@ -440,13 +452,30 @@ export function AdminAiTranslateAutomationPage() {
               }
             />
             <div className="settings-hint">
-              Applies to new runs. A manual run can choose a different mode.
+              Choose the original text-unit prompt or the document-aware prompt for new runs. A
+              manual run can choose its own mode.
             </div>
           </div>
-          <p className="settings-hint">
-            Configure each repository’s translation context in{' '}
-            <Link to="/settings/system/repositories">Repository settings</Link>.
-          </p>
+          <div className="settings-field">
+            <div className="settings-field__label">Default translation context</div>
+            <SingleSelectDropdown
+              label="Default translation context"
+              options={TRANSLATION_CONTEXT_OPTIONS}
+              value={contextDraft ?? savedContext}
+              onChange={setContextDraft}
+              searchable={false}
+              disabled={
+                !automationConfigQuery.data ||
+                automationConfigQuery.isError ||
+                saveAutomationMutation.isPending
+              }
+            />
+            <div className="settings-hint">
+              Choose which other strings to send with manual and automated translations.
+              Repositories inherit this choice unless they have an override in{' '}
+              <Link to="/settings/system/repositories">Repository settings</Link>.
+            </div>
+          </div>
           <AiTranslateRepositoryLocalesField
             repositories={repositories ?? []}
             eligibleRepositoryIds={(repositories ?? [])

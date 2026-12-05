@@ -19,7 +19,6 @@ import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigRepository;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
-import com.box.l10n.mojito.service.oaitranslate.AiTranslateDefaults;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
@@ -106,7 +105,9 @@ public class AiTranslateWSTest {
     ws.aiTranslateService = mock(AiTranslateService.class);
     ws.repositoryRepository = mock(RepositoryRepository.class);
     ws.aiTranslateConfigurationProperties = new AiTranslateConfigurationProperties();
-    configureSavedContext(ws, Map.of()).setTranslateType("TARGET_ONLY_DOCUMENT_V1");
+    var config = configureSavedContext(ws, Map.of());
+    config.setTranslateType("TARGET_ONLY_DOCUMENT_V1");
+    config.setRelatedStringsType("ASSET");
     ws.aiTranslateRunService = mock(AiTranslateRunService.class);
     ws.auditorAwareImpl = mock(AuditorAwareImpl.class);
 
@@ -151,7 +152,8 @@ public class AiTranslateWSTest {
     ArgumentCaptor<AiTranslateService.AiTranslateInput> input =
         ArgumentCaptor.forClass(AiTranslateService.AiTranslateInput.class);
     verify(ws.aiTranslateService).aiTranslateAsync(input.capture());
-    assertEquals("USAGES", input.getValue().relatedStringsType());
+    assertEquals("ASSET", input.getValue().relatedStringsType());
+    assertEquals("ASSET", ws.getConfig().relatedStringsType());
 
     assertEquals("TARGET_ONLY_DOCUMENT_V1", input.getValue().translateType());
     assertEquals("TARGET_ONLY_DOCUMENT_V1", ws.getConfig().translateType());
@@ -163,7 +165,7 @@ public class AiTranslateWSTest {
             eq(pollableTask),
             eq("default-model"),
             eq("TARGET_ONLY_DOCUMENT_V1"),
-            eq(AiTranslateDefaults.RELATED_STRINGS_TYPE),
+            eq("ASSET"),
             eq(25));
   }
 

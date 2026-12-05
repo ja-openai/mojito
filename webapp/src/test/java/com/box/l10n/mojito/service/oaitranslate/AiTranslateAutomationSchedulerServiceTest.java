@@ -116,7 +116,8 @@ public class AiTranslateAutomationSchedulerServiceTest {
             "0 0 * * * ?",
             Map.of(),
             Map.of(1L, "ASSET", 2L, "ID_PREFIX", 4L, "NONE"),
-            "TARGET_ONLY_DOCUMENT_V1");
+            "TARGET_ONLY_DOCUMENT_V1",
+            "ASSET");
     when(aiTranslateAutomationConfigService.getConfig()).thenReturn(snapshot);
     when(repositoryRepository.findByDeletedFalseAndHiddenFalseOrderByNameAsc())
         .thenReturn(
@@ -135,7 +136,7 @@ public class AiTranslateAutomationSchedulerServiceTest {
     ArgumentCaptor<AiTranslateInput> inputCaptor = ArgumentCaptor.forClass(AiTranslateInput.class);
     verify(aiTranslateService, times(4)).aiTranslateAsync(inputCaptor.capture(), anyString());
     assertEquals(
-        List.of("ASSET", "ID_PREFIX", "USAGES", "NONE"),
+        List.of("ASSET", "ID_PREFIX", "ASSET", "NONE"),
         inputCaptor.getAllValues().stream().map(AiTranslateInput::relatedStringsType).toList());
     ArgumentCaptor<Repository> repositoryCaptor = ArgumentCaptor.forClass(Repository.class);
     ArgumentCaptor<String> contextCaptor = ArgumentCaptor.forClass(String.class);
@@ -381,7 +382,8 @@ public class AiTranslateAutomationSchedulerServiceTest {
         "0 0 * * * ?",
         excludedLocaleTagsByRepositoryId,
         null,
-        AiTranslateDefaults.TRANSLATE_TYPE);
+        AiTranslateDefaults.TRANSLATE_TYPE,
+        "USAGES");
   }
 
   private Repository repository(Long id, String name) {

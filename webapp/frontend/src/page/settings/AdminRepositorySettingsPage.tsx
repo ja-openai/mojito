@@ -31,13 +31,15 @@ import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
 import { ConfigurationHistory } from './ConfigurationHistory';
 import { SettingsActionsFooter } from './SettingsActionsFooter';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
+import { TRANSLATION_CONTEXT_OPTIONS } from './translation-context-options';
 
 const CONTEXT_OPTIONS: SingleSelectOption<RepositoryTranslationContextMode | 'DEFAULT'>[] = [
-  { value: 'DEFAULT', label: 'Use server default' },
-  { value: 'USAGES', label: 'Shared usage paths within this asset' },
-  { value: 'ASSET', label: 'Same asset' },
-  { value: 'ID_PREFIX', label: 'Shared ID prefix within this asset' },
-  { value: 'NONE', label: 'No related strings' },
+  {
+    value: 'DEFAULT',
+    label: 'No override (use global setting)',
+    helper: 'Follow the global context setting, including future changes to it.',
+  },
+  ...TRANSLATION_CONTEXT_OPTIONS,
 ];
 
 type LocaleList = { inherit: boolean; tags: string[] };
@@ -328,8 +330,8 @@ function RepositorySettingsForm({
                   <h2 id="repository-context-title">Translation context</h2>
                 </div>
                 <p className="settings-hint">
-                  Choose which related strings accompany manual and automated AI translation. A
-                  choice on an individual request takes precedence.
+                  Choose which other strings Mojito sends to the AI when translating a string in
+                  this repository. An individual translation request can override this choice.
                 </p>
                 <SingleSelectDropdown
                   label="Related strings"
@@ -343,7 +345,10 @@ function RepositorySettingsForm({
                 {context.query.data && (
                   <>
                     <p className="settings-hint">
-                      Server default: {contextLabel(context.query.data.defaultMode)}.
+                      Global setting: {contextLabel(context.query.data.defaultMode)}.{' '}
+                      <Link to="/settings/system/ai-translate">
+                        Edit global translation context
+                      </Link>
                     </p>
                     <p className="settings-hint">
                       Effective context:{' '}
@@ -352,7 +357,7 @@ function RepositorySettingsForm({
                       )}{' '}
                       (
                       {context.query.data.overrideMode === null
-                        ? 'server default'
+                        ? 'global setting'
                         : 'repository override'}
                       ).
                     </p>
@@ -360,7 +365,7 @@ function RepositorySettingsForm({
                       <p className="settings-hint">
                         After saving:{' '}
                         {contextLabel(context.value ?? context.query.data.defaultMode)} (
-                        {context.value === null ? 'server default' : 'repository override'}).
+                        {context.value === null ? 'global setting' : 'repository override'}).
                       </p>
                     )}
                   </>

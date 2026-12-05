@@ -81,7 +81,8 @@ public class AiTranslateAutomationContextPersistenceTest {
           """);
       new ResourceDatabasePopulator(
               new ClassPathResource("db/migration/V130__AI_Translate_Repository_Context.sql"),
-              new ClassPathResource("db/migration/V132__AI_Translate_Automation_Prompt.sql"))
+              new ClassPathResource("db/migration/V132__AI_Translate_Automation_Prompt.sql"),
+              new ClassPathResource("db/migration/V139__AI_Translate_Default_Context.sql"))
           .execute(dataSource);
       assertNull(
           jdbc.queryForObject(
@@ -112,6 +113,7 @@ public class AiTranslateAutomationContextPersistenceTest {
         var config = entityManager.find(AiTranslateAutomationConfigEntity.class, 1L);
         assertNull(config.getRelatedStringsTypeByRepositoryIdJson());
         assertNull(config.getTranslateType());
+        assertEquals("USAGES", config.getRelatedStringsType());
         assertEquals("[7,8]", config.getRepositoryIdsJson());
         assertEquals("{\"7\":[\"fr\"]}", config.getExcludedLocaleTagsByRepositoryIdJson());
         assertEquals(25, config.getSourceTextMaxCountPerLocale());

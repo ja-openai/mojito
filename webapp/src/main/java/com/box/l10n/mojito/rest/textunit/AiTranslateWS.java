@@ -48,12 +48,13 @@ public class AiTranslateWS {
   @RequestMapping(method = RequestMethod.GET, value = "/api/proto-ai-translate/config")
   @ResponseStatus(HttpStatus.OK)
   public ProtoAiTranslateConfigResponse getConfig() {
+    Config config = aiTranslateAutomationConfigService.getConfig();
     return new ProtoAiTranslateConfigResponse(
         aiTranslateConfigurationProperties.getModelName(),
         aiTranslateConfigurationProperties.getResponses().getReasoningEffort(),
         aiTranslateConfigurationProperties.getResponses().getTextVerbosity(),
-        AiTranslateDefaults.RELATED_STRINGS_TYPE,
-        aiTranslateAutomationConfigService.getConfig().translateType(),
+        config.relatedStringsType(),
+        config.translateType(),
         AiTranslateDefaults.STATUS_FILTER,
         AiTranslateDefaults.IMPORT_STATUS);
   }

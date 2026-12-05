@@ -96,6 +96,25 @@ public class AiTranslateAutomationWSTest {
   }
 
   @Test
+  public void savesDefaultContextAndPreservesItWhenAnOlderClientOmitsIt() throws Exception {
+    mvc.perform(get("/api/ai-translate/automation"))
+        .andExpect(jsonPath("$.relatedStringsType").value("USAGES"));
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"relatedStringsType\":\"NONE\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.relatedStringsType").value("NONE"));
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":true}"))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/ai-translate/automation"))
+        .andExpect(jsonPath("$.relatedStringsType").value("NONE"));
+  }
+
+  @Test
   public void localeExclusionsRoundTripThroughExistingConfigEndpoint() throws Exception {
     mvc.perform(
             put("/api/ai-translate/automation")
@@ -176,6 +195,11 @@ public class AiTranslateAutomationWSTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"enabled\":true,\"relatedStringsTypeByRepositoryId\":{\"7\":\"unknown\"}}"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(
+            put("/api/ai-translate/automation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"relatedStringsType\":\"unknown\"}"))
         .andExpect(status().isBadRequest());
     verifyNoInteractions(cron);
   }

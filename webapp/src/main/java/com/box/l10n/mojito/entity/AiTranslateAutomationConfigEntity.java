@@ -34,6 +34,17 @@ public class AiTranslateAutomationConfigEntity extends AuditableEntity {
   @Column(name = "translate_type", length = 64)
   private String translateType;
 
+  @Column(name = "related_strings_type", length = 64, nullable = false)
+  private String relatedStringsType = "USAGES";
+
+  public String getRelatedStringsType() {
+    return relatedStringsType;
+  }
+
+  public void setRelatedStringsType(String relatedStringsType) {
+    this.relatedStringsType = relatedStringsType;
+  }
+
   public String getTranslateType() {
     return translateType;
   }

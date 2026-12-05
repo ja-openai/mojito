@@ -1,5 +1,8 @@
+import type { RepositoryTranslationContextMode } from './repository-settings';
+
 export type ApiAiTranslateAutomationConfig = {
   translateType?: string;
+  relatedStringsType: RepositoryTranslationContextMode;
   enabled: boolean;
   repositoryIds: number[];
   excludedRepositoryIds: number[];
@@ -11,6 +14,7 @@ export type ApiAiTranslateAutomationConfig = {
 
 export type ApiAiTranslateAutomationConfigUpdate = {
   translateType?: string;
+  relatedStringsType?: RepositoryTranslationContextMode;
   enabled: boolean;
   repositoryIds: number[];
   excludedRepositoryIds: number[];

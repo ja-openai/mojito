@@ -55,6 +55,7 @@ public class AiTranslateAutomationConfigServiceTest {
                 " 0 0 * * * ? ",
                 Map.of(),
                 null,
+                null,
                 null));
 
     verify(repository).save(entity);
@@ -73,7 +74,15 @@ public class AiTranslateAutomationConfigServiceTest {
     AiTranslateAutomationConfigService.Config updated =
         service.updateConfig(
             new AiTranslateAutomationConfigService.Config(
-                true, List.of(), Arrays.asList(7L, 3L, 7L, null), 100, null, Map.of(), null, null));
+                true,
+                List.of(),
+                Arrays.asList(7L, 3L, 7L, null),
+                100,
+                null,
+                Map.of(),
+                null,
+                null,
+                null));
 
     verify(repository).save(entity);
     assertEquals("[]", entity.getRepositoryIdsJson());
@@ -178,6 +187,7 @@ public class AiTranslateAutomationConfigServiceTest {
   @Test
   public void resolvesSavedContextByRepositoryWithoutLeakingAcrossRepositories() {
     entity.setRelatedStringsTypeByRepositoryIdJson("{\"7\":\"ASSET\"}");
+    entity.setRelatedStringsType("ID_PREFIX");
     Repository first = addRepository(7L);
     first.setName("repository-a");
     Repository second = addRepository(8L);
@@ -187,8 +197,8 @@ public class AiTranslateAutomationConfigServiceTest {
 
     assertEquals("ASSET", service.resolveRelatedStringsType("repository-a", null));
     assertEquals("ASSET", service.resolveRelatedStringsType("repository-a", " "));
-    assertEquals("USAGES", service.resolveRelatedStringsType("repository-b", null));
-    assertEquals("USAGES", service.resolveRelatedStringsType("unknown-repository", null));
+    assertEquals("ID_PREFIX", service.resolveRelatedStringsType("repository-b", null));
+    assertEquals("ID_PREFIX", service.resolveRelatedStringsType("unknown-repository", null));
     assertEquals("NONE", service.resolveRelatedStringsType("repository-a", " none "));
     assertEquals("USAGES", service.resolveRelatedStringsType("repository-a", "USAGES"));
   }
@@ -337,11 +347,11 @@ public class AiTranslateAutomationConfigServiceTest {
   private AiTranslateAutomationConfigService.Config config(
       Map<Long, List<String>> localeExclusions) {
     return new AiTranslateAutomationConfigService.Config(
-        true, List.of(), List.of(), 100, null, localeExclusions, null, null);
+        true, List.of(), List.of(), 100, null, localeExclusions, null, null, null);
   }
 
   private AiTranslateAutomationConfigService.Config contextConfig(Map<Long, String> contextModes) {
     return new AiTranslateAutomationConfigService.Config(
-        true, List.of(), List.of(), 100, null, Map.of(), contextModes, null);
+        true, List.of(), List.of(), 100, null, Map.of(), contextModes, null, null);
   }
 }

@@ -71,7 +71,8 @@ public class AiTranslateAutomationWS {
         config.cronExpression(),
         config.excludedLocaleTagsByRepositoryId(),
         config.relatedStringsTypeByRepositoryId(),
-        config.translateType());
+        config.translateType(),
+        config.relatedStringsType());
   }
 
   @RequestMapping(method = RequestMethod.POST, value = "/api/ai-translate/automation/run")
@@ -169,7 +170,8 @@ public class AiTranslateAutomationWS {
       String cronExpression,
       Map<Long, List<String>> excludedLocaleTagsByRepositoryId,
       Map<Long, String> relatedStringsTypeByRepositoryId,
-      String translateType) {
+      String translateType,
+      String relatedStringsType) {
     Config settings() {
       return new Config(
           enabled,
@@ -179,7 +181,8 @@ public class AiTranslateAutomationWS {
           cronExpression,
           excludedLocaleTagsByRepositoryId,
           relatedStringsTypeByRepositoryId,
-          translateType);
+          translateType,
+          relatedStringsType);
     }
   }
 

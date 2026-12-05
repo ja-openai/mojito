@@ -3,7 +3,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ApiAiTranslateAutomationConfig } from '../../api/ai-translate-automation';
+import type {
+  ApiAiTranslateAutomationConfig,
+  ApiAiTranslateAutomationConfigUpdate,
+} from '../../api/ai-translate-automation';
 import { AdminAiTranslateAutomationPage } from './AdminAiTranslateAutomationPage';
 
 const mocks = vi.hoisted(() => ({
@@ -32,13 +35,17 @@ vi.mock('../../hooks/useRepositories', () => ({
   }),
 }));
 
-const config: ApiAiTranslateAutomationConfig = {
+const automationSettings = {
   enabled: true,
   repositoryIds: [],
   excludedRepositoryIds: [2],
   excludedLocaleTagsByRepositoryId: { '1': ['fr'], '2': ['ja'] },
   sourceTextMaxCountPerLocale: 100,
   cronExpression: null,
+};
+const config: ApiAiTranslateAutomationConfig = {
+  ...automationSettings,
+  relatedStringsType: 'ASSET',
 };
 
 function renderPage() {
@@ -72,7 +79,8 @@ describe('AdminAiTranslateAutomationPage', () => {
     mocks.fetchAiTranslateAutomationConfig.mockResolvedValue(config);
     mocks.fetchAiTranslateAutomationRuns.mockResolvedValue([]);
     mocks.updateAiTranslateAutomationConfig.mockImplementation(
-      (next: ApiAiTranslateAutomationConfig) => {
+      (update: ApiAiTranslateAutomationConfigUpdate) => {
+        const next = { ...config, ...update };
         mocks.fetchAiTranslateAutomationConfig.mockResolvedValue(next);
         return Promise.resolve(next);
       },
@@ -114,7 +122,7 @@ describe('AdminAiTranslateAutomationPage', () => {
 
     await screen.findByText('Settings saved.');
     expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
-      { ...config, excludedLocaleTagsByRepositoryId: { '2': ['ja'] } },
+      { ...automationSettings, excludedLocaleTagsByRepositoryId: { '2': ['ja'] } },
       expect.anything(),
     );
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -163,7 +171,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     await screen.findByText('Settings saved.');
     expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
       {
-        ...config,
+        ...automationSettings,
         excludedRepositoryIds: [],
         excludedLocaleTagsByRepositoryId: { '1': ['fr'], '2': ['fr'] },
       },
@@ -233,7 +241,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Settings saved.');
     expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenLastCalledWith(
-      { ...config, excludedLocaleTagsByRepositoryId: { '2': ['ja'] } },
+      { ...automationSettings, excludedLocaleTagsByRepositoryId: { '2': ['ja'] } },
       expect.anything(),
     );
     expect(screen.queryByText('Could not save exclusions')).not.toBeInTheDocument();
@@ -260,7 +268,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Settings saved.');
     expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
-      { ...config, translateType: 'TARGET_ONLY_DOCUMENT_V1' },
+      { ...automationSettings, translateType: 'TARGET_ONLY_DOCUMENT_V1' },
       expect.anything(),
     );
     page.unmount();
@@ -272,8 +280,37 @@ describe('AdminAiTranslateAutomationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Settings saved.');
     expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenLastCalledWith(
-      { ...config, translateType: 'TARGET_ONLY_NEW' },
+      { ...automationSettings, translateType: 'TARGET_ONLY_NEW' },
       expect.anything(),
+    );
+  });
+
+  it('edits the inherited context independently of the saved document translation mode', async () => {
+    const stored = { ...config, translateType: 'TARGET_ONLY_DOCUMENT_V1' };
+    mocks.fetchAiTranslateAutomationConfig.mockResolvedValue(stored);
+    const page = renderPage();
+    const context = screen.getByRole('button', { name: 'Default translation context' });
+    await waitFor(() => expect(context).toHaveTextContent('Same asset'));
+    fireEvent.click(context);
+    fireEvent.click(screen.getByRole('button', { name: /^No related strings/ }));
+    const saved = { ...stored, relatedStringsType: 'NONE' };
+    mocks.updateAiTranslateAutomationConfig.mockResolvedValue(saved);
+    mocks.fetchAiTranslateAutomationConfig.mockResolvedValue(saved);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Settings saved.');
+    expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
+      { ...automationSettings, relatedStringsType: 'NONE' },
+      expect.anything(),
+    );
+    page.unmount();
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Default translation context' })).toHaveTextContent(
+        'No related strings',
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Default translation mode' })).toHaveTextContent(
+      'Document context (v1)',
     );
   });
 });

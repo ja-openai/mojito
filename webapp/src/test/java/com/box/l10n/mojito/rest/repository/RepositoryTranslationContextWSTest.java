@@ -47,15 +47,18 @@ public class RepositoryTranslationContextWSTest {
 
   @Test
   public void appliesAndClearsOnlyTheSelectedRepository() throws Exception {
+    config.setRelatedStringsType("ASSET");
     config.setRelatedStringsTypeByRepositoryIdJson("{\"8\":\"ID_PREFIX\"}");
     mvc.perform(get(PATH))
         .andExpect(status().isOk())
-        .andExpect(content().json("{\"overrideMode\":null,\"defaultMode\":\"USAGES\"}", true));
+        .andExpect(content().json("{\"overrideMode\":null,\"defaultMode\":\"ASSET\"}", true));
     update("{\"overrideMode\":\"NONE\"}")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.overrideMode").value("NONE"));
     mvc.perform(get(PATH)).andExpect(jsonPath("$.overrideMode").value("NONE"));
-    update("{\"overrideMode\":null}").andExpect(status().isOk());
+    update("{\"overrideMode\":null}")
+        .andExpect(status().isOk())
+        .andExpect(content().json("{\"overrideMode\":null,\"defaultMode\":\"ASSET\"}", true));
     assertThat(config.getRelatedStringsTypeByRepositoryIdJson()).isEqualTo("{\"8\":\"ID_PREFIX\"}");
   }
 

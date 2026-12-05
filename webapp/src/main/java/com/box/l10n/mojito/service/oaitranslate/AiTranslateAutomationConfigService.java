@@ -46,16 +46,16 @@ public class AiTranslateAutomationConfigService {
       String cronExpression,
       Map<Long, List<String>> excludedLocaleTagsByRepositoryId,
       Map<Long, String> relatedStringsTypeByRepositoryId,
-      String translateType) {
+      String translateType,
+      String relatedStringsType) {
 
     public String resolveRelatedStringsType(Repository repository, String requestedType) {
       if (requestedType != null && !requestedType.isBlank()) {
         return AiTranslateRelatedStringsProvider.Type.fromString(requestedType.trim()).name();
       }
       return repository == null || relatedStringsTypeByRepositoryId == null
-          ? AiTranslateDefaults.RELATED_STRINGS_TYPE
-          : relatedStringsTypeByRepositoryId.getOrDefault(
-              repository.getId(), AiTranslateDefaults.RELATED_STRINGS_TYPE);
+          ? relatedStringsType
+          : relatedStringsTypeByRepositoryId.getOrDefault(repository.getId(), relatedStringsType);
     }
   }
 
@@ -72,7 +72,8 @@ public class AiTranslateAutomationConfigService {
         sanitizeStoredCronExpression(entity.getCronExpression()),
         decodeLocaleExclusions(entity.getExcludedLocaleTagsByRepositoryIdJson()),
         decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson()),
-        Objects.requireNonNullElse(entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE));
+        Objects.requireNonNullElse(entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE),
+        entity.getRelatedStringsType());
   }
 
   /** Explicit requests, including NONE, take precedence over saved repository defaults. */
@@ -81,21 +82,23 @@ public class AiTranslateAutomationConfigService {
       return AiTranslateRelatedStringsProvider.Type.fromString(requestedType.trim()).name();
     }
     Repository repository = repositoryRepository.findByName(repositoryName);
-    return repository == null
-        ? AiTranslateDefaults.RELATED_STRINGS_TYPE
-        : getConfig().resolveRelatedStringsType(repository, null);
+    return getConfig().resolveRelatedStringsType(repository, null);
   }
 
-  public String getRepositoryContextOverride(long repositoryId)
+  public record RepositoryContext(String overrideMode, String defaultMode) {}
+
+  public RepositoryContext getRepositoryContext(long repositoryId)
       throws RepositoryWithIdNotFoundException {
     requireActiveRepository(repositoryId);
     AiTranslateAutomationConfigEntity entity = getSettingsRow();
-    return decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson())
-        .get(repositoryId);
+    return new RepositoryContext(
+        decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson())
+            .get(repositoryId),
+        entity.getRelatedStringsType());
   }
 
   @Transactional
-  public String updateRepositoryContextOverride(long repositoryId, String overrideMode)
+  public RepositoryContext updateRepositoryContextOverride(long repositoryId, String overrideMode)
       throws RepositoryWithIdNotFoundException {
     requireActiveRepository(repositoryId);
     String mode =
@@ -113,7 +116,7 @@ public class AiTranslateAutomationConfigService {
           objectMapper.writeValueAsStringUnchecked(overrides));
       repository.save(entity);
     }
-    return mode;
+    return new RepositoryContext(mode, entity.getRelatedStringsType());
   }
 
   private void requireActiveRepository(long repositoryId) throws RepositoryWithIdNotFoundException {
@@ -165,6 +168,11 @@ public class AiTranslateAutomationConfigService {
       }
       entity.setTranslateType(type.name());
     }
+    if (config.relatedStringsType() != null) {
+      entity.setRelatedStringsType(
+          AiTranslateRelatedStringsProvider.Type.fromString(config.relatedStringsType().trim())
+              .name());
+    }
     entity.setEnabled(config.enabled());
     entity.setRepositoryIdsJson(objectMapper.writeValueAsStringUnchecked(normalizedRepositoryIds));
     entity.setExcludedRepositoryIdsJson(
@@ -186,7 +194,8 @@ public class AiTranslateAutomationConfigService {
         entity.getCronExpression(),
         normalizedLocaleExclusions,
         normalizedRelatedStringsTypes,
-        Objects.requireNonNullElse(entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE));
+        Objects.requireNonNullElse(entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE),
+        entity.getRelatedStringsType());
   }
 
   private Map<Long, String> decodeRelatedStringsTypes(String json) {

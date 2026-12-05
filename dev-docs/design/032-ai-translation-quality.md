@@ -38,16 +38,17 @@ rejects unexpected membership and empty output, and preserves its placeholder-en
 
 ### Repository context defaults
 
-An explicit request choice (including `NONE`) takes precedence over the saved context mode for
-the repository ID. Repositories without a saved mode use `USAGES`.
+An explicit request choice (including `NONE`) takes precedence over the repository override,
+then the global **Default translation context** under **Settings → System → AI translation automation**.
+The global choice is stored in `ai_translate_automation_config.related_strings_type` and starts at
+`USAGES`. The separate `translate_type` setting selects the prompt.
+
 Choose an override under **Settings → System → Repository settings → Translation context**.
-Select **Use server default** to inherit `USAGES`, or **No related strings** to disable them. The
-nullable JSON-text column `ai_translate_automation_config.related_strings_type_by_repository_id_json`
-is added by migration V130. Choices are independent of the automation's repository scope and remain
-saved when that scope changes. Removing a choice restores `USAGES`. Manual requests,
-scheduled automation, and automation's **Run now** capture the resolved mode in their queued input
-and run history. UI and CLI defaults inherit server resolution instead of sending an explicit
-`USAGES` choice.
+**No override (use global setting)** follows the current global choice. **No related strings** disables
+related strings for that repository. V130 introduced the repository overrides in
+`ai_translate_automation_config.related_strings_type_by_repository_id_json`. They apply even outside
+the automation's repository scope. Manual requests, scheduled automation, and **Run now** capture the
+resolved mode in the queued input. The UI and CLI inherit it when the request omits a context choice.
 
 For online `TARGET_ONLY_DOCUMENT_V1`, `ASSET` uses shared, aligned source/target context
 for extracted and virtual assets. It groups compatible selected units and

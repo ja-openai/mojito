@@ -668,8 +668,9 @@ export function AiTranslatePage() {
                   ))}
                 </select>
                 <div className="review-create__hint">
-                  Repository default uses the configured context mode, or USAGES when none is set.
-                  Select NONE to omit related strings.
+                  Repository default uses this repository’s context override if it has one.
+                  Otherwise it uses the global translation context. Select NONE to omit related
+                  strings for this request.
                 </div>
               </label>
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -63,7 +63,7 @@ const exclusionsButton = () =>
 async function chooseContext(name: string) {
   await waitFor(() => expect(contextButton()).toBeEnabled());
   await userEvent.click(contextButton());
-  await userEvent.click(screen.getByRole('button', { name }));
+  await userEvent.click(within(screen.getByRole('menu')).getByText(name));
 }
 
 function renderPage() {
@@ -231,7 +231,7 @@ describe('AdminRepositorySettingsPage', () => {
     await chooseContext('Same asset');
     await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(saveButton()).toBeDisabled();
-    expect(contextButton()).toHaveTextContent('Use server default');
+    expect(contextButton()).toHaveTextContent('No override (use global setting)');
     expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
     expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     await userEvent.click(localeButton());
@@ -476,12 +476,14 @@ describe('AdminRepositorySettingsPage', () => {
     expect(japanese()).not.toBeChecked();
   });
 
-  it('saves context independently and distinguishes server inheritance from explicit NONE', async () => {
+  it('inherits the saved global context and can override it with NONE', async () => {
+    vi.mocked(fetchRepositoryTranslationContext).mockResolvedValueOnce({
+      overrideMode: null,
+      defaultMode: 'ASSET',
+    });
     await loadedPage();
-    expect(contextButton()).toHaveTextContent('Use server default');
-    expect(screen.getByText(/Effective context:/)).toHaveTextContent(
-      'Shared usage paths within this asset (server default)',
-    );
+    expect(contextButton()).toHaveTextContent('No override (use global setting)');
+    expect(screen.getByText(/Effective context:/)).toHaveTextContent('Same asset (global setting)');
     await chooseContext('No related strings');
     expect(screen.getByText(/After saving:/)).toHaveTextContent(
       'No related strings (repository override)',
@@ -492,7 +494,7 @@ describe('AdminRepositorySettingsPage', () => {
     expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
     expect(saveButton()).toBeDisabled();
-    await chooseContext('Use server default');
+    await chooseContext('No override (use global setting)');
     await userEvent.click(saveButton());
     await waitFor(() =>
       expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, null),
@@ -658,7 +660,7 @@ describe('AdminRepositorySettingsPage', () => {
       confirm.mockReturnValue(true);
       await chooseRepository('Second repository');
       await waitFor(() => expect(contextButton()).toBeEnabled());
-      expect(contextButton()).toHaveTextContent('Use server default');
+      expect(contextButton()).toHaveTextContent('No override (use global setting)');
       expect(saveButton()).toBeDisabled();
     },
   );

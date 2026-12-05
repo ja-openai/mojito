@@ -125,7 +125,8 @@ public class AiTranslateAutomationWatermarkTest extends ServiceTestBase {
                 null,
                 Map.of(),
                 Map.of(),
-                AiTranslateDefaults.TRANSLATE_TYPE));
+                AiTranslateDefaults.TRANSLATE_TYPE,
+                "USAGES"));
     var translateService = mock(AiTranslateService.class);
     when(translateService.aiTranslateAsync(any(), anyString()))
         .thenReturn(new PollableFutureTaskResult<>());
