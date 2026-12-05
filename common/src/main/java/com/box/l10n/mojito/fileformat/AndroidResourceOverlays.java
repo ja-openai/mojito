@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -30,9 +31,12 @@ final class AndroidResourceOverlays {
           "EMPTY_ANDROID_OVERLAY", "An Android overlay requires at least one resource source");
     }
 
-    Map<String, Element> macros = macros(sources);
-    Map<String, Element> attributes = attributes(sources);
-    Map<String, Element> styleables = styleables(sources);
+    Map<String, Element> macros =
+        overlayDefinitions(sources, AndroidResourcesParser::isMacroDeclaration);
+    Map<String, Element> attributes =
+        overlayDefinitions(sources, AndroidAttributeDependencies::isDeclaration);
+    Map<String, Element> styleables =
+        overlayDefinitions(sources, AndroidAttributeDependencies::isStyleable);
     List<Layer> layers = new ArrayList<>();
     String configurationKey = null;
     String locale = null;
@@ -115,8 +119,9 @@ final class AndroidResourceOverlays {
     return merged;
   }
 
-  private static Map<String, Element> macros(List<AndroidResourceInput> sources) {
-    Map<String, MacroWinner> winners = new LinkedHashMap<>();
+  private static Map<String, Element> overlayDefinitions(
+      List<AndroidResourceInput> sources, Predicate<Element> isDeclaration) {
+    Map<String, DefinitionWinner> winners = new LinkedHashMap<>();
     for (AndroidResourceInput source : sources) {
       int priority = priority(source.sourceSet());
       Element root = SecureXmlParser.parse(decode(source)).getDocumentElement();
@@ -124,18 +129,18 @@ final class AndroidResourceOverlays {
       for (int index = 0; index < children.getLength(); index++) {
         if (!(children.item(index) instanceof Element element)
             || (element.getNamespaceURI() != null && !element.getNamespaceURI().isEmpty())
-            || !AndroidResourcesParser.isMacroDeclaration(element)) {
+            || !isDeclaration.test(element)) {
           continue;
         }
         String name = AndroidResourcesParser.resourceName(element);
-        MacroWinner previous = winners.get(name);
+        DefinitionWinner previous = winners.get(name);
         if (previous != null && previous.priority() == priority) {
           throw new LocalizationParseException(
               "DUPLICATE_ANDROID_OVERLAY_RESOURCE",
               "Same-priority Android resource conflict: " + name);
         }
         if (previous == null || previous.priority() < priority) {
-          winners.put(name, new MacroWinner(priority, element));
+          winners.put(name, new DefinitionWinner(priority, element));
         }
       }
     }
@@ -173,64 +178,6 @@ final class AndroidResourceOverlays {
                 new AndroidOverlaySourceSkeleton.AndroidMacroOwner(
                     winner.sourceSet(), winner.resourcePath())));
     return result;
-  }
-
-  private static Map<String, Element> attributes(List<AndroidResourceInput> sources) {
-    Map<String, MacroWinner> winners = new LinkedHashMap<>();
-    for (AndroidResourceInput source : sources) {
-      int priority = priority(source.sourceSet());
-      Element root = SecureXmlParser.parse(decode(source)).getDocumentElement();
-      NodeList children = root.getChildNodes();
-      for (int index = 0; index < children.getLength(); index++) {
-        if (!(children.item(index) instanceof Element element)
-            || (element.getNamespaceURI() != null && !element.getNamespaceURI().isEmpty())
-            || !AndroidAttributeDependencies.isDeclaration(element)) {
-          continue;
-        }
-        String name = AndroidResourcesParser.resourceName(element);
-        MacroWinner previous = winners.get(name);
-        if (previous != null && previous.priority() == priority) {
-          throw new LocalizationParseException(
-              "DUPLICATE_ANDROID_OVERLAY_RESOURCE",
-              "Same-priority Android resource conflict: " + name);
-        }
-        if (previous == null || previous.priority() < priority) {
-          winners.put(name, new MacroWinner(priority, element));
-        }
-      }
-    }
-    Map<String, Element> definitions = new LinkedHashMap<>();
-    winners.forEach((name, winner) -> definitions.put(name, winner.element()));
-    return definitions;
-  }
-
-  private static Map<String, Element> styleables(List<AndroidResourceInput> sources) {
-    Map<String, MacroWinner> winners = new LinkedHashMap<>();
-    for (AndroidResourceInput source : sources) {
-      int priority = priority(source.sourceSet());
-      Element root = SecureXmlParser.parse(decode(source)).getDocumentElement();
-      NodeList children = root.getChildNodes();
-      for (int index = 0; index < children.getLength(); index++) {
-        if (!(children.item(index) instanceof Element element)
-            || (element.getNamespaceURI() != null && !element.getNamespaceURI().isEmpty())
-            || !AndroidAttributeDependencies.isStyleable(element)) {
-          continue;
-        }
-        String name = AndroidResourcesParser.resourceName(element);
-        MacroWinner previous = winners.get(name);
-        if (previous != null && previous.priority() == priority) {
-          throw new LocalizationParseException(
-              "DUPLICATE_ANDROID_OVERLAY_RESOURCE",
-              "Same-priority Android resource conflict: " + name);
-        }
-        if (previous == null || previous.priority() < priority) {
-          winners.put(name, new MacroWinner(priority, element));
-        }
-      }
-    }
-    Map<String, Element> definitions = new LinkedHashMap<>();
-    winners.forEach((name, winner) -> definitions.put(name, winner.element()));
-    return definitions;
   }
 
   private static int priority(String sourceSet) {
@@ -301,7 +248,7 @@ final class AndroidResourceOverlays {
   private record Winner(
       int priority, String sourceSet, List<Map.Entry<String, LocalizationMessage>> messages) {}
 
-  private record MacroWinner(int priority, Element element) {}
+  private record DefinitionWinner(int priority, Element element) {}
 
   private record MacroSourceWinner(int priority, String sourceSet, String resourcePath) {}
 
