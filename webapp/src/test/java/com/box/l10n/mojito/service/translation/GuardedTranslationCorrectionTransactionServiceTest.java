@@ -32,6 +32,7 @@ import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionServi
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.ItemResult;
 import com.box.l10n.mojito.service.translation.GuardedTranslationCorrectionService.Outcome;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.junit.Test;
@@ -72,6 +73,11 @@ public class GuardedTranslationCorrectionTransactionServiceTest {
             eq(false),
             isNull(),
             eq(fixture.operator));
+    var locks = Mockito.inOrder(fixture.entityManager);
+    locks
+        .verify(fixture.entityManager)
+        .refresh(fixture.reviewProjectTextUnit, LockModeType.PESSIMISTIC_WRITE);
+    locks.verify(fixture.entityManager).lock(fixture.textUnit, LockModeType.PESSIMISTIC_WRITE);
     verify(fixture.entityManager).flush();
     verify(fixture.entityManager, times(2)).clear();
     verify(fixture.tmTextUnitCurrentVariantRepository, times(3))

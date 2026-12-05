@@ -229,16 +229,29 @@ public class AgentReviewReReviewService {
             .orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review row not found"));
     reviewProjectService.assertCurrentUserCanReadProject(previousRow.getReviewProject());
-    userService.checkUserCanEditLocale(initial.getLocaleId());
-    // Preserve the translation-save lock order: source, current translation, proposal.
-    entityManager.refresh(previousRow.getTmTextUnit(), LockModeType.PESSIMISTIC_WRITE);
-    var currentRow =
-        tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
-            initial.getLocaleId(), initial.getTmTextUnitId());
-    TMTextUnitVariant current = currentRow == null ? null : currentRow.getTmTextUnitVariant();
+    Long localeId = initial.getLocaleId();
+    userService.checkUserCanEditLocale(localeId);
+    // A decision on this row also takes the review row before the proposal and current translation.
+    entityManager.refresh(previousRow, LockModeType.PESSIMISTIC_WRITE);
+    if (!Objects.equals(previousRow.getReviewProject().getId(), projectId)
+        || !Objects.equals(previousRow.getReviewProject().getLocale().getId(), localeId)) {
+      throw conflict("The review assignment changed; refresh before starting another round");
+    }
+    var unit = previousRow.getTmTextUnit();
+    entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
     AgentReviewProposal previous =
         agentReviewProposalRepository.findForUpdateById(proposalId).orElseThrow();
     entityManager.refresh(previous, LockModeType.PESSIMISTIC_WRITE);
+    if (!Objects.equals(previous.getReviewProjectTextUnitId(), previousRow.getId())
+        || !Objects.equals(previous.getReviewProjectId(), projectId)
+        || !Objects.equals(previous.getTmTextUnitId(), unit.getId())
+        || !Objects.equals(previous.getLocaleId(), localeId)) {
+      throw conflict("The proposal assignment changed; refresh before starting another round");
+    }
+    var currentRow =
+        tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
+            localeId, unit.getId());
+    TMTextUnitVariant current = currentRow == null ? null : currentRow.getTmTextUnitVariant();
     String key =
         (decision != null
                 ? "human-review-edit:"
@@ -271,7 +284,6 @@ public class AgentReviewReReviewService {
       }
       return replay;
     }
-    var unit = previousRow.getTmTextUnit();
     boolean refreshPending =
         sameRow
             && decision == null

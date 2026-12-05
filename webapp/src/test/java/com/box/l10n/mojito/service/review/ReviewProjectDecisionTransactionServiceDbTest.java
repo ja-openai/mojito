@@ -2,7 +2,6 @@ package com.box.l10n.mojito.service.review;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.Locale;
@@ -12,10 +11,12 @@ import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import com.box.l10n.mojito.entity.review.ReviewProject;
 import com.box.l10n.mojito.entity.review.ReviewProjectTextUnit;
 import com.box.l10n.mojito.entity.review.ReviewProjectTextUnitDecision.DecisionState;
+import com.box.l10n.mojito.rest.EntityWithIdNotFoundException;
 import com.box.l10n.mojito.rest.review.ReviewProjectTextUnitDecisionRequest;
 import com.box.l10n.mojito.rest.review.ReviewProjectWS;
 import com.box.l10n.mojito.rest.review.ReviewProjectWS.GetReviewProjectResponse;
 import com.box.l10n.mojito.rest.review.ReviewProjectWS.ReviewProjectTextUnitSuggestionRequest;
+import com.box.l10n.mojito.service.DBUtils;
 import com.box.l10n.mojito.service.asset.AssetService;
 import com.box.l10n.mojito.service.assetExtraction.ServiceTestBase;
 import com.box.l10n.mojito.service.locale.LocaleService;
@@ -25,21 +26,33 @@ import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitVariantRepository;
 import com.box.l10n.mojito.test.TestIdWatcher;
 import java.time.ZonedDateTime;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
+import javax.sql.DataSource;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@TestPropertySource(
+    properties =
+        "spring.jpa.properties.hibernate.session_factory.statement_inspector=com.box.l10n.mojito.service.review.ReviewProjectDecisionTransactionServiceDbTest$SaveSql")
 public class ReviewProjectDecisionTransactionServiceDbTest extends ServiceTestBase {
 
   @Rule public TestIdWatcher testIdWatcher = new TestIdWatcher();
@@ -57,6 +70,149 @@ public class ReviewProjectDecisionTransactionServiceDbTest extends ServiceTestBa
   @Autowired private PlatformTransactionManager transactionManager;
   @Autowired private ReviewProjectWS reviewProjectWS;
   @Autowired private ReviewProjectService reviewProjectService;
+  @Autowired private DataSource dataSource;
+  @Autowired private DBUtils dbUtils;
+  private String previousHsqlTransactionControl;
+
+  @Before
+  public void allowConcurrentHsqlReads() {
+    if (dbUtils.isHsql()) {
+      var jdbcTemplate = new JdbcTemplate(dataSource);
+      previousHsqlTransactionControl =
+          jdbcTemplate.queryForObject(
+              "select property_value from information_schema.system_properties where property_name = 'hsqldb.tx'",
+              String.class);
+      jdbcTemplate.execute("SET DATABASE TRANSACTION CONTROL MVCC");
+    }
+  }
+
+  @After
+  public void restoreHsqlTransactionControl() {
+    if (previousHsqlTransactionControl != null) {
+      new JdbcTemplate(dataSource)
+          .execute("SET DATABASE TRANSACTION CONTROL " + previousHsqlTransactionControl);
+    }
+  }
+
+  public static class SaveSql implements StatementInspector {
+    private static final ThreadLocal<Consumer<String>> observer = new ThreadLocal<>();
+    private static final Pattern lockingRead =
+        Pattern.compile(
+            "\\bfor (?:no key update|update|key share|share)\\b|\\block in share mode\\b");
+    private static final Pattern sharedTables =
+        Pattern.compile(
+            "\\b(?:from|join) (?:tm_text_unit\\w*|asset_text_unit\\w*|locale|repository_locale|repository|asset)\\b");
+
+    @Override
+    public String inspect(String sql) {
+      var listener = observer.get();
+      if (listener != null) {
+        String normalized = sql.toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
+        if (lockingRead.matcher(normalized).find()) {
+          assertThat(sharedTables.matcher(normalized).find())
+              .as("Shared-table lock in %s", sql)
+              .isFalse();
+        }
+        listener.accept(normalized);
+      }
+      return sql;
+    }
+  }
+
+  @Test
+  public void notesSaveCompletesWhileSourceEditIsUncommitted() throws Exception {
+    Fixture fixture = createFixture(true);
+    var request = decision(null, fixture.originalVariantId(), false);
+    request.setDecisionState(DecisionState.PENDING);
+    request.setDecisionNotes("Keep the existing wording");
+    request.setExpectedReviewStateRevision(row(fixture).reviewStateRevision());
+    try (var worker = Executors.newSingleThreadExecutor();
+        var editor = dataSource.getConnection()) {
+      editor.setAutoCommit(false);
+      try (var update =
+          editor.prepareStatement("update tm_text_unit set comment = ? where id = ?")) {
+        update.setString(1, "Pending source edit");
+        update.setLong(2, fixture.tmTextUnitId());
+        assertThat(update.executeUpdate()).isOne();
+        var saved =
+            CompletableFuture.supplyAsync(
+                    () -> saveDecision(fixture.secondRowId(), request),
+                    new DelegatingSecurityContextExecutor(worker))
+                .get(10, SECONDS);
+        assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(
+                decisionRepository
+                    .findByReviewProjectTextUnitId(fixture.secondRowId())
+                    .orElseThrow()
+                    .getNotes())
+            .isEqualTo("Keep the existing wording");
+        assertThat(currentTarget(fixture)).isEqualTo("original target");
+      } finally {
+        editor.rollback();
+      }
+    }
+  }
+
+  @Test
+  public void decisionsInDifferentLocalesOfTheSameSourceCommitIndependently() throws Exception {
+    assertOtherLocaleCommitsDuringFrenchDecision(true);
+  }
+
+  @Test
+  public void firstTranslationInAnotherLocaleCommitsDuringFrenchDecision() throws Exception {
+    assertOtherLocaleCommitsDuringFrenchDecision(false);
+  }
+
+  private void assertOtherLocaleCommitsDuringFrenchDecision(boolean hasJapaneseTranslation)
+      throws Exception {
+    Fixture french = createFixture(true);
+    Locale japanese = localeService.findByBcp47Tag("ja-JP");
+    var unit = textUnitRepository.findById(french.secondRowId()).orElseThrow().getTmTextUnit();
+    var japaneseBaseline =
+        hasJapaneseTranslation
+            ? tmService.addCurrentTMTextUnitVariant(
+                unit.getId(),
+                japanese.getId(),
+                "Original Japanese wording",
+                TMTextUnitVariant.Status.APPROVED,
+                true)
+            : null;
+    Long japaneseRowId = createRow(unit, japanese, japaneseBaseline);
+    var frenchRequest = decision("Accepted French wording", french.originalVariantId(), false);
+    frenchRequest.setExpectedReviewStateRevision(row(french).reviewStateRevision());
+    var japaneseRequest =
+        decision(
+            "Accepted Japanese wording",
+            japaneseBaseline == null ? null : japaneseBaseline.getId(),
+            false);
+    japaneseRequest.setExpectedReviewStateRevision(
+        reviewProjectService.getReviewProjectTextUnit(japaneseRowId).reviewStateRevision());
+
+    try (var worker = Executors.newSingleThreadExecutor()) {
+      var securityContextExecutor = new DelegatingSecurityContextExecutor(worker);
+      new TransactionTemplate(transactionManager)
+          .executeWithoutResult(
+              heldFrenchTransaction -> {
+                assertThat(saveDecision(french.secondRowId(), frenchRequest).getStatusCode())
+                    .isEqualTo(HttpStatus.OK);
+                var second =
+                    CompletableFuture.supplyAsync(
+                            () -> saveDecision(japaneseRowId, japaneseRequest),
+                            securityContextExecutor)
+                        .orTimeout(10, SECONDS)
+                        .join();
+                assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
+              });
+    }
+
+    assertThat(currentTarget(french)).isEqualTo("Accepted French wording");
+    assertThat(
+            currentVariantRepository
+                .findByLocale_IdAndTmTextUnit_Id(japanese.getId(), unit.getId())
+                .getTmTextUnitVariant()
+                .getContent())
+        .isEqualTo("Accepted Japanese wording");
+  }
 
   @Test
   public void stateOnlyAndNoopResponsesRetainStagedSuggestion() throws Exception {
@@ -280,7 +436,7 @@ public class ReviewProjectDecisionTransactionServiceDbTest extends ServiceTestBa
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     CountDownLatch firstSaved = new CountDownLatch(1);
     CountDownLatch releaseFirstCommit = new CountDownLatch(1);
-    CountDownLatch secondStarted = new CountDownLatch(1);
+    CountDownLatch secondAtWrite = new CountDownLatch(1);
     ExecutorService executor = Executors.newFixedThreadPool(2);
     try {
       Future<Long> first =
@@ -322,14 +478,27 @@ public class ReviewProjectDecisionTransactionServiceDbTest extends ServiceTestBa
               () -> {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
                 try {
-                  secondStarted.countDown();
+                  SaveSql.observer.set(
+                      sql -> {
+                        boolean checkingReviewRow =
+                            notesOnly
+                                && sql.contains("from review_project_text_unit ")
+                                && SaveSql.lockingRead.matcher(sql).find();
+                        if (checkingReviewRow
+                            || sql.startsWith("update tm_text_unit_current_variant ")
+                            || sql.startsWith("insert into tm_text_unit_current_variant ")) {
+                          secondAtWrite.countDown();
+                        }
+                      });
                   return saveDecision(fixture.secondRowId(), secondRequest);
                 } finally {
+                  SaveSql.observer.remove();
                   SecurityContextHolder.clearContext();
                 }
               });
-      assertThat(secondStarted.await(5, SECONDS)).isTrue();
-      assertThatThrownBy(() -> second.get(1, SECONDS)).isInstanceOf(TimeoutException.class);
+      assertThat(secondAtWrite.await(10, SECONDS))
+          .as("Contending save reached the database")
+          .isTrue();
       releaseFirstCommit.countDown();
       Long acceptedVariantId = first.get(10, SECONDS);
       var response = second.get(10, SECONDS);
@@ -363,21 +532,11 @@ public class ReviewProjectDecisionTransactionServiceDbTest extends ServiceTestBa
 
   private ResponseEntity<GetReviewProjectResponse.ReviewProjectTextUnit> saveDecision(
       Long rowId, ReviewProjectTextUnitDecisionRequest request) {
-    TransactionTemplate transaction = new TransactionTemplate(transactionManager);
-    transaction.setIsolationLevel(
-        org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-    return transaction.execute(
-        status -> {
-          try {
-            var response = reviewProjectWS.saveDecision(rowId, request);
-            if (response.getStatusCode() == HttpStatus.CONFLICT) {
-              status.setRollbackOnly();
-            }
-            return response;
-          } catch (Exception exception) {
-            throw new RuntimeException(exception);
-          }
-        });
+    try {
+      return reviewProjectWS.saveDecision(rowId, request);
+    } catch (EntityWithIdNotFoundException exception) {
+      throw new AssertionError(exception);
+    }
   }
 
   private ResponseEntity<GetReviewProjectResponse.ReviewProjectTextUnit> stage(

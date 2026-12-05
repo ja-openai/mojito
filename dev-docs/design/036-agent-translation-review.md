@@ -150,7 +150,7 @@ Both share eligibility and routing in `IncidentReviewBatchService`; manual plann
   state for repeat prevention, and **Pending** to reopen a review in the same project. Closing a
   project alone is not evidence that a string was reviewed or accepted.
 - New acceptance and keep-current decisions record the exact source, context comment, current
-  variant, target, status, and export inclusion observed under the save locks. The same state is
+  variant, target, status, and export inclusion observed by the review decision. The same state is
   suppressed within the owning team and review type on fresh submission and batch intake. Legacy
   decisions have no trustworthy receipt and are not backfilled from an old proposal baseline.
 - Project creation stages the review and never changes current translation text, status, or export

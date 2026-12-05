@@ -3,6 +3,7 @@ package com.box.l10n.mojito.service.review;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -78,18 +79,21 @@ import com.box.l10n.mojito.service.tm.search.TextUnitSearcherParameters;
 import com.box.l10n.mojito.test.ThreadBoundTransactionAdvice;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
+import java.sql.SQLException;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
@@ -1490,7 +1494,7 @@ public class ReviewProjectServiceTest {
     verify(tmTextUnitIntegrityCheckService)
         .checkTMTextUnitIntegrityForLocale(eq(321L), eq("Bonjour %"), eq("ja-JP"));
     verify(tmService, never())
-        .addTMTextUnitCurrentVariantWithResult(
+        .addTMTextUnitCurrentVariantIfUnchanged(
             any(),
             anyLong(),
             anyLong(),
@@ -1544,8 +1548,7 @@ public class ReviewProjectServiceTest {
 
     when(reviewProjectTextUnitRepository.findById(55L))
         .thenReturn(Optional.of(reviewProjectTextUnit));
-    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(14L, 321L))
-        .thenReturn(current);
+    when(tmTextUnitCurrentVariantRepository.findWithVariant(14L, 321L)).thenReturn(current);
     when(reviewProjectTextUnitRepository.findDetailByReviewProjectTextUnitId(55L))
         .thenReturn(Optional.of(reviewProjectTextUnitDetail(55L)));
 
@@ -1582,7 +1585,7 @@ public class ReviewProjectServiceTest {
             .tag("hasTarget", "true")
             .timer());
     verify(tmService, never())
-        .addTMTextUnitCurrentVariantWithResult(
+        .addTMTextUnitCurrentVariantIfUnchanged(
             any(),
             anyLong(),
             anyLong(),
@@ -1625,7 +1628,7 @@ public class ReviewProjectServiceTest {
         .thenReturn(Optional.of(reviewProjectTextUnit));
     when(reviewProjectTextUnitDecisionRepository.findByReviewProjectTextUnitId(55L))
         .thenReturn(Optional.empty());
-    when(tmService.addTMTextUnitCurrentVariantWithResult(
+    when(tmService.addTMTextUnitCurrentVariantIfUnchanged(
             any(),
             anyLong(),
             anyLong(),
@@ -1639,7 +1642,7 @@ public class ReviewProjectServiceTest {
             any()))
         .thenReturn(new AddTMTextUnitCurrentVariantResult(true, currentVariant));
     when(reviewProjectTextUnitRepository.findDetailByReviewProjectTextUnitId(55L))
-        .thenReturn(Optional.of(reviewProjectTextUnitDetail(55L)));
+        .thenReturn(Optional.of(reviewProjectTextUnitDetail(55L, decisionVariant.getId())));
 
     GetProjectDetailView.ReviewProjectTextUnit detail =
         reviewProjectService.saveDecision(
@@ -1700,7 +1703,7 @@ public class ReviewProjectServiceTest {
         .thenReturn(Optional.of(reviewProjectTextUnit));
     when(reviewProjectTextUnitDecisionRepository.findByReviewProjectTextUnitId(55L))
         .thenReturn(Optional.empty());
-    when(tmService.addTMTextUnitCurrentVariantWithResult(
+    when(tmService.addTMTextUnitCurrentVariantIfUnchanged(
             any(),
             anyLong(),
             anyLong(),
@@ -1827,7 +1830,7 @@ public class ReviewProjectServiceTest {
         decisionCaptor.getValue().getDecisionState());
     assertNull(decisionCaptor.getValue().getDecisionVariant());
     verify(tmService, never())
-        .addTMTextUnitCurrentVariantWithResult(
+        .addTMTextUnitCurrentVariantIfUnchanged(
             any(),
             anyLong(),
             anyLong(),
@@ -1843,6 +1846,49 @@ public class ReviewProjectServiceTest {
     verify(reviewProjectRepository, never()).decrementDecidedProgress(anyLong(), anyLong());
     assertEquals(1L, saveDecisionDurationCount("decisionWrite", "success", false));
     assertEquals(1L, saveDecisionDurationCount("total", "success", false));
+  }
+
+  @Test
+  public void firstDecisionConflictsOnlyOnTheReviewRowUniqueConstraint() {
+    ReviewProjectTextUnit row = new ReviewProjectTextUnit();
+    row.setId(55L);
+    row.setReviewProject(project(12L, team(7L), locale(14L, "fr"), currentUser, currentUser));
+    row.setTmTextUnit(new TMTextUnit());
+    when(reviewProjectTextUnitRepository.findById(55L)).thenReturn(Optional.of(row));
+    var duplicate =
+        new DataIntegrityViolationException(
+            "duplicate",
+            new ConstraintViolationException(
+                "duplicate",
+                new SQLException(),
+                ReviewProjectTextUnitDecision.TEXT_UNIT_CONSTRAINT));
+    var unrelated =
+        new DataIntegrityViolationException(
+            "foreign key",
+            new ConstraintViolationException(
+                "foreign key",
+                new SQLException(),
+                "FK__REVIEW_PROJECT_TEXT_UNIT_DECISION__VARIANT"));
+    when(reviewProjectTextUnitDecisionRepository.saveAndFlush(any()))
+        .thenThrow(duplicate, unrelated);
+    Runnable saveNote =
+        () ->
+            reviewProjectService.saveDecision(
+                55L,
+                null,
+                null,
+                null,
+                null,
+                ReviewProjectTextUnitDecision.DecisionState.PENDING,
+                null,
+                false,
+                "First note",
+                null);
+
+    var conflict = assertThrows(ReviewProjectCurrentVariantConflictException.class, saveNote::run);
+    assertEquals(Long.valueOf(55L), conflict.getReviewProjectTextUnitId());
+    assertSame(duplicate, conflict.getCause());
+    assertSame(unrelated, assertThrows(DataIntegrityViolationException.class, saveNote::run));
   }
 
   @Test
@@ -1914,8 +1960,7 @@ public class ReviewProjectServiceTest {
 
     when(reviewProjectTextUnitRepository.findById(55L))
         .thenReturn(Optional.of(reviewProjectTextUnit));
-    when(tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(14L, 321L))
-        .thenReturn(current);
+    when(tmTextUnitCurrentVariantRepository.findWithVariant(14L, 321L)).thenReturn(current);
     when(reviewProjectTextUnitRepository.findDetailByReviewProjectTextUnitId(55L))
         .thenReturn(Optional.of(reviewProjectTextUnitDetail(55L)));
 
@@ -2703,6 +2748,11 @@ public class ReviewProjectServiceTest {
   }
 
   private ReviewProjectTextUnitDetail reviewProjectTextUnitDetail(Long reviewProjectTextUnitId) {
+    return reviewProjectTextUnitDetail(reviewProjectTextUnitId, null);
+  }
+
+  private ReviewProjectTextUnitDetail reviewProjectTextUnitDetail(
+      Long reviewProjectTextUnitId, Long currentVariantId) {
     return new ReviewProjectTextUnitDetail(
         reviewProjectTextUnitId,
         321L,
@@ -2719,7 +2769,7 @@ public class ReviewProjectServiceTest {
         null,
         null,
         null,
-        null,
+        currentVariantId,
         null,
         null,
         null,

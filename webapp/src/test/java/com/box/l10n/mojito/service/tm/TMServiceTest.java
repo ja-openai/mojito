@@ -70,6 +70,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author jaurambault
@@ -80,6 +83,9 @@ public class TMServiceTest extends ServiceTestBase {
   static Logger logger = LoggerFactory.getLogger(TMServiceTest.class);
 
   @Autowired TMService tmService;
+
+  @Autowired JdbcTemplate jdbcTemplate;
+  @Autowired PlatformTransactionManager platformTransactionManager;
 
   @Autowired AndroidFilterConfigurationProperties androidFilterConfigurationProperties;
 
@@ -241,6 +247,57 @@ public class TMServiceTest extends ServiceTestBase {
                 creator.getSurname(),
                 creator.getCommonName())),
         tmTextUnitRepository.findSourceCreatedByByIdIn(List.of(source.getId(), Long.MAX_VALUE)));
+  }
+
+  @Test
+  public void guardedCurrentVariantWritesRetainTheAuditedPointerHistory()
+      throws RepositoryNameAlreadyUsedException {
+    createTestData();
+    var unit = tmService.addTMTextUnit(tmId, assetId, "title", "Title", null);
+    Long localeId = localeService.findByBcp47Tag("fr-FR").getId();
+    var transactions = new TransactionTemplate(platformTransactionManager);
+    java.util.function.Function<String, TMTextUnitCurrentVariant> save =
+        target ->
+            transactions.execute(
+                status -> {
+                  var current =
+                      tmTextUnitCurrentVariantRepository.findByLocale_IdAndTmTextUnit_Id(
+                          localeId, unit.getId());
+                  return tmService
+                      .addTMTextUnitCurrentVariantIfUnchanged(
+                          current,
+                          tmId,
+                          assetId,
+                          unit.getId(),
+                          localeId,
+                          target,
+                          null,
+                          TMTextUnitVariant.Status.APPROVED,
+                          true,
+                          null,
+                          null)
+                      .getTmTextUnitCurrentVariant();
+                });
+
+    var first = save.apply("Titre");
+    var second = save.apply("En-tête");
+    assertEquals(
+        second.getTmTextUnitVariant().getId(),
+        save.apply("En-tête").getTmTextUnitVariant().getId());
+    transactions.executeWithoutResult(
+        status -> tmTextUnitCurrentVariantService.removeCurrentVariant(second.getId()));
+    var restored = save.apply("Titre de la page");
+    assertEquals(first.getId(), restored.getId());
+    assertEquals(
+        Arrays.asList(
+            first.getTmTextUnitVariant().getId(),
+            second.getTmTextUnitVariant().getId(),
+            null,
+            restored.getTmTextUnitVariant().getId()),
+        jdbcTemplate.queryForList(
+            "select tm_text_unit_variant_id from tm_text_unit_current_variant_aud where id = ? order by rev",
+            Long.class,
+            first.getId()));
   }
 
   private Long addTextUnitAndCheck(

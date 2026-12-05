@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Proposal lineage participates in the same transaction and locks as a human translation save. */
+/** Proposal lineage is recorded in the same transaction as the human review decision. */
 @Service
 public class AgentReviewDecisionService {
   private final AgentReviewService agentReviewService;
@@ -73,7 +73,7 @@ public class AgentReviewDecisionService {
       String currentSource,
       String currentSourceComment) {}
 
-  /** Caller has authorized the project/locale and locked TM/current before this proposal lock. */
+  /** The caller authorizes the project and locale before preparing the proposal decision. */
   @Transactional(propagation = Propagation.MANDATORY)
   public Prepared prepare(
       ReviewProjectTextUnit row,

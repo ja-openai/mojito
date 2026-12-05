@@ -65,7 +65,11 @@ public class TMTextUnitSaveConcurrencyTest {
     jdbc.update("insert into tm (id) values (1)");
     jdbc.update("insert into repository_statistic (id) values (1)");
     jdbc.update(
-        "insert into repository (id, name, source_locale_id, tm_id, repository_statistic_id, deleted, checkSLA, hidden) values (1, 'demo', 10, 1, 1, false, false, false)");
+        """
+        insert into repository
+          (id, name, source_locale_id, tm_id, repository_statistic_id, deleted, checkSLA, hidden, target_locales_override)
+        values (1, 'demo', 10, 1, 1, false, false, false, false)
+        """);
     jdbc.update(
         "insert into asset (id, repository_id, path, deleted, `virtual`) values (2, 1, 'page.mdx', false, false)");
     jdbc.update(

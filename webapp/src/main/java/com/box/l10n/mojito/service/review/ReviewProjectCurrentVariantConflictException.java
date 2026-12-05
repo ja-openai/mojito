@@ -5,6 +5,7 @@ public class ReviewProjectCurrentVariantConflictException extends RuntimeExcepti
   private final Long expectedVariantId;
   private final Long currentVariantId;
   private final GetProjectDetailView.ReviewProjectTextUnit currentTextUnit;
+  private final Long reviewProjectTextUnitId;
 
   public ReviewProjectCurrentVariantConflictException(
       Long expectedVariantId,
@@ -14,6 +15,21 @@ public class ReviewProjectCurrentVariantConflictException extends RuntimeExcepti
     this.expectedVariantId = expectedVariantId;
     this.currentVariantId = currentVariantId;
     this.currentTextUnit = currentTextUnit;
+    this.reviewProjectTextUnitId = currentTextUnit == null ? null : currentTextUnit.id();
+  }
+
+  /** The failed transaction must roll back before the current review row can be returned. */
+  public ReviewProjectCurrentVariantConflictException(
+      Long reviewProjectTextUnitId, Throwable cause) {
+    super("Current TM text unit variant changed", cause);
+    this.expectedVariantId = null;
+    this.currentVariantId = null;
+    this.currentTextUnit = null;
+    this.reviewProjectTextUnitId = reviewProjectTextUnitId;
+  }
+
+  public Long getReviewProjectTextUnitId() {
+    return reviewProjectTextUnitId;
   }
 
   public Long getExpectedVariantId() {

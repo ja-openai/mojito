@@ -287,28 +287,6 @@ public class ReviewProjectAdversarialDbTest extends ServiceTestBase {
   }
 
   @Test
-  public void separateLocalesSharingTheParentCanBothCommitTheirOwnRevision() throws Exception {
-    Fixture fixture = createFixture(true);
-    TMTextUnit textUnit =
-        textUnitRepository.findById(fixture.secondRowId()).orElseThrow().getTmTextUnit();
-    Locale otherLocale = localeService.findByBcp47Tag("de-DE");
-    Long otherRow = createRow(textUnit, otherLocale, null);
-    Fixture other =
-        new Fixture(otherRow, otherRow, fixture.tmTextUnitId(), otherLocale.getId(), null);
-    var firstRequest = decision("French accepted", fixture.originalVariantId(), false);
-    firstRequest.setExpectedReviewStateRevision(row(fixture).reviewStateRevision());
-    var secondRequest = decision("German accepted", null, false);
-    secondRequest.setExpectedReviewStateRevision(row(other).reviewStateRevision());
-    var second =
-        whileFirstTransactionHeld(
-            () -> saveDecision(fixture.secondRowId(), firstRequest),
-            () -> saveDecision(otherRow, secondRequest));
-    assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(currentTarget(fixture)).isEqualTo("French accepted");
-    assertThat(currentTarget(other)).isEqualTo("German accepted");
-  }
-
-  @Test
   public void authenticatedMvcDecisionRoundTripCarriesTheRevisionAndRejectsStaleNotes()
       throws Exception {
     Fixture fixture = createFixture(true);

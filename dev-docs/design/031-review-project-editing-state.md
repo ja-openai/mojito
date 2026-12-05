@@ -134,17 +134,20 @@ the server rejects request team changes before updating metadata.
 
 ## Persistence contract
 
-The current-variant comparison and decision write must run under the same
-transactional lock. Existing current rows and the initially untranslated case
-both need concurrency coverage. A stale client response is not evidence that a
-transaction failed: matching saved state from the same reviewer can reconcile a
-retried request, while a different reviewer's result remains a conflict.
+Decision and suggestion saves lock the review-project item to serialize changes to its notes,
+suggestion and decision. They read the shared source and current translation without requesting
+a lock. When an edit changes the target, the transaction changes the locale's current variant
+only if the previous pointer still matches. Concurrent first translations use the existing unique
+key on text unit and locale. A failed comparison rolls back the translation, audit history,
+feedback and project counters together. The editor receives the committed row with HTTP 409.
+A retry can reconcile matching saved state from the same reviewer. A different reviewer's
+result remains a conflict.
 
 The full row response includes an opaque `reviewStateRevision`. Version 2 binds
 the review row, underlying TM text unit and locale, current variant, decision
-identity/version, and staged suggestion identity/version. A metadata replacement
-that remaps the source must change this token and share the parent-TM/current-row
-locks with guarded saves. A post-commit statistics callback must not turn an
+identity/version, and staged suggestion identity/version. A metadata replacement that remaps
+the source must change this token. It locks the affected review items in ID order before
+copying translations or changing their source bindings. A post-commit statistics callback must not turn an
 already committed translation into a failed HTTP response; cold detached graphs
 use a scalar repository lookup, while initialized import graphs avoid that query.
 New page saves send `expectedReviewStateRevision` from the retained draft base.

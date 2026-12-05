@@ -43,6 +43,7 @@ import com.box.l10n.mojito.service.team.TeamService;
 import com.box.l10n.mojito.service.team.TeamSlackNotificationService;
 import com.box.l10n.mojito.service.team.TeamUserRepository;
 import com.box.l10n.mojito.service.tm.AddTMTextUnitCurrentVariantResult;
+import com.box.l10n.mojito.service.tm.CurrentTranslationChangedException;
 import com.box.l10n.mojito.service.tm.TMService;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitIntegrityCheckService;
@@ -51,6 +52,7 @@ import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcher;
 import com.box.l10n.mojito.service.tm.search.TextUnitSearcherParameters;
+import com.box.l10n.mojito.utils.UniqueConstraintViolation;
 import com.google.common.base.Stopwatch;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
@@ -68,6 +70,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -2687,6 +2690,7 @@ public class ReviewProjectService {
                 ReviewProject project = textUnit.getReviewProject();
                 assertCurrentUserCanReadProject(project);
                 userService.checkUserCanEditLocale(project.getLocale().getId());
+                entityManager.refresh(textUnit, LockModeType.PESSIMISTIC_WRITE);
                 User currentUser =
                     userRepository
                         .findById(teamService.getCurrentUserIdOrThrow())
@@ -2698,7 +2702,8 @@ public class ReviewProjectService {
                 TMTextUnit tmTextUnit = textUnit.getTmTextUnit();
 
                 TMTextUnitCurrentVariant currentVariant =
-                    lockCurrentVariant(tmTextUnit, project.getLocale().getId());
+                    tmTextUnitCurrentVariantRepository.findWithVariant(
+                        project.getLocale().getId(), tmTextUnit.getId());
                 TMTextUnitVariant currentTmTextUnitVariant =
                     currentVariant != null ? currentVariant.getTmTextUnitVariant() : null;
                 Long currentVariantId =
@@ -2739,13 +2744,13 @@ public class ReviewProjectService {
                       fetchReviewProjectTextUnitWithFeedback(reviewProjectTextUnitId, project));
                 }
 
-                if (!replay)
-                  assertReviewStateRevision(
-                      reviewProjectTextUnitId, project, expectedReviewStateRevision);
-
                 Optional<ReviewProjectTextUnitDecision> existingDecision =
                     reviewProjectTextUnitDecisionRepository.findByReviewProjectTextUnitId(
                         reviewProjectTextUnitId);
+                // A newly committed decision must not become the write baseline after this check.
+                if (!replay)
+                  assertReviewStateRevision(
+                      reviewProjectTextUnitId, project, expectedReviewStateRevision);
                 boolean wasDecided =
                     existingDecision
                         .map(decision -> decision.getDecisionState() == DecisionState.DECIDED)
@@ -2834,7 +2839,7 @@ public class ReviewProjectService {
                 reviewProjectTextUnitId,
                 hasTarget,
                 () ->
-                    tmService.addTMTextUnitCurrentVariantWithResult(
+                    tmService.addTMTextUnitCurrentVariantIfUnchanged(
                         currentVariant,
                         tmTextUnit.getTm().getId(),
                         tmTextUnit.getAsset().getId(),
@@ -2875,7 +2880,17 @@ public class ReviewProjectService {
           () -> {
             reviewProjectAssignmentWindowService.acceptCurrentAssignmentIfAssignedTranslator(
                 project);
-            reviewProjectTextUnitDecisionRepository.saveAndFlush(decision);
+            try {
+              reviewProjectTextUnitDecisionRepository.saveAndFlush(decision);
+            } catch (DataIntegrityViolationException failure) {
+              if (existingDecision.isEmpty()
+                  && UniqueConstraintViolation.matches(
+                      failure, ReviewProjectTextUnitDecision.TEXT_UNIT_CONSTRAINT)) {
+                throw new ReviewProjectCurrentVariantConflictException(
+                    reviewProjectTextUnitId, failure);
+              }
+              throw failure;
+            }
             if (hasTarget) {
               reviewProjectTextUnitSuggestionRepository
                   .findByReviewProjectTextUnitId(reviewProjectTextUnitId)
@@ -2925,7 +2940,22 @@ public class ReviewProjectService {
               reviewProjectTextUnitId,
               hasTarget,
               () -> fetchReviewProjectTextUnitWithFeedback(reviewProjectTextUnitId, project));
+      if (requireCurrentVariantMatch || expectedReviewStateRevision != null) {
+        TMTextUnitVariant expected =
+            hasTarget ? decision.getDecisionVariant() : currentTmTextUnitVariant;
+        assertDecisionStillCurrent(detail, expected == null ? null : expected.getId());
+      }
+      var proposalDecision = initialRead.agentReview();
+      if (proposalDecision != null
+          && (!Objects.equals(proposalDecision.currentSource(), detail.tmTextUnit().content())
+              || !Objects.equals(
+                  proposalDecision.currentSourceComment(), detail.tmTextUnit().comment()))) {
+        throw new ReviewProjectCurrentVariantConflictException(reviewProjectTextUnitId, null);
+      }
       return trace.completed(detail);
+    } catch (CurrentTranslationChangedException conflict) {
+      totalResult = "conflict";
+      throw new ReviewProjectCurrentVariantConflictException(reviewProjectTextUnitId, conflict);
     } catch (RuntimeException exception) {
       totalResult = getSaveDecisionResultTag(exception);
       throw exception;
@@ -2963,9 +2993,11 @@ public class ReviewProjectService {
     assertCurrentUserCanReadProject(project);
     userService.checkUserCanEditLocale(project.getLocale().getId());
 
+    entityManager.refresh(textUnit, LockModeType.PESSIMISTIC_WRITE);
     TMTextUnit tmTextUnit = textUnit.getTmTextUnit();
     TMTextUnitCurrentVariant currentVariant =
-        lockCurrentVariant(tmTextUnit, project.getLocale().getId());
+        tmTextUnitCurrentVariantRepository.findWithVariant(
+            project.getLocale().getId(), tmTextUnit.getId());
     TMTextUnitVariant currentTmTextUnitVariant =
         currentVariant != null ? currentVariant.getTmTextUnitVariant() : null;
     Long currentVariantId =
@@ -3004,7 +3036,9 @@ public class ReviewProjectService {
     reviewProjectAssignmentWindowService.acceptCurrentAssignmentIfAssignedTranslator(project);
     reviewProjectTextUnitSuggestionRepository.saveAndFlush(suggestion);
 
-    return fetchReviewProjectTextUnitWithFeedback(reviewProjectTextUnitId, project);
+    var detail = fetchReviewProjectTextUnitWithFeedback(reviewProjectTextUnitId, project);
+    assertDecisionStillCurrent(detail, currentVariantId);
+    return detail;
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -3023,15 +3057,19 @@ public class ReviewProjectService {
     assertCurrentUserCanReadProject(project);
     userService.checkUserCanEditLocale(project.getLocale().getId());
 
-    lockCurrentVariant(textUnit.getTmTextUnit(), project.getLocale().getId());
-    assertReviewStateRevision(reviewProjectTextUnitId, project, expectedReviewStateRevision);
+    entityManager.refresh(textUnit, LockModeType.PESSIMISTIC_WRITE);
+    var baseline =
+        assertReviewStateRevision(reviewProjectTextUnitId, project, expectedReviewStateRevision);
 
     reviewProjectTextUnitSuggestionRepository
         .findByReviewProjectTextUnitId(reviewProjectTextUnitId)
         .ifPresent(reviewProjectTextUnitSuggestionRepository::delete);
     reviewProjectTextUnitSuggestionRepository.flush();
 
-    return fetchReviewProjectTextUnitWithFeedback(reviewProjectTextUnitId, project);
+    var detail = fetchReviewProjectTextUnitWithFeedback(reviewProjectTextUnitId, project);
+    if (baseline != null)
+      assertDecisionStillCurrent(detail, baseline.currentTmTextUnitVariant().id());
+    return detail;
   }
 
   @Transactional
@@ -3142,21 +3180,33 @@ public class ReviewProjectService {
           "Terminology resolution is only supported for PM resolution projects");
     }
 
-    lockCurrentVariant(textUnit.getTmTextUnit(), project.getLocale().getId());
-
     Long resolvedGlossaryId =
         glossaryId != null
             ? glossaryId
             : textUnit.getTargetGlossary() == null ? null : textUnit.getTargetGlossary().getId();
 
-    if (project.getType() == ReviewProjectType.TERM_CANDIDATE
-        && textUnit.getTermIndexCandidate() != null) {
+    boolean promote = !Boolean.FALSE.equals(promoteToGlossary);
+    boolean candidateReview =
+        project.getType() == ReviewProjectType.TERM_CANDIDATE
+            && textUnit.getTermIndexCandidate() != null;
+    List<ReviewProjectTextUnit> relatedRows = List.of();
+    if (candidateReview
+        && promote
+        && resolvedGlossaryId != null
+        && !GlossaryTermMetadata.STATUS_REJECTED.equals(normalizedStatus)
+        && project.getReviewProjectRequest() != null) {
+      relatedRows =
+          reviewProjectTextUnitRepository
+              .findByReviewProject_ReviewProjectRequest_IdAndTermIndexCandidate_Id(
+                  project.getReviewProjectRequest().getId(),
+                  textUnit.getTermIndexCandidate().getId());
+    }
+    List<ReviewProjectTextUnit> rowsToUpdate = lockTerminologyRows(textUnit, relatedRows);
+    lockTerminologyTranslation(textUnit.getTmTextUnit(), project.getLocale().getId());
+
+    if (candidateReview) {
       resolveTermCandidateReview(
-          textUnit,
-          resolvedGlossaryId,
-          normalizedStatus,
-          notes,
-          promoteToGlossary == null ? true : promoteToGlossary);
+          textUnit, resolvedGlossaryId, normalizedStatus, notes, promote, rowsToUpdate);
     } else {
       if (resolvedGlossaryId == null) {
         throw new IllegalArgumentException("glossaryId is required");
@@ -3207,7 +3257,8 @@ public class ReviewProjectService {
       Long glossaryId,
       String normalizedStatus,
       String notes,
-      boolean promoteToGlossary) {
+      boolean promoteToGlossary,
+      List<ReviewProjectTextUnit> rowsToUpdate) {
     TermIndexCandidate candidate = textUnit.getTermIndexCandidate();
     if (GlossaryTermMetadata.STATUS_REJECTED.equals(normalizedStatus)) {
       updateCandidateReview(candidate, TermIndexReview.STATUS_REJECTED, notes);
@@ -3252,22 +3303,8 @@ public class ReviewProjectService {
             .orElseThrow(
                 () ->
                     new IllegalArgumentException("TM text unit not found: " + term.tmTextUnitId()));
-    Long requestId =
-        textUnit.getReviewProject().getReviewProjectRequest() == null
-            ? null
-            : textUnit.getReviewProject().getReviewProjectRequest().getId();
-    List<ReviewProjectTextUnit> rowsToUpdate =
-        requestId == null
-            ? List.of(textUnit)
-            : reviewProjectTextUnitRepository
-                .findByReviewProject_ReviewProjectRequest_IdAndTermIndexCandidate_Id(
-                    requestId, candidate.getId());
-    if (rowsToUpdate.isEmpty()) {
-      rowsToUpdate = List.of(textUnit);
-    }
     rowsToUpdate.forEach(row -> row.setTmTextUnit(promotedTextUnit));
     reviewProjectTextUnitRepository.saveAll(rowsToUpdate);
-    textUnit.setTmTextUnit(promotedTextUnit);
   }
 
   private void updateCandidateReview(
@@ -3304,24 +3341,17 @@ public class ReviewProjectService {
           "Terminology metadata edits are only supported for terminology projects");
     }
 
-    Long originalTmTextUnitId = textUnit.getTmTextUnit().getId();
-    // A definition change replaces the backing text unit for every row sharing it in this
-    // request. Coordinate that identity change with saves before copying translations or
-    // remapping rows. Preserve the established parent -> current -> review-row lock order.
-    lockCurrentVariant(textUnit.getTmTextUnit(), project.getLocale().getId());
-    ReviewProjectTextUnitDetail lockedDetail =
-        fetchReviewProjectTextUnitDetail(reviewProjectTextUnitId);
-    if (!Objects.equals(originalTmTextUnitId, lockedDetail.tmTextUnitId())) {
-      GetProjectDetailView.ReviewProjectTextUnit current =
-          fetchReviewProjectTextUnitWithFeedback(reviewProjectTextUnitId, project);
-      throw new ReviewProjectCurrentVariantConflictException(
-          current.currentTmTextUnitVariant().id(),
-          current.currentTmTextUnitVariant().id(),
-          current);
-    }
-    Long tmTextUnitId = originalTmTextUnitId;
+    Long tmTextUnitId = textUnit.getTmTextUnit().getId();
+    List<ReviewProjectTextUnit> relatedRows =
+        project.getReviewProjectRequest() == null
+            ? List.of()
+            : reviewProjectTextUnitRepository
+                .findByReviewProject_ReviewProjectRequest_IdAndTmTextUnit_Id(
+                    project.getReviewProjectRequest().getId(), tmTextUnitId);
+    List<ReviewProjectTextUnit> rowsToUpdate = lockTerminologyRows(textUnit, relatedRows);
+    lockTerminologyTranslation(textUnit.getTmTextUnit(), project.getLocale().getId());
     Optional<GlossaryTermMetadata> maybeMetadata =
-        glossaryTermMetadataRepository.findByTmTextUnitIdIn(List.of(originalTmTextUnitId)).stream()
+        glossaryTermMetadataRepository.findByTmTextUnitIdIn(List.of(tmTextUnitId)).stream()
             .findFirst();
     if (maybeMetadata.isEmpty()) {
       if (project.getType() == ReviewProjectType.TERM_CANDIDATE
@@ -3330,7 +3360,7 @@ public class ReviewProjectService {
         return fetchReviewProjectTextUnitWithFeedback(reviewProjectTextUnitId, project);
       }
       throw new IllegalArgumentException(
-          "Glossary term metadata not found for tmTextUnitId: " + originalTmTextUnitId);
+          "Glossary term metadata not found for tmTextUnitId: " + tmTextUnitId);
     }
     GlossaryTermMetadata metadata = maybeMetadata.get();
     Long glossaryId = metadata.getGlossary().getId();
@@ -3398,22 +3428,8 @@ public class ReviewProjectService {
                   () ->
                       new IllegalArgumentException(
                           "TM text unit not found: " + updatedTerm.tmTextUnitId()));
-      Long requestId =
-          project.getReviewProjectRequest() == null
-              ? null
-              : project.getReviewProjectRequest().getId();
-      List<ReviewProjectTextUnit> rowsToUpdate =
-          requestId == null
-              ? List.of(textUnit)
-              : reviewProjectTextUnitRepository
-                  .findByReviewProject_ReviewProjectRequest_IdAndTmTextUnit_Id(
-                      requestId, tmTextUnitId);
-      if (rowsToUpdate.isEmpty()) {
-        rowsToUpdate = List.of(textUnit);
-      }
       rowsToUpdate.forEach(row -> row.setTmTextUnit(refreshedTextUnit));
       reviewProjectTextUnitRepository.saveAll(rowsToUpdate);
-      textUnit.setTmTextUnit(refreshedTextUnit);
     }
 
     glossaryTermIndexLinkRepository.findByGlossaryTermMetadataId(updatedTerm.metadataId()).stream()
@@ -3435,6 +3451,23 @@ public class ReviewProjectService {
             });
 
     return fetchReviewProjectTextUnitWithFeedback(reviewProjectTextUnitId, project);
+  }
+
+  /** A remap must hold each affected review row before a glossary write can copy translations. */
+  private List<ReviewProjectTextUnit> lockTerminologyRows(
+      ReviewProjectTextUnit editedRow, List<ReviewProjectTextUnit> relatedRows) {
+    var rows = new TreeMap<Long, ReviewProjectTextUnit>();
+    for (var row : relatedRows) rows.put(row.getId(), row);
+    rows.put(editedRow.getId(), editedRow);
+    for (var row : rows.values()) {
+      Long originalUnitId = row.getTmTextUnit().getId();
+      entityManager.refresh(row, LockModeType.PESSIMISTIC_WRITE);
+      if (!Objects.equals(originalUnitId, row.getTmTextUnit().getId())) {
+        throw new ResponseStatusException(
+            HttpStatus.CONFLICT, "The term changed while saving. Refresh it before saving again.");
+      }
+    }
+    return List.copyOf(rows.values());
   }
 
   private void updateCandidateMetadata(
@@ -3926,18 +3959,24 @@ public class ReviewProjectService {
         List.of());
   }
 
-  private TMTextUnitCurrentVariant lockCurrentVariant(TMTextUnit textUnit, Long localeId) {
-    // The parent exists even before the first translation. Lock it first everywhere in the
-    // review flow, then lock the current row to exclude writes through other TM entry points.
+  private void lockTerminologyTranslation(TMTextUnit textUnit, Long localeId) {
+    // Admin terminology operations can copy translations while replacing the backing source.
     entityManager.lock(textUnit, LockModeType.PESSIMISTIC_WRITE);
-    return tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
+    tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
         localeId, textUnit.getId());
   }
 
-  private void assertReviewStateRevision(
+  private static void assertDecisionStillCurrent(
+      GetProjectDetailView.ReviewProjectTextUnit detail, Long expectedVariantId) {
+    if (!Objects.equals(detail.currentTmTextUnitVariant().id(), expectedVariantId)) {
+      throw new ReviewProjectCurrentVariantConflictException(detail.id(), null);
+    }
+  }
+
+  private GetProjectDetailView.ReviewProjectTextUnit assertReviewStateRevision(
       Long textUnitId, ReviewProject project, String expectedRevision) {
     if (expectedRevision == null) {
-      return; // Compatibility with clients predating review-state revisions.
+      return null; // Compatibility with clients predating review-state revisions.
     }
     GetProjectDetailView.ReviewProjectTextUnit current =
         fetchReviewProjectTextUnitWithFeedback(textUnitId, project);
@@ -3946,6 +3985,7 @@ public class ReviewProjectService {
       throw new ReviewProjectCurrentVariantConflictException(
           currentVariantId, currentVariantId, current);
     }
+    return current;
   }
 
   private String reviewStateRevision(

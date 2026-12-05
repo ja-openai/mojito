@@ -86,6 +86,9 @@ public class AgentReviewReopenServiceTest {
     stored.put(10L, original);
     ReviewProject project = new ReviewProject();
     project.setId(7L);
+    Locale locale = new Locale();
+    locale.setId(original.getLocaleId());
+    project.setLocale(locale);
     project.setAgentReviewRunId(1L);
     row.setId(8L);
     row.setReviewProject(project);
@@ -308,9 +311,6 @@ public class AgentReviewReopenServiceTest {
     useUnchangedReport();
     original.setDisposition(Disposition.ROUTED);
     original.setBaselineVariantId(19L);
-    Locale locale = new Locale();
-    locale.setId(3L);
-    row.getReviewProject().setLocale(locale);
     var decisions =
         new AgentReviewDecisionService(
             mock(AgentReviewService.class),

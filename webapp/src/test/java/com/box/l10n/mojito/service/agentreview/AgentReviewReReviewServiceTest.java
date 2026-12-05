@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.TMTextUnit;
 import com.box.l10n.mojito.entity.agentreview.AgentReviewProposal;
 import com.box.l10n.mojito.entity.agentreview.Disposition;
@@ -40,8 +41,16 @@ public class AgentReviewReReviewServiceTest {
     proposal.setVersion(2L);
     proposal.setDisposition(Disposition.FOLLOW_UP);
     var row = new ReviewProjectTextUnit();
-    row.setReviewProject(new ReviewProject());
-    row.setTmTextUnit(new TMTextUnit());
+    row.setId(proposal.getReviewProjectTextUnitId());
+    var project = new ReviewProject();
+    project.setId(proposal.getReviewProjectId());
+    var locale = new Locale();
+    locale.setId(proposal.getLocaleId());
+    project.setLocale(locale);
+    row.setReviewProject(project);
+    var unit = new TMTextUnit();
+    unit.setId(proposal.getTmTextUnitId());
+    row.setTmTextUnit(unit);
     when(proposals.findById(7L)).thenReturn(Optional.of(proposal));
     when(proposals.findForUpdateById(7L)).thenReturn(Optional.of(proposal));
     when(rows.findById(9L)).thenReturn(Optional.of(row));
@@ -72,6 +81,10 @@ public class AgentReviewReReviewServiceTest {
             "retry-key", 2L, null, "Source", null, null, null, null);
     assertThatThrownBy(() -> service.reviewAgain(8L, 7L, request))
         .hasMessageContaining("finding changed");
+    var locks = inOrder(entityManager);
+    locks.verify(entityManager).refresh(row, LockModeType.PESSIMISTIC_WRITE);
+    locks.verify(entityManager).refresh(unit, LockModeType.PESSIMISTIC_WRITE);
+    locks.verify(entityManager).refresh(proposal, LockModeType.PESSIMISTIC_WRITE);
     verify(projects, never()).createHumanReReviewProject(any(), any());
     verify(proposals, never()).saveAndFlush(any());
   }

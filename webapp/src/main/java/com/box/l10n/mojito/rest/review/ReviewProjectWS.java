@@ -388,6 +388,15 @@ public class ReviewProjectWS {
     return new AdminBatchActionResponse(affected);
   }
 
+  private ResponseEntity<GetReviewProjectResponse.ReviewProjectTextUnit> decisionConflict(
+      ReviewProjectCurrentVariantConflictException conflict) {
+    Long rowId = conflict.getReviewProjectTextUnitId();
+    return rowId == null
+        ? ResponseEntity.status(HttpStatus.CONFLICT).build()
+        : ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(toTextUnitResponse(reviewProjectService.getReviewProjectTextUnit(rowId)));
+  }
+
   @PostMapping("/review-project-text-units/{textUnitId}/decision")
   public ResponseEntity<GetReviewProjectResponse.ReviewProjectTextUnit> saveDecision(
       @PathVariable Long textUnitId, @RequestBody ReviewProjectTextUnitDecisionRequest request)
@@ -415,10 +424,7 @@ public class ReviewProjectWS {
               request.getReviewFeedback());
       return ResponseEntity.ok(toTextUnitResponse(detail));
     } catch (ReviewProjectCurrentVariantConflictException conflict) {
-      GetProjectDetailView.ReviewProjectTextUnit currentTextUnit = conflict.getCurrentTextUnit();
-      return currentTextUnit == null
-          ? ResponseEntity.status(HttpStatus.CONFLICT).build()
-          : ResponseEntity.status(HttpStatus.CONFLICT).body(toTextUnitResponse(currentTextUnit));
+      return decisionConflict(conflict);
     } catch (AccessDeniedException accessDeniedException) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, accessDeniedException.getMessage());
     } catch (IllegalArgumentException illegalArgumentException) {
@@ -437,12 +443,7 @@ public class ReviewProjectWS {
           toTextUnitResponse(
               agentReviewReReviewService.reopenAndSave(projectId, proposalId, request)));
     } catch (ReviewProjectCurrentVariantConflictException conflict) {
-      var current = conflict.getCurrentTextUnit();
-      return current == null
-          ? ResponseEntity.status(HttpStatus.CONFLICT).build()
-          : ResponseEntity.status(HttpStatus.CONFLICT)
-              .body(
-                  toTextUnitResponse(reviewProjectService.getReviewProjectTextUnit(current.id())));
+      return decisionConflict(conflict);
     } catch (AccessDeniedException exception) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, exception.getMessage());
     } catch (IllegalArgumentException exception) {
@@ -469,10 +470,7 @@ public class ReviewProjectWS {
                   Boolean.TRUE.equals(request.overrideChangedCurrent()),
                   request.expectedReviewStateRevision())));
     } catch (ReviewProjectCurrentVariantConflictException conflict) {
-      GetProjectDetailView.ReviewProjectTextUnit currentTextUnit = conflict.getCurrentTextUnit();
-      return currentTextUnit == null
-          ? ResponseEntity.status(HttpStatus.CONFLICT).build()
-          : ResponseEntity.status(HttpStatus.CONFLICT).body(toTextUnitResponse(currentTextUnit));
+      return decisionConflict(conflict);
     } catch (AccessDeniedException accessDeniedException) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, accessDeniedException.getMessage());
     } catch (IllegalArgumentException illegalArgumentException) {
@@ -490,8 +488,7 @@ public class ReviewProjectWS {
           toTextUnitResponse(
               reviewProjectService.deleteSuggestion(textUnitId, expectedReviewStateRevision)));
     } catch (ReviewProjectCurrentVariantConflictException conflict) {
-      return ResponseEntity.status(HttpStatus.CONFLICT)
-          .body(toTextUnitResponse(conflict.getCurrentTextUnit()));
+      return decisionConflict(conflict);
     } catch (AccessDeniedException accessDeniedException) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, accessDeniedException.getMessage());
     } catch (IllegalArgumentException illegalArgumentException) {

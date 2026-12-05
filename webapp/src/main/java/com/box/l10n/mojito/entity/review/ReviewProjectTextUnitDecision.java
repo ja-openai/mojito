@@ -23,10 +23,13 @@ import org.springframework.data.annotation.LastModifiedBy;
     name = "review_project_text_unit_decision",
     uniqueConstraints = {
       @UniqueConstraint(
-          name = "UK__REVIEW_PROJECT_TEXT_UNIT_DECISION__TEXT_UNIT",
+          name = ReviewProjectTextUnitDecision.TEXT_UNIT_CONSTRAINT,
           columnNames = {"review_project_text_unit_id"})
     })
 public class ReviewProjectTextUnitDecision extends AuditableEntity {
+
+  public static final String TEXT_UNIT_CONSTRAINT =
+      "UK__REVIEW_PROJECT_TEXT_UNIT_DECISION__TEXT_UNIT";
 
   public enum DecisionState {
     PENDING,

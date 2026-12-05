@@ -101,7 +101,16 @@ public class GuardedTranslationCorrectionTransactionService {
       return identityConflict;
     }
 
-    // Match review saves: the stable parent precedes the current-translation lock.
+    // A review decision takes this project row before writing the current translation.
+    entityManager.refresh(reviewProjectTextUnit, LockModeType.PESSIMISTIC_WRITE);
+    if (!Objects.equals(reviewProjectTextUnit.getReviewProject().getId(), reviewProject.getId())) {
+      return conflict(
+          index, correction, "REVIEW_PROJECT_ID_MISMATCH", "Review Project identity changed");
+    }
+    if (!Objects.equals(reviewProjectTextUnit.getTmTextUnit().getId(), tmTextUnit.getId())) {
+      return conflict(
+          index, correction, "TM_TEXT_UNIT_ID_MISMATCH", "TM text-unit identity changed");
+    }
     entityManager.lock(tmTextUnit, LockModeType.PESSIMISTIC_WRITE);
     TMTextUnitCurrentVariant current =
         tmTextUnitCurrentVariantRepository.findForUpdateByLocaleIdAndTmTextUnitId(
@@ -111,9 +120,8 @@ public class GuardedTranslationCorrectionTransactionService {
           index, correction, "CURRENT_TRANSLATION_MISSING", "Current translation is missing");
     }
 
-    // Keep lock order deterministic: text unit, current translation, then the complete audited
-    // identity graph. Clear the initial unlocked lookup and reload the identity through a locking
-    // query so MySQL REPEATABLE_READ cannot return a stale snapshot.
+    // Reload the complete identity with a locking query so MySQL REPEATABLE_READ observes
+    // changes to related rows that committed since the initial lookup.
     entityManager.clear();
     reviewProjectTextUnit =
         reviewProjectTextUnitRepository

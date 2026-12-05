@@ -1,6 +1,7 @@
 package com.box.l10n.mojito.service.tm;
 
 import com.box.l10n.mojito.entity.TMTextUnitCurrentVariant;
+import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import jakarta.persistence.LockModeType;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -9,6 +10,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.EntityGraph.EntityGraphType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
@@ -23,6 +25,14 @@ public interface TMTextUnitCurrentVariantRepository
   @EntityGraph(value = "TMTextUnitCurrentVariant.legacy", type = EntityGraphType.FETCH)
   TMTextUnitCurrentVariant findByLocale_IdAndTmTextUnit_Id(Long localeId, Long tmTextUnitId);
 
+  @Query(
+      """
+      select c from TMTextUnitCurrentVariant c left join fetch c.tmTextUnitVariant
+      where c.locale.id = :localeId and c.tmTextUnit.id = :unitId
+      """)
+  TMTextUnitCurrentVariant findWithVariant(
+      @Param("localeId") Long localeId, @Param("unitId") Long unitId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
       """
@@ -31,6 +41,20 @@ public interface TMTextUnitCurrentVariantRepository
       where currentVariant.locale.id = ?1 and currentVariant.tmTextUnit.id = ?2
       """)
   TMTextUnitCurrentVariant findForUpdateByLocaleIdAndTmTextUnitId(Long localeId, Long tmTextUnitId);
+
+  @Modifying
+  @Query(
+      """
+      update TMTextUnitCurrentVariant c set c.tmTextUnitVariant = :replacement
+      where c.id = :id and c.tmTextUnit.id = :unitId and c.locale.id = :localeId
+        and c.tmTextUnitVariant is not distinct from :expected
+      """)
+  int replaceCurrentVariant(
+      @Param("id") Long id,
+      @Param("unitId") Long unitId,
+      @Param("localeId") Long localeId,
+      @Param("expected") TMTextUnitVariant expected,
+      @Param("replacement") TMTextUnitVariant replacement);
 
   List<TMTextUnitCurrentVariant> findByTmTextUnit_Id(Long tmTextUnitId);
 

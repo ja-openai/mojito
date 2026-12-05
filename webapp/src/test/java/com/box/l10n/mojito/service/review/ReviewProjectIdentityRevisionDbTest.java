@@ -182,6 +182,15 @@ public class ReviewProjectIdentityRevisionDbTest extends ServiceTestBase {
 
   @Test
   public void saveWaitingForAReplacementMustRejectTheOldSourceIdentity() throws Exception {
+    assertSaveWaitingForReplacementRejectsOldSource(false);
+  }
+
+  @Test
+  public void vendorDecisionWaitingForReplacementRejectsTheOldSourceIdentity() throws Exception {
+    assertSaveWaitingForReplacementRejectsOldSource(true);
+  }
+
+  private void assertSaveWaitingForReplacementRejectsOldSource(boolean decision) throws Exception {
     Fixture fixture = fixture();
     var before = row(fixture);
     var replaced = new CountDownLatch(1);
@@ -220,6 +229,17 @@ public class ReviewProjectIdentityRevisionDbTest extends ServiceTestBase {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
                 try {
                   saveStarted.countDown();
+                  if (decision) {
+                    var request = new ReviewProjectTextUnitDecisionRequest();
+                    request.setTarget("Translation for the original definition");
+                    request.setStatus("APPROVED");
+                    request.setIncludedInLocalizedFile(true);
+                    request.setDecisionState(DecisionState.DECIDED);
+                    request.setExpectedCurrentTmTextUnitVariantId(
+                        before.currentTmTextUnitVariant().id());
+                    request.setExpectedReviewStateRevision(before.reviewStateRevision());
+                    return reviewProjectWS.saveDecision(fixture.rowId(), request);
+                  }
                   return reviewProjectWS.saveSuggestion(
                       fixture.rowId(),
                       new ReviewProjectWS.ReviewProjectTextUnitSuggestionRequest(
@@ -247,6 +267,8 @@ public class ReviewProjectIdentityRevisionDbTest extends ServiceTestBase {
       assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
       assertThat(rejected.getBody().tmTextUnit().id()).isNotEqualTo(before.tmTextUnit().id());
       assertThat(suggestionRepository.findByReviewProjectTextUnitId(fixture.rowId())).isEmpty();
+      assertThat(rejected.getBody().reviewProjectTextUnitDecision()).isNull();
+      assertThat(rejected.getBody().currentTmTextUnitVariant().id()).isNull();
     } finally {
       releaseReplacement.countDown();
       executor.shutdownNow();
