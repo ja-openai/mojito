@@ -23,6 +23,15 @@ import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 import { useIntegrityConfigurationDraft } from './useIntegrityConfigurationDraft';
 
 const CONFIGURATIONS_PATH = '/settings/system/integrity-checkers';
+const REPOSITORY_SETTINGS_PATH = '/settings/system/repositories';
+const repositoryBreadcrumbs = [
+  { label: 'System settings', to: '/settings/system' },
+  { label: 'Repository settings', to: REPOSITORY_SETTINGS_PATH },
+];
+const checkerBreadcrumbs = [
+  ...repositoryBreadcrumbs,
+  { label: 'Integrity checker configurations', to: CONFIGURATIONS_PATH },
+];
 
 const EMPTY: IntegrityCheckerConfigurationUpdate = { name: '', rules: [] };
 
@@ -86,9 +95,9 @@ function IntegrityConfigurationsList() {
   return (
     <div className="settings-subpage settings-editor settings-integrity-page">
       <SettingsSubpageHeader
-        backTo="/settings/system/repositories"
+        backTo={REPOSITORY_SETTINGS_PATH}
         backLabel="Back to repository settings"
-        context="Repository settings"
+        breadcrumbs={repositoryBreadcrumbs}
         title="Integrity checker configurations"
       />
       <div className="settings-editor__scroll">
@@ -236,11 +245,11 @@ function IntegrityConfigurationEditor({ configurationId }: { configurationId?: s
   });
   const disabled = !settings.data || settings.isError || pending;
   const invalid = !values.name.trim() || values.rules.some((rule) => !rule.integrityCheckerType);
-  const back = () => {
-    if (pending) return;
-    if (dirty && !window.confirm('Discard unsaved changes to this configuration?')) return;
+  const beforeNavigate = () => {
+    if (pending || (dirty && !window.confirm('Discard unsaved changes to this configuration?')))
+      return false;
     setDraft(null);
-    void navigate(CONFIGURATIONS_PATH);
+    return true;
   };
   const change = (patch: Partial<IntegrityCheckerConfigurationUpdate>) => {
     const next = { name: values.name, rules: values.rules, ...patch };
@@ -257,8 +266,8 @@ function IntegrityConfigurationEditor({ configurationId }: { configurationId?: s
       <SettingsSubpageHeader
         backTo={CONFIGURATIONS_PATH}
         backLabel="Back to configurations"
-        onBack={back}
-        context="Integrity checker configurations"
+        beforeNavigate={beforeNavigate}
+        breadcrumbs={checkerBreadcrumbs}
         title={isNew ? 'New configuration' : (saved?.name ?? 'Configuration')}
         rightContent={
           saved ? (

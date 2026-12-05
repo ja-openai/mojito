@@ -64,6 +64,8 @@ function renderPage(path = basePath) {
       <MemoryRouter initialEntries={[path]}>
         <NavigationProbe />
         <Routes>
+          <Route path="/settings/system" element={<h1>System settings</h1>} />
+          <Route path="/settings/system/repositories" element={<h1>Repository settings</h1>} />
           <Route
             path="/settings/system/integrity-checkers"
             element={<AdminIntegrityCheckerConfigurationsPage />}
@@ -111,6 +113,20 @@ describe('AdminIntegrityCheckerConfigurationsPage', () => {
   it('lists configuration summaries and opens a dedicated editor', async () => {
     renderPage();
     const name = await screen.findByRole('link', { name: config.name });
+    const listBreadcrumb = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+    expect(listBreadcrumb.getByRole('link', { name: 'System settings' })).toHaveAttribute(
+      'href',
+      '/settings/system',
+    );
+    expect(listBreadcrumb.getByRole('link', { name: 'Repository settings' })).toHaveAttribute(
+      'href',
+      '/settings/system/repositories',
+    );
+    expect(listBreadcrumb.getAllByRole('link')).toHaveLength(2);
+    expect(listBreadcrumb.getByText('Integrity checker configurations')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     expect(screen.getByRole('link', { name: 'Back to repository settings' })).toHaveAttribute(
       'href',
       '/settings/system/repositories',
@@ -129,6 +145,13 @@ describe('AdminIntegrityCheckerConfigurationsPage', () => {
     await userEvent.click(name);
     expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue(config.name);
     expect(screen.getByLabelText('Current route')).toHaveTextContent(`${basePath}/3`);
+    const editorBreadcrumb = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+    expect(editorBreadcrumb.getByText(config.name)).toHaveAttribute('aria-current', 'page');
+    expect(editorBreadcrumb.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'System settings',
+      'Repository settings',
+      'Integrity checker configurations',
+    ]);
   });
 
   it('keeps creation available when there are no configurations', async () => {
@@ -284,7 +307,7 @@ describe('AdminIntegrityCheckerConfigurationsPage', () => {
     await userEvent.click(save());
     await screen.findByText('Saving changes…');
     expect(save()).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Back to configurations' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Back to configurations' }));
     expect(screen.getByLabelText('Current route').textContent).toBe(`${basePath}/3`);
     expect(confirm).not.toHaveBeenCalled();
     act(() => resolveSave({ ...config, name: `${config.name}-edited` }));
@@ -304,17 +327,30 @@ describe('AdminIntegrityCheckerConfigurationsPage', () => {
     );
   });
 
-  it('keeps the draft when leaving is cancelled and returns to the list after discarding', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  it.each([
+    ['System settings', '/settings/system'],
+    ['Repository settings', '/settings/system/repositories'],
+    ['Integrity checker configurations', basePath],
+    ['Back to configurations', basePath],
+  ])('asks before discarding a draft through the %s link', async (name, path) => {
+    const confirm = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    const user = userEvent.setup();
     renderPage(`${basePath}/3`);
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), '-edited');
-    await userEvent.click(screen.getByRole('button', { name: 'Back to configurations' }));
-    expect(confirm).toHaveBeenCalled();
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('formatjs-monorepo-edited');
-    confirm.mockReturnValue(true);
-    await userEvent.click(screen.getByRole('button', { name: 'Back to configurations' }));
-    await screen.findByRole('link', { name: config.name });
-    expect(screen.getByLabelText('Current route').textContent).toBe(basePath);
+    const input = await screen.findByRole('textbox', { name: 'Name' });
+    await user.type(input, '-edited');
+    const link = screen.getByRole('link', { name });
+    expect(link).toHaveAttribute('href', path);
+    await user.click(link);
+    expect(input).toHaveValue(`${config.name}-edited`);
+    expect(screen.getByLabelText('Current route').textContent).toBe(`${basePath}/3`);
+    await user.click(link);
+    expect(screen.getByLabelText('Current route').textContent).toBe(path);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole('button', { name: 'Browser back' }));
+    expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue(config.name);
     expect(saveIntegrityCheckerConfiguration).not.toHaveBeenCalled();
   });
 

@@ -190,6 +190,25 @@
   color: var(--color-text-subtle);
 }
 
+.settings-subpage__breadcrumb {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.settings-subpage__breadcrumb a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.settings-subpage__breadcrumb a:hover,
+.settings-subpage__breadcrumb a:focus-visible {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
 .settings-subpage__topbar-title {
   margin: 0;
   height: var(--app-shell-header-height);
@@ -856,6 +875,22 @@ details[open] > .repository-globals__row::after {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+.settings-integrity-page .settings-subpage__topbar {
+  height: auto;
+}
+
+.settings-integrity-page .settings-subpage__topbar-copy {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.settings-integrity-page .settings-subpage__topbar-title {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--app-shell-header-height);
+  overflow-wrap: anywhere;
+}
+
 .settings-integrity-page .settings-subpage__topbar-group--right {
   grid-column: 2;
 }
@@ -898,23 +933,12 @@ details[open] > .repository-globals__row::after {
 
 @media (max-width: 48rem) {
   .settings-integrity-page .settings-subpage__topbar {
-    height: auto;
     padding: var(--space-2) var(--space-3);
   }
 
   .settings-integrity-page .settings-subpage__topbar-row {
     display: flex;
     flex-wrap: wrap;
-  }
-
-  .settings-integrity-page .settings-subpage__topbar-copy {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-
-  .settings-integrity-page .settings-subpage__topbar-context::after {
-    content: none;
   }
 
   .settings-integrity-page .settings-page,

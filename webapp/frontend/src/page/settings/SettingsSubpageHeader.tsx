@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 type SettingsSubpageHeaderProps = {
   backTo: string;
   backLabel: string;
   onBack?: () => void;
+  breadcrumbs?: readonly { label: string; to: string }[];
+  beforeNavigate?: () => boolean;
   context?: ReactNode;
   title: ReactNode;
   titleSuffix?: ReactNode;
@@ -16,12 +18,21 @@ export function SettingsSubpageHeader({
   backTo,
   backLabel,
   onBack,
+  breadcrumbs,
+  beforeNavigate,
   context,
   title,
   titleSuffix,
   centerContent,
   rightContent,
 }: SettingsSubpageHeaderProps) {
+  const TitleGroup = breadcrumbs ? 'nav' : 'div';
+  function handleLinkClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    if (beforeNavigate && !beforeNavigate()) event.preventDefault();
+  }
+
   return (
     <header className="settings-subpage__topbar">
       <div className="settings-subpage__topbar-row">
@@ -53,6 +64,7 @@ export function SettingsSubpageHeader({
           ) : (
             <Link
               to={backTo}
+              onClick={handleLinkClick}
               className="settings-subpage__topbar-back"
               aria-label={backLabel}
               title={backLabel}
@@ -74,11 +86,27 @@ export function SettingsSubpageHeader({
               </svg>
             </Link>
           )}
-          <div className="settings-subpage__topbar-copy">
+          <TitleGroup
+            className="settings-subpage__topbar-copy"
+            aria-label={breadcrumbs ? 'Breadcrumb' : undefined}
+          >
+            {breadcrumbs?.map(({ label, to }) => (
+              <span className="settings-subpage__breadcrumb" key={to}>
+                <Link to={to} onClick={handleLinkClick}>
+                  {label}
+                </Link>
+                <span aria-hidden="true">›</span>
+              </span>
+            ))}
             {context ? <div className="settings-subpage__topbar-context">{context}</div> : null}
-            <h1 className="settings-subpage__topbar-title">{title}</h1>
+            <h1
+              className="settings-subpage__topbar-title"
+              aria-current={breadcrumbs ? 'page' : undefined}
+            >
+              {title}
+            </h1>
             {titleSuffix}
-          </div>
+          </TitleGroup>
         </div>
         {centerContent ? (
           <div className="settings-subpage__topbar-group settings-subpage__topbar-group--center">
