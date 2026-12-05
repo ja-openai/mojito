@@ -309,7 +309,6 @@ public class TranslationIncidentService {
     } catch (RuntimeException failure) {
       String fingerprint = incident.getActiveIntakeFingerprint();
       if (fingerprint == null
-          || incident.getSelectedTmTextUnitId() != null
           || !UniqueConstraintViolation.matches(
               failure, TranslationIncident.ACTIVE_INTAKE_CONSTRAINT)) {
         throw failure;

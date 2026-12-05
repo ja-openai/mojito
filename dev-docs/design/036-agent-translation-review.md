@@ -229,8 +229,10 @@ Both share eligibility and routing in `IncidentReviewBatchService`; manual plann
   `concernKey`, normalized reason/rationale identifies the concern. Repeated pending findings reuse
   their identity; different concerns remain separate. Cross-run submission aliases retain exact
   retry behavior after the reused finding resolves. Closing/superseding releases the active key
-  while keeping the historical key and records. Unresolved reports for different findings in one
-  locale can commit independently. When two unresolved reports create the same active finding,
+  while keeping the historical key and records. Filing a generic report reads the source and
+  locale's current translation in one query without taking a write lock on either. The incident
+  records that snapshot even if a translator edits it before the report commits. Reports for
+  different findings in one locale can commit independently. When two reports create the same active finding,
   the losing transaction rolls back and fetches the committed incident by its active fingerprint.
   Both callers receive the same incident ID.
 - Generic incident creation accepts optional `teamId`, `reviewType` and `concernKey`. A report with

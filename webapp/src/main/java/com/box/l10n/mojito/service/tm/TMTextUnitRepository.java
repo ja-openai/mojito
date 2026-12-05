@@ -25,6 +25,19 @@ public interface TMTextUnitRepository extends JpaRepository<TMTextUnit, Long> {
   @EntityGraph(value = "TMTextUnit.legacy", type = EntityGraphType.FETCH)
   Optional<TMTextUnit> findById(Long aLong);
 
+  @Query(
+      """
+      select new com.box.l10n.mojito.service.tm.CurrentTranslationSnapshot(
+        unit.content, unit.comment, mapping.id, variant.id, variant.content,
+        variant.status, variant.includedInLocalizedFile)
+      from TMTextUnit unit
+      left join TMTextUnitCurrentVariant mapping on mapping.tmTextUnit = unit and mapping.locale.id = :localeId
+      left join mapping.tmTextUnitVariant variant
+      where unit.id = :unitId
+      """)
+  Optional<CurrentTranslationSnapshot> findCurrentTranslationSnapshot(
+      @Param("unitId") Long unitId, @Param("localeId") Long localeId);
+
   TMTextUnit findFirstByTmAndMd5(TM tm, String md5);
 
   TMTextUnit findFirstByAssetAndMd5(Asset asset, String md5);
