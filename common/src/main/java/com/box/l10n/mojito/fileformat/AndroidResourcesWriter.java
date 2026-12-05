@@ -396,16 +396,12 @@ final class AndroidResourcesWriter {
 
   static String render(LocalizationMessage message, String canonical, String quantity) {
     Map<String, Object> metadata = message.metadata() == null ? Map.of() : message.metadata();
-    String source =
-        "icu-quoted-angle".equals(metadata.get("androidMarkupEscaping"))
-            ? canonical.replace("'<'", "<").replace("''", "'")
-            : canonical;
-    AndroidAnnotationSemantics.validate(
-        message, canonical.replace("'<'", "<").replace("''", "'"), quantity);
-    AndroidAnnotationSemantics.validateStyles(
-        message, canonical.replace("'<'", "<").replace("''", "'"), quantity);
-    AndroidAnnotationSemantics.validateParagraphs(
-        message, canonical.replace("'<'", "<").replace("''", "'"), quantity);
+    boolean quotedMarkup = "icu-quoted-angle".equals(metadata.get("androidMarkupEscaping"));
+    String unescaped = canonical.replace("'<'", "<").replace("''", "'");
+    String source = quotedMarkup ? unescaped : canonical;
+    AndroidAnnotationSemantics.validate(message, unescaped, quantity);
+    AndroidAnnotationSemantics.validateStyles(message, unescaped, quantity);
+    AndroidAnnotationSemantics.validateParagraphs(message, unescaped, quantity);
     boolean literalMarkup = Boolean.TRUE.equals(metadata.get("androidLiteralMarkup"));
     boolean formatted = !Boolean.FALSE.equals(metadata.get("formatted"));
     LineSeparatorSpelling lineSeparators =
