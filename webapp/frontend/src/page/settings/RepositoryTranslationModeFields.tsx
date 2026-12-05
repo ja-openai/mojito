@@ -9,6 +9,7 @@ import {
 } from '../../components/SingleSelectDropdown';
 import {
   TARGET_TRANSLATION_MODES,
+  translationPromptHelp,
   translationPromptLabel,
 } from '../ai-translate/translation-modes';
 import {
@@ -97,6 +98,7 @@ export function RepositoryTranslationModeFields({
               searchable={false}
               disabled={disabled}
             />
+            <p className="settings-hint">{translationPromptHelp(value.configuredTranslateType)}</p>
           </div>
           <div className="settings-field">
             <span className="settings-field__label">Related strings</span>

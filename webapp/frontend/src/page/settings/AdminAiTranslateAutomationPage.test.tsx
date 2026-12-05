@@ -326,8 +326,18 @@ describe('AdminAiTranslateAutomationPage', () => {
     const mode = screen.getByRole('button', { name: 'Fallback translation prompt' });
     await waitFor(() => expect(mode).toBeEnabled());
     expect(mode).toHaveTextContent('Text units (v1)');
+    expect(screen.getByText(/Translate individual strings, such as button labels/)).toBeVisible();
     fireEvent.click(mode);
-    fireEvent.click(screen.getByRole('button', { name: 'Document context (v1)' }));
+    const options = within(screen.getByRole('menu'));
+    expect(options.getByRole('button', { name: /^Text units \(v1\)/ })).toHaveTextContent(
+      'using their descriptions and any related source strings.',
+    );
+    const documentOption = options.getByRole('button', { name: /^Document context \(v1\)/ });
+    expect(documentOption).toHaveTextContent(
+      'With Same asset, online runs can use surrounding text and existing translations',
+    );
+    fireEvent.click(documentOption);
+    expect(screen.getByText(/Translate passages that read together/)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Settings saved.');
     expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenCalledWith(
@@ -345,7 +355,9 @@ describe('AdminAiTranslateAutomationPage', () => {
     const saved = screen.getByRole('button', { name: 'Fallback translation prompt' });
     await waitFor(() => expect(saved).toHaveTextContent('Document context (v1)'));
     fireEvent.click(saved);
-    fireEvent.click(screen.getByRole('button', { name: 'Text units (v1)' }));
+    fireEvent.click(
+      within(screen.getByRole('menu')).getByRole('button', { name: /^Text units \(v1\)/ }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Settings saved.');
     expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenLastCalledWith(

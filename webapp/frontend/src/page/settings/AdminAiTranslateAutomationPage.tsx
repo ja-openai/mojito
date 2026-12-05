@@ -27,7 +27,7 @@ import { useRepositories } from '../../hooks/useRepositories';
 import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
-import { TARGET_TRANSLATION_MODES } from '../ai-translate/translation-modes';
+import { TARGET_TRANSLATION_MODES, translationPromptHelp } from '../ai-translate/translation-modes';
 import { AiTranslateRepositoryLocalesField } from './AiTranslateRepositoryLocalesField';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 import { TRANSLATION_CONTEXT_OPTIONS } from './translation-context-options';
@@ -298,7 +298,7 @@ export function AdminAiTranslateAutomationPage() {
                 }
               />
               <div className="settings-hint">
-                The document-aware prompt can use a bilingual document with Same asset.
+                {translationPromptHelp(draft.translateType ?? savedTranslateType)}
               </div>
             </div>
             <div className="settings-field">

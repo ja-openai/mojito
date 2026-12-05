@@ -24,7 +24,7 @@ import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { getNonRootRepositoryLocaleTags } from '../../utils/repositoryLocales';
 import { useWorkbenchCollections } from '../workbench/useWorkbenchCollections';
 import { RepositoryTranslationDefaultsField } from './RepositoryTranslationDefaultsField';
-import { TARGET_TRANSLATION_MODES } from './translation-modes';
+import { TARGET_TRANSLATION_MODES, translationPromptHelp } from './translation-modes';
 
 const RELATED_STRINGS_OPTIONS = ['NONE', 'USAGES', 'ID_PREFIX', 'ASSET'];
 const TRANSLATE_TYPE_OPTIONS = [
@@ -85,6 +85,7 @@ export function AiTranslatePage() {
   const [promptSuffix, setPromptSuffix] = useState('');
   const [relatedStrings, setRelatedStrings] = useState('');
   const [translateType, setTranslateType] = useState('');
+  const promptHelp = translationPromptHelp(translateType);
   const [statusFilter, setStatusFilter] = useState('FOR_TRANSLATION');
   const [importStatus, setImportStatus] = useState('REVIEW_NEEDED');
   const [timeoutSeconds, setTimeoutSeconds] = useState('');
@@ -682,9 +683,13 @@ export function AiTranslatePage() {
               </label>
 
               <label className="review-create__field" htmlFor="translateType">
-                <span className="review-create__label">Translation mode</span>
+                <span id="translateTypeLabel" className="review-create__label">
+                  Translation mode
+                </span>
                 <select
                   id="translateType"
+                  aria-labelledby="translateTypeLabel"
+                  aria-describedby={promptHelp ? 'translateTypeHelp' : undefined}
                   className="review-create__select"
                   value={translateType}
                   onChange={(event) => setTranslateType(event.target.value)}
@@ -697,6 +702,11 @@ export function AiTranslatePage() {
                     </option>
                   ))}
                 </select>
+                {promptHelp && (
+                  <span id="translateTypeHelp" className="review-create__hint">
+                    {promptHelp}
+                  </span>
+                )}
               </label>
 
               <label className="review-create__field" htmlFor="statusFilter">
