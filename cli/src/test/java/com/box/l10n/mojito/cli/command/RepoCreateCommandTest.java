@@ -9,8 +9,10 @@ import com.box.l10n.mojito.cli.CLITestBase;
 import com.box.l10n.mojito.cli.command.param.Param;
 import com.box.l10n.mojito.entity.AssetIntegrityChecker;
 import com.box.l10n.mojito.entity.Repository;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.service.assetintegritychecker.integritychecker.IntegrityCheckerType;
+import com.box.l10n.mojito.service.oaitranslate.RepositoryAiTranslateRecommendationRepository;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.repository.RepositoryService;
 import java.util.ArrayList;
@@ -34,6 +36,35 @@ public class RepoCreateCommandTest extends CLITestBase {
   @Autowired RepositoryRepository repositoryRepository;
 
   @Autowired RepositoryService repositoryService;
+
+  @Autowired
+  RepositoryAiTranslateRecommendationRepository repositoryAiTranslateRecommendationRepository;
+
+  @Test
+  public void createsRepositoryWithInitialTranslationHint() throws Exception {
+    String name = testIdWatcher.getEntityName("hint");
+    getL10nJCommander()
+        .run(
+            new String[] {
+              "repo-create",
+              "-n",
+              name,
+              "-l",
+              "fr",
+              "--recommendation-mode",
+              "auto-with-hint",
+              "--translation-prompt",
+              "TARGET_ONLY_NEW",
+              "--related-strings",
+              "USAGES"
+            });
+    var repository = repositoryRepository.findByName(name);
+    var policy =
+        repositoryAiTranslateRecommendationRepository.findById(repository.getId()).orElseThrow();
+    assertEquals(Mode.AUTO_WITH_HINT, policy.getMode());
+    assertEquals("TARGET_ONLY_NEW", policy.getConfiguredTranslateType());
+    assertEquals("USAGES", policy.getConfiguredRelatedStringsType());
+  }
 
   @Test
   public void testCreateTestRepo() throws Exception {

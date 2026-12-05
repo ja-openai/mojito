@@ -3,6 +3,9 @@ package com.box.l10n.mojito.rest.textunit;
 import com.box.l10n.mojito.entity.AiTranslateRun;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Status;
+import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
 import com.box.l10n.mojito.security.AuditorAwareImpl;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService.Config;
@@ -11,9 +14,9 @@ import com.box.l10n.mojito.service.oaitranslate.AiTranslateDefaults;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService.AiTranslateInput;
-import com.box.l10n.mojito.service.oaitranslate.AiTranslateType;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +62,25 @@ public class AiTranslateWS {
         AiTranslateDefaults.IMPORT_STATUS);
   }
 
+  @RequestMapping(
+      method = RequestMethod.GET,
+      value = "/api/proto-ai-translate/repositories/{repositoryId}/defaults")
+  public RepositoryDefaults getRepositoryDefaults(@PathVariable long repositoryId)
+      throws RepositoryWithIdNotFoundException {
+    var context = aiTranslateAutomationConfigService.getRepositoryContext(repositoryId);
+    return new RepositoryDefaults(
+        context.recommendationMode(),
+        context.recommendationStatus(),
+        context.effectiveTranslateType(),
+        context.effectiveRelatedStringsType());
+  }
+
+  public record RepositoryDefaults(
+      Mode recommendationMode,
+      @JsonInclude(JsonInclude.Include.ALWAYS) Status recommendationStatus,
+      String effectiveTranslateType,
+      String effectiveRelatedStringsType) {}
+
   @RequestMapping(method = RequestMethod.POST, value = "/api/proto-ai-translate")
   @ResponseStatus(HttpStatus.OK)
   public ProtoAiTranslateResponse aiTranslate(
@@ -82,7 +104,12 @@ public class AiTranslateWS {
 
   private AiTranslateInput toAiTranslateInput(
       ProtoAiTranslateRequest protoAiTranslateRequest, Config config, Repository repository) {
-    String requestedType = protoAiTranslateRequest.translateType();
+    var modes =
+        aiTranslateAutomationConfigService.resolveModes(
+            config,
+            repository,
+            protoAiTranslateRequest.translateType(),
+            protoAiTranslateRequest.relatedStringsType());
     return new AiTranslateInput(
         protoAiTranslateRequest.repositoryName(),
         protoAiTranslateRequest.targetBcp47tags(),
@@ -91,10 +118,8 @@ public class AiTranslateWS {
         protoAiTranslateRequest.useBatch(),
         protoAiTranslateRequest.useModel(),
         protoAiTranslateRequest.promptSuffix(),
-        config.resolveRelatedStringsType(repository, protoAiTranslateRequest.relatedStringsType()),
-        requestedType == null || requestedType.isBlank()
-            ? config.translateType()
-            : AiTranslateType.fromString(requestedType.trim()).name(),
+        modes.relatedStringsType(),
+        modes.translateType(),
         protoAiTranslateRequest.statusFilter(),
         protoAiTranslateRequest.importStatus(),
         protoAiTranslateRequest.reasoningEffort(),

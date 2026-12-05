@@ -6,12 +6,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.AiTranslateRun;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.security.AuditorAwareImpl;
@@ -19,8 +22,10 @@ import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigRepository;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateRecommendationService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService;
+import com.box.l10n.mojito.service.oaitranslate.RepositoryAiTranslateRecommendationRepository;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import java.util.List;
@@ -30,6 +35,26 @@ import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 
 public class AiTranslateWSTest {
+  private final AiTranslateRecommendationService recommendations =
+      mock(AiTranslateRecommendationService.class);
+  private final RepositoryAiTranslateRecommendationRepository stored =
+      mock(RepositoryAiTranslateRecommendationRepository.class);
+
+  @Test
+  public void repositoryDefaultsPreviewIsReadOnlyAndShowsAPendingHint() throws Exception {
+    var ws = new AiTranslateWS();
+    ws.repositoryRepository = mock(RepositoryRepository.class);
+    configureSavedContext(ws, Map.of());
+    when(ws.repositoryRepository.findNoGraphById(7L)).thenReturn(Optional.of(new Repository()));
+    var row = new RepositoryAiTranslateRecommendation(7L);
+    row.configure(Mode.AUTO_WITH_HINT, "TARGET_ONLY_DOCUMENT_V1", "ASSET");
+    when(stored.findById(7L)).thenReturn(Optional.of(row));
+    assertEquals(
+        new AiTranslateWS.RepositoryDefaults(
+            Mode.AUTO_WITH_HINT, null, "TARGET_ONLY_DOCUMENT_V1", "ASSET"),
+        ws.getRepositoryDefaults(7L));
+    verifyNoInteractions(recommendations);
+  }
 
   @Test
   public void aiTranslateRecordsManualRunHistory() {
@@ -97,17 +122,21 @@ public class AiTranslateWSTest {
             eq("WITH_REVIEW"),
             eq("USAGES"),
             eq(25));
+    verifyNoInteractions(recommendations);
   }
 
   @Test
-  public void aiTranslateRecordsManualRunHistoryWithDefaults() {
+  public void firstRunAssessesRepositoryDefaultsBeforeQueueingAndRecordingThem() {
     AiTranslateWS ws = new AiTranslateWS();
     ws.aiTranslateService = mock(AiTranslateService.class);
     ws.repositoryRepository = mock(RepositoryRepository.class);
     ws.aiTranslateConfigurationProperties = new AiTranslateConfigurationProperties();
     var config = configureSavedContext(ws, Map.of());
-    config.setTranslateType("TARGET_ONLY_DOCUMENT_V1");
-    config.setRelatedStringsType("ASSET");
+    config.setTranslateType("TARGET_ONLY_NEW");
+    config.setRelatedStringsType("USAGES");
+    var assessment = new RepositoryAiTranslateRecommendation(7L);
+    assessment.setRecommendation("TARGET_ONLY_DOCUMENT_V1", "ASSET");
+    when(recommendations.assessOnFirstUse(7L)).thenReturn(assessment);
     ws.aiTranslateRunService = mock(AiTranslateRunService.class);
     ws.auditorAwareImpl = mock(AuditorAwareImpl.class);
 
@@ -153,10 +182,11 @@ public class AiTranslateWSTest {
         ArgumentCaptor.forClass(AiTranslateService.AiTranslateInput.class);
     verify(ws.aiTranslateService).aiTranslateAsync(input.capture());
     assertEquals("ASSET", input.getValue().relatedStringsType());
-    assertEquals("ASSET", ws.getConfig().relatedStringsType());
+    assertEquals("USAGES", ws.getConfig().relatedStringsType());
 
     assertEquals("TARGET_ONLY_DOCUMENT_V1", input.getValue().translateType());
-    assertEquals("TARGET_ONLY_DOCUMENT_V1", ws.getConfig().translateType());
+    assertEquals("TARGET_ONLY_NEW", ws.getConfig().translateType());
+    verify(recommendations).assessOnFirstUse(7L);
     verify(ws.aiTranslateRunService)
         .createScheduledRun(
             eq(AiTranslateRun.TriggerSource.MANUAL),
@@ -235,6 +265,7 @@ public class AiTranslateWSTest {
                 eq(25));
       }
     }
+    verifyNoInteractions(recommendations);
   }
 
   private AiTranslateAutomationConfigEntity configureSavedContext(
@@ -247,7 +278,12 @@ public class AiTranslateWSTest {
     when(configRepository.findFirstByOrderByIdAsc()).thenReturn(config);
     ws.aiTranslateAutomationConfigService =
         new AiTranslateAutomationConfigService(
-            configRepository, mapper, ws.repositoryRepository, mock(LocaleService.class));
+            configRepository,
+            mapper,
+            ws.repositoryRepository,
+            mock(LocaleService.class),
+            stored,
+            recommendations);
     return config;
   }
 }

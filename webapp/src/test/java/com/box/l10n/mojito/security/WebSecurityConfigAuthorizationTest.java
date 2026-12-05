@@ -52,6 +52,8 @@ public class WebSecurityConfigAuthorizationTest {
       "/api/generation-excluded-locales";
   private static final String CHECKERS_PATH = "/api/integrity-checker-configurations";
   private static final String SELECT_CHECKERS_PATH = "/api/repositories/7/integrity-checkers";
+  private static final String AI_TRANSLATE_DEFAULTS_PATH =
+      "/api/proto-ai-translate/repositories/7/defaults";
   private static final String TRANSLATION_CONTEXT_PATH = "/api/repositories/7/translation-context";
   private static final String REPOSITORY_HISTORY_PATH = "/api/repositories/7/settings/history";
   private static final String TARGET_LOCALES_PATH = "/api/repositories/7/target-locales";
@@ -72,6 +74,14 @@ public class WebSecurityConfigAuthorizationTest {
   public void setup() {
     mockMvc =
         MockMvcBuilders.webAppContextSetup(applicationContext).apply(springSecurity()).build();
+  }
+
+  @Test
+  public void aiTranslationUsersCanReadRepositoryDefaults() throws Exception {
+    mockMvc.perform(get(AI_TRANSLATE_DEFAULTS_PATH)).andExpect(status().isForbidden());
+    mockMvc
+        .perform(get(AI_TRANSLATE_DEFAULTS_PATH).with(user("test").roles("USER")))
+        .andExpect(status().isOk());
   }
 
   @Test
@@ -390,6 +400,7 @@ public class WebSecurityConfigAuthorizationTest {
     }
 
     @GetMapping({
+      AI_TRANSLATE_DEFAULTS_PATH,
       CHECKERS_PATH,
       CHECKERS_PATH + "/3/history",
       SELECT_CHECKERS_PATH,

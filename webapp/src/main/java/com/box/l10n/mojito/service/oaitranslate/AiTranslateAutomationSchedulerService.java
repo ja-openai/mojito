@@ -125,6 +125,8 @@ public class AiTranslateAutomationSchedulerService {
                               configLastModifiedDate))
               .map(Repository::getId)
               .collect(Collectors.toSet());
+      var automationModes =
+          aiTranslateAutomationConfigService.automationModes(config, repositoriesWithRecentChanges);
       for (Repository repository : eligibleRepositories) {
         if (!includedRepositoryIds.isEmpty()
             && !includedRepositoryIds.contains(repository.getId())) {
@@ -180,7 +182,7 @@ public class AiTranslateAutomationSchedulerService {
         }
 
         String uniqueId = UNIQUE_ID_PREFIX + repository.getId();
-        String relatedStringsType = config.resolveRelatedStringsType(repository, null);
+        var modes = automationModes.apply(repository.getId());
         AiTranslateInput aiTranslateInput =
             new AiTranslateInput(
                 repository.getName(),
@@ -190,8 +192,8 @@ public class AiTranslateAutomationSchedulerService {
                 false,
                 null,
                 null,
-                relatedStringsType,
-                config.translateType(),
+                modes.relatedStringsType(),
+                modes.translateType(),
                 AiTranslateDefaults.STATUS_FILTER,
                 AiTranslateDefaults.IMPORT_STATUS,
                 null,
@@ -216,7 +218,7 @@ public class AiTranslateAutomationSchedulerService {
             pollableFuture.getPollableTask(),
             aiTranslateConfigurationProperties.getModelName(),
             aiTranslateInput.translateType(),
-            relatedStringsType,
+            aiTranslateInput.relatedStringsType(),
             config.sourceTextMaxCountPerLocale());
         logger.info(
             "AI translate automation repository scheduled: source={}, repositoryId={}, repositoryName={}, uniqueId={}",

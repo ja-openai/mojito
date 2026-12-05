@@ -12,8 +12,10 @@ import static org.slf4j.LoggerFactory.getLogger;
 import com.box.l10n.mojito.entity.AssetIntegrityChecker;
 import com.box.l10n.mojito.entity.Branch;
 import com.box.l10n.mojito.entity.IntegrityCheckerConfiguration;
+import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
 import com.box.l10n.mojito.entity.RepositoryIntegrityConfiguration;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.rest.View;
@@ -22,6 +24,7 @@ import com.box.l10n.mojito.service.NormalizationUtils;
 import com.box.l10n.mojito.service.branch.BranchRepository;
 import com.box.l10n.mojito.service.branch.BranchService;
 import com.box.l10n.mojito.service.integrityconfig.RepositoryIntegrityConfigurationRepository;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService.RecommendationPreference;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleCreationException;
 import com.box.l10n.mojito.service.repository.RepositoryNameAlreadyUsedException;
@@ -32,6 +35,7 @@ import com.box.l10n.mojito.service.tm.TMImportService;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.annotation.JsonView;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
@@ -148,42 +152,53 @@ public class RepositoryWS {
         .toList();
   }
 
-  /**
-   * Creates a new {@link Repository}. Will return {@link HttpStatus#CREATED} if all is successful.
-   * Will return {@link HttpStatus#CONFLICT} if there's already a repository with the same name.
-   *
-   * @param repository
-   * @return
-   */
+  public record CreateRepositoryRequest(
+      String name,
+      String description,
+      Locale sourceLocale,
+      Boolean checkSLA,
+      Set<AssetIntegrityChecker> assetIntegrityCheckers,
+      Set<RepositoryLocale> repositoryLocales,
+      Mode recommendationMode,
+      String configuredTranslateType,
+      String configuredRelatedStringsType) {}
+
   @JsonView(View.Repository.class)
   @RequestMapping(value = "/api/repositories", method = RequestMethod.POST)
-  public ResponseEntity<Repository> createRepository(@RequestBody Repository repository) {
-    logger.info("Creating repository");
-
-    ResponseEntity<Repository> result;
-
+  public ResponseEntity<?> createRepository(
+      @RequestBody CreateRepositoryRequest request, HttpServletRequest servletRequest) {
     try {
-      Repository createdRepo =
+      RecommendationPreference preference =
+          RecommendationPreference.from(
+              request.recommendationMode(),
+              request.configuredTranslateType(),
+              request.configuredRelatedStringsType());
+      if (preference != null
+          && preference.recommendationMode() != Mode.AUTO
+          && !servletRequest.isUserInRole("ADMIN")) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+            .body("Administrator access is required to configure AI translation.");
+      }
+      Repository created =
           repositoryService.createRepository(
-              repository.getName(),
-              repository.getDescription(),
-              repository.getSourceLocale(),
-              repository.getCheckSLA(),
-              repository.getAssetIntegrityCheckers(),
-              repository.getRepositoryLocales());
-      result = new ResponseEntity<>(createdRepo, HttpStatus.CREATED);
+              request.name(),
+              request.description(),
+              request.sourceLocale(),
+              request.checkSLA(),
+              request.assetIntegrityCheckers() == null
+                  ? Set.of()
+                  : request.assetIntegrityCheckers(),
+              request.repositoryLocales() == null ? Set.of() : request.repositoryLocales(),
+              preference);
+      return new ResponseEntity<>(created, HttpStatus.CREATED);
+    } catch (IllegalArgumentException e) {
+      return ResponseEntity.badRequest().body(e.getMessage());
     } catch (RepositoryNameAlreadyUsedException e) {
-      logger.debug("Cannot create the repository", e);
-      result =
-          new ResponseEntity(
-              "Repository with name [" + repository.getName() + "] already exists",
-              HttpStatus.CONFLICT);
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body("Repository with name [" + request.name() + "] already exists");
     } catch (RepositoryLocaleCreationException e) {
-      logger.debug("Cannot create the repository", e);
-      result = new ResponseEntity(e.getMessage(), HttpStatus.CONFLICT);
+      return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
     }
-
-    return result;
   }
 
   /**

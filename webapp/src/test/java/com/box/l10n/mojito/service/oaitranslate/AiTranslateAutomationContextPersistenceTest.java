@@ -1,6 +1,7 @@
 package com.box.l10n.mojito.service.oaitranslate;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 
@@ -79,10 +80,14 @@ public class AiTranslateAutomationContextPersistenceTest {
                excluded_locale_tags_by_repository_id_json, source_text_max_count_per_locale)
           values (1, true, '[7,8]', '[]', '{"7":["fr"]}', 25)
           """);
+      // V141 references these tables when it creates the recommendation history.
+      jdbc.execute("create table repository (id bigint primary key)");
+      jdbc.execute("create table revinfo (rev integer primary key)");
       new ResourceDatabasePopulator(
               new ClassPathResource("db/migration/V130__AI_Translate_Repository_Context.sql"),
               new ClassPathResource("db/migration/V132__AI_Translate_Automation_Prompt.sql"),
-              new ClassPathResource("db/migration/V139__AI_Translate_Default_Context.sql"))
+              new ClassPathResource("db/migration/V139__AI_Translate_Default_Context.sql"),
+              new ClassPathResource("db/migration/V141__AI_Translate_Recommendations.sql"))
           .execute(dataSource);
       assertNull(
           jdbc.queryForObject(
@@ -114,6 +119,7 @@ public class AiTranslateAutomationContextPersistenceTest {
         assertNull(config.getRelatedStringsTypeByRepositoryIdJson());
         assertNull(config.getTranslateType());
         assertEquals("USAGES", config.getRelatedStringsType());
+        assertFalse(config.isRecommendationsEnabled());
         assertEquals("[7,8]", config.getRepositoryIdsJson());
         assertEquals("{\"7\":[\"fr\"]}", config.getExcludedLocaleTagsByRepositoryIdJson());
         assertEquals(25, config.getSourceTextMaxCountPerLocale());

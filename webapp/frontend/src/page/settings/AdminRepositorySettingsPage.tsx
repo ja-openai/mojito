@@ -18,16 +18,12 @@ import {
 import {
   fetchRepositoryTargetLocales,
   fetchRepositoryTranslationContext,
-  type RepositoryTranslationContextMode,
   updateRepositoryTargetLocaleOverride,
   updateRepositoryTranslationContext,
 } from '../../api/repository-settings';
 import { LocaleMultiSelect } from '../../components/LocaleMultiSelect';
 import { RepositorySingleSelect } from '../../components/RepositorySingleSelect';
-import {
-  SingleSelectDropdown,
-  type SingleSelectOption,
-} from '../../components/SingleSelectDropdown';
+import { SingleSelectDropdown } from '../../components/SingleSelectDropdown';
 import { useLocales } from '../../hooks/useLocales';
 import { REPOSITORIES_QUERY_KEY, useRepositories } from '../../hooks/useRepositories';
 import { useUser } from '../../hooks/useUser';
@@ -37,18 +33,9 @@ import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
 import { GlobalRepositoryLocaleEditor } from './AdminGlobalLocaleSettingsPage';
 import { ConfigurationHistory } from './ConfigurationHistory';
 import { IntegrityCheckerRules } from './IntegrityCheckerRules';
+import { RepositoryTranslationModeFields } from './RepositoryTranslationModeFields';
 import { SettingsActionsFooter } from './SettingsActionsFooter';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
-import { TRANSLATION_CONTEXT_OPTIONS } from './translation-context-options';
-
-const CONTEXT_OPTIONS: SingleSelectOption<RepositoryTranslationContextMode | 'DEFAULT'>[] = [
-  {
-    value: 'DEFAULT',
-    label: 'No override (use global setting)',
-    helper: 'Follow the global context setting, including future changes to it.',
-  },
-  ...TRANSLATION_CONTEXT_OPTIONS,
-];
 
 type LocaleList = { inherit: boolean; tags: string[] };
 
@@ -58,10 +45,6 @@ function localeList(override: string[] | null, effective: string[]): LocaleList 
 
 function sameLocaleList(a: LocaleList, b: LocaleList) {
   return a.inherit === b.inherit && (a.inherit || hasSameSet(a.tags, b.tags));
-}
-
-function contextLabel(mode: RepositoryTranslationContextMode) {
-  return CONTEXT_OPTIONS.find((option) => option.value === mode)?.label ?? mode;
 }
 
 function useRepositorySetting<Saved, Value>(
@@ -179,8 +162,22 @@ function RepositorySettingsForm() {
     'repository-translation-context',
     fetchRepositoryTranslationContext,
     updateRepositoryTranslationContext,
-    (data) => data.overrideMode,
-    Object.is,
+    ({
+      overrideMode,
+      recommendationMode,
+      configuredTranslateType,
+      configuredRelatedStringsType,
+    }) => ({
+      overrideMode,
+      recommendationMode,
+      configuredTranslateType,
+      configuredRelatedStringsType,
+    }),
+    (a, b) =>
+      a.overrideMode === b.overrideMode &&
+      a.recommendationMode === b.recommendationMode &&
+      a.configuredTranslateType === b.configuredTranslateType &&
+      a.configuredRelatedStringsType === b.configuredRelatedStringsType,
   );
   const exclusions = useRepositorySetting(
     repositoryId,
@@ -227,7 +224,6 @@ function RepositorySettingsForm() {
   }
 
   const targetsDisabled = targets.value === undefined || !locales.data || targets.pending;
-  const contextDisabled = !context.query.data || context.pending;
   const exclusionsDisabled = !exclusions.value || !locales.data || exclusions.pending;
   const targetTags = targets.value?.inherit
     ? (targets.query.data?.globalLocaleTags ?? []).filter((tag) => tag !== sourceTag)
@@ -238,7 +234,7 @@ function RepositorySettingsForm() {
     : (exclusions.value?.tags ?? []);
   const sections = [
     { label: 'Translation locales', setting: targets },
-    { label: 'Translation context', setting: context },
+    { label: 'AI translation', setting: context },
     { label: 'Generation exclusions', setting: exclusions },
     { label: 'Integrity checkers', setting: integrity },
   ];
@@ -358,46 +354,14 @@ function RepositorySettingsForm() {
 
               <section className="settings-card" aria-labelledby="repository-context-title">
                 <div className="settings-card__header">
-                  <h2 id="repository-context-title">Translation context</h2>
+                  <h2 id="repository-context-title">AI translation</h2>
                 </div>
-                <p className="settings-hint">
-                  Choose which other strings Mojito sends to the AI when translating a string in
-                  this repository. An individual translation request can override this choice.
-                </p>
-                <SingleSelectDropdown
-                  label="Related strings"
-                  buttonAriaLabel="Translation context"
-                  options={CONTEXT_OPTIONS}
-                  value={context.value ?? 'DEFAULT'}
-                  onChange={(mode) => context.edit(mode === 'DEFAULT' ? null : mode)}
-                  searchable={false}
-                  disabled={contextDisabled}
+                <RepositoryTranslationModeFields
+                  saved={context.query.data}
+                  value={context.value}
+                  disabled={!context.query.data || context.pending}
+                  onChange={context.edit}
                 />
-                {context.query.data && (
-                  <>
-                    <p className="settings-hint">
-                      Global setting: {contextLabel(context.query.data.defaultMode)}.
-                    </p>
-                    <p className="settings-hint">
-                      Effective context:{' '}
-                      {contextLabel(
-                        context.query.data.overrideMode ?? context.query.data.defaultMode,
-                      )}{' '}
-                      (
-                      {context.query.data.overrideMode === null
-                        ? 'global setting'
-                        : 'repository override'}
-                      ).
-                    </p>
-                    {context.dirty && (
-                      <p className="settings-hint">
-                        After saving:{' '}
-                        {contextLabel(context.value ?? context.query.data.defaultMode)} (
-                        {context.value === null ? 'global setting' : 'repository override'}).
-                      </p>
-                    )}
-                  </>
-                )}
                 <LoadStatus label="context" queries={[context.query]} />
               </section>
 
@@ -499,7 +463,7 @@ function RepositorySettingsForm() {
                 scope={repositoryId}
                 currentValues={{
                   targetLocaleTags: targets.value?.inherit ? null : targets.value?.tags,
-                  contextMode: context.value,
+                  contextMode: context.value?.overrideMode,
                   integrityConfigurationId: integrity.value,
                   generationExcludedLocaleTags: exclusions.value?.inherit
                     ? null
@@ -518,7 +482,18 @@ function RepositorySettingsForm() {
                     targets.edit(
                       localeList(targetLocaleTags, targets.query.data?.globalLocaleTags ?? []),
                     );
-                  if (contextMode !== undefined) context.edit(contextMode);
+                  if (contextMode !== undefined && context.value) {
+                    context.edit(
+                      contextMode === null
+                        ? { ...context.value, overrideMode: null }
+                        : {
+                            recommendationMode: 'AUTO',
+                            overrideMode: contextMode,
+                            configuredTranslateType: null,
+                            configuredRelatedStringsType: null,
+                          },
+                    );
+                  }
                   if (generationExcludedLocaleTags !== undefined)
                     exclusions.edit(
                       localeList(generationExcludedLocaleTags, globalExclusions ?? []),

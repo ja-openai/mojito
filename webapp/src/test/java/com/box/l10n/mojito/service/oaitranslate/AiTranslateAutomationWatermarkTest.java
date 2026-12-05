@@ -115,6 +115,11 @@ public class AiTranslateAutomationWatermarkTest extends ServiceTestBase {
     }
 
     var configService = mock(AiTranslateAutomationConfigService.class);
+    when(configService.automationModes(any(), any()))
+        .thenReturn(
+            id ->
+                new AiTranslateAutomationConfigService.Modes(
+                    AiTranslateDefaults.TRANSLATE_TYPE, "USAGES"));
     when(configService.getConfig())
         .thenReturn(
             new AiTranslateAutomationConfigService.Config(
@@ -126,7 +131,8 @@ public class AiTranslateAutomationWatermarkTest extends ServiceTestBase {
                 Map.of(),
                 Map.of(),
                 AiTranslateDefaults.TRANSLATE_TYPE,
-                "USAGES"));
+                "USAGES",
+                null));
     var translateService = mock(AiTranslateService.class);
     when(translateService.aiTranslateAsync(any(), anyString()))
         .thenReturn(new PollableFutureTaskResult<>());

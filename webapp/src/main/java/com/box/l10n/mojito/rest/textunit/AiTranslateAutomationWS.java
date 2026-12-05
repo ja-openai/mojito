@@ -72,7 +72,8 @@ public class AiTranslateAutomationWS {
         config.excludedLocaleTagsByRepositoryId(),
         config.relatedStringsTypeByRepositoryId(),
         config.translateType(),
-        config.relatedStringsType());
+        config.relatedStringsType(),
+        config.recommendationsEnabled());
   }
 
   @RequestMapping(method = RequestMethod.POST, value = "/api/ai-translate/automation/run")
@@ -171,7 +172,8 @@ public class AiTranslateAutomationWS {
       Map<Long, List<String>> excludedLocaleTagsByRepositoryId,
       Map<Long, String> relatedStringsTypeByRepositoryId,
       String translateType,
-      String relatedStringsType) {
+      String relatedStringsType,
+      Boolean recommendationsEnabled) {
     Config settings() {
       return new Config(
           enabled,
@@ -182,7 +184,8 @@ public class AiTranslateAutomationWS {
           excludedLocaleTagsByRepositoryId,
           relatedStringsTypeByRepositoryId,
           translateType,
-          relatedStringsType);
+          relatedStringsType,
+          recommendationsEnabled);
     }
   }
 

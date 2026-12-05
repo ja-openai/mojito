@@ -54,7 +54,7 @@ function describeSetting(
     case 'contextMode':
       return (
         TRANSLATION_CONTEXT_OPTIONS.find((option) => option.value === values.contextMode)?.label ??
-        'No override (use global setting)'
+        'No repository override'
       );
   }
 }

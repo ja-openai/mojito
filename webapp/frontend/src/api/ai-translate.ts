@@ -1,4 +1,13 @@
 import { isTransientHttpError, poll } from '../utils/poller';
+import type { RepositoryTranslationContext } from './repository-settings';
+
+export type RepositoryTranslationDefaults = Pick<
+  RepositoryTranslationContext,
+  | 'recommendationMode'
+  | 'recommendationStatus'
+  | 'effectiveTranslateType'
+  | 'effectiveRelatedStringsType'
+>;
 
 export type AiTranslateRequest = {
   repositoryName: string;
@@ -71,6 +80,16 @@ export async function translateRepository(request: AiTranslateRequest): Promise<
 
 export async function fetchAiTranslateConfig(): Promise<AiTranslateConfig> {
   return getJson<AiTranslateConfig>('/api/proto-ai-translate/config');
+}
+
+export function repositoryTranslationDefaultsQueryKey(repositoryId: number) {
+  return ['ai-translate-repository-defaults', repositoryId] as const;
+}
+
+export function fetchRepositoryTranslationDefaults(repositoryId: number) {
+  return getJson<RepositoryTranslationDefaults>(
+    `/api/proto-ai-translate/repositories/${repositoryId}/defaults`,
+  );
 }
 
 export async function fetchPollableTask(pollableTaskId: number): Promise<PollableTask> {

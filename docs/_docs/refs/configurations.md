@@ -171,14 +171,42 @@ Choose **Related strings** under **Settings → System → AI translation automa
 It controls which related strings accompany a translation and starts at **Shared usage paths within this asset** (`USAGES`).
 **Translation prompt** selects the instructions. The document-aware prompt can use a bilingual document when **Related strings** is set to **Same asset**.
 
-Choose a repository override under **Settings → System → Repository settings → Translation context**.
-Select **No override (use global setting)** and save to follow the current global choice, including
-future changes. This applies to repositories outside the automation scope as well.
+Choose **Mode selection** under **Settings → System → Repository settings → Translation context**.
+The choice applies to manual, scheduled and JSON configuration translations.
 
-Admins can read one repository's `overrideMode` and `defaultMode` with
-`GET /api/repositories/{id}/translation-context`. To disable context for a repository that currently
-inherits the default, send `{"overrideMode":"NONE"}` with `PUT` to the
-same URL. To restore inheritance, send `{"overrideMode":null}`.
+| Repository setting | Prompt and related strings used for translation |
+| --- | --- |
+| Auto (default) | Use the most recent confident recommendation. Until there is one, use the global defaults. |
+| Auto with a hint | Choose a prompt and context during setup. A confident assessment supplies the pair. An inconclusive assessment uses the hint. |
+| Manual | Pin the chosen pair. Mojito skips automatic assessments for this repository. |
+
+The first translation that needs an automatic choice checks the current sources and saves its
+assessment before selecting the prompt and context. Empty repositories remain pending until they
+have translatable strings. Opening the settings or translation page only previews the choices.
+Subsequent translations reuse the recorded result, including an inconclusive assessment.
+
+Enable **Check repository translation modes daily** to refresh automatic choices at 03:30 UTC.
+The daily refresh starts disabled. Each check reads current source extractions one asset at a
+time. In a large or single catalog it looks for shared source paths, then first-dot key prefixes,
+with groups of 2–31 strings. Across multiple small assets it can group strings by asset. A
+completely ordered virtual document within the context budget can use the document prompt.
+Mojito saves a recommendation when more than 95% of translatable strings support the same pair.
+Envers records changes to the repository settings and assessment. A repeat of the same result
+creates no new revision.
+
+Administrators can set the mode at creation through `POST /api/repositories` or the CLI.
+Supplying only the normal repository creation fields selects Auto. For example, this repository
+starts with a document hint.
+
+```sh
+mojito repo-create --name guide --locales fr --recommendation-mode AUTO_WITH_HINT \
+  --translation-prompt TARGET_ONLY_DOCUMENT_V1 --related-strings ASSET
+```
+
+The admin endpoint `GET /api/repositories/{id}/translation-context` returns the configuration,
+last assessment and effective pair. Use `PUT` on the same URL to edit the mode. Existing
+context-only overrides remain effective in Auto. Clients can still set them with
+`{"overrideMode":"NONE"}` or clear them with `{"overrideMode":null}`.
 
 The global context is stored in `ai_translate_automation_config.related_strings_type` and exposed as
 `relatedStringsType` by the automation settings API. Repository overrides are stored as a JSON map in
@@ -191,8 +219,8 @@ field preserves saved choices for older clients. An empty map clears them.
 Mojito initializes one automation settings row when the table is empty. Automation starts disabled
 with a limit of 100 source strings per locale. Upgrades preserve the existing settings.
 
-An explicit request choice takes precedence over the saved repository choice. A repository
-without an override uses the saved global context.
+An explicit request choice takes precedence for that field and run. Omitting both fields uses
+the repository's configured mode. Providing both bypasses first-use analysis.
 An omitted, null, or blank `relatedStringsType` at `POST /api/proto-ai-translate` inherits the
 repository default. Explicit `NONE` disables related-string context even if the repository has an
 override. The AI Translate page starts with **Repository default**, and the CLI inherits it when
@@ -210,7 +238,8 @@ the mode in AI Translate or pass its identifier to `--translate-type` on the CLI
 
 Admins can save the default under **Settings → System → AI translation automation → Default
 translation mode**. The default applies to subsequent manual, scheduled, and JSON configuration
-localization runs. Choose **Text units (v1)** and save to use the original translation logic.
+localization runs that inherit the global prompt. Choose **Text units (v1)**
+and save to use the original translation logic as the global default.
 Run-specific choices take precedence. Each queued run retains its resolved mode.
 The automation settings API accepts `translateType` and preserves the saved choice when
 a client omits it.

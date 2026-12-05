@@ -85,7 +85,7 @@ public class ConfigurationHistoryTest extends ServiceTestBase {
 
     TestTransaction.start();
     repositoryTargetLocalesService.updateOverride(id, List.of("de-DE"));
-    aiTranslateAutomationConfigService.updateRepositoryContextOverride(id, "ASSET");
+    aiTranslateAutomationConfigService.updateRepositoryContextOverride(id, "ASSET", null);
     TestTransaction.flagForCommit();
     TestTransaction.end();
     repositoryTargetLocalesService.updateOverride(id, List.of("ja-JP"));
@@ -190,9 +190,9 @@ public class ConfigurationHistoryTest extends ServiceTestBase {
     long other = repositoryService.createRepository(testIdWatcher.getEntityName("other")).getId();
     for (int i = 0; i < 21; i++) {
       aiTranslateAutomationConfigService.updateRepositoryContextOverride(
-          id, i % 2 == 0 ? "ASSET" : "NONE");
+          id, i % 2 == 0 ? "ASSET" : "NONE", null);
     }
-    aiTranslateAutomationConfigService.updateRepositoryContextOverride(other, "USAGES");
+    aiTranslateAutomationConfigService.updateRepositoryContextOverride(other, "USAGES", null);
 
     var first = configurationHistoryService.page(Scope.REPOSITORY, id, null);
     assertThat(first.items()).hasSize(20);

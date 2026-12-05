@@ -117,7 +117,7 @@ public class RepositoryAiTranslationCommand extends Command {
       names = "--related-strings",
       arity = 1,
       description =
-          "Related-string mode. Defaults to the repository override, or USAGES, when omitted. NONE = none, "
+          "Related-string mode for this run. Omit to use the repository setting. NONE = none, "
               + "USAGES = same usage context, "
               + "ID_PREFIX = same key prefix, ASSET = same asset extraction")
   String relatedStrings;
@@ -128,7 +128,7 @@ public class RepositoryAiTranslationCommand extends Command {
       description =
           "Translation mode. TARGET_ONLY_NEW uses the original text-unit prompt and JSON. "
               + "TARGET_ONLY_DOCUMENT_V1 uses the document-aware prompt and can share ASSET context "
-              + "in online requests. Also accepts WITH_REVIEW and TARGET_ONLY. Defaults to the server setting.")
+              + "in online requests. Also accepts WITH_REVIEW and TARGET_ONLY. Omit to use the repository setting.")
   String translateType;
 
   @Parameter(
@@ -277,8 +277,6 @@ public class RepositoryAiTranslationCommand extends Command {
       waitForPollable(attachJobId);
     } else {
       ProtoAiTranslateConfigResponse config = repositoryAiTranslateClient.getConfig();
-      String effectiveTranslateType =
-          translateType != null ? translateType : config.translateType();
       String effectiveStatusFilter = statusFilter != null ? statusFilter : config.statusFilter();
       String effectiveImportStatus = importStatus != null ? importStatus : config.importStatus();
 
@@ -311,7 +309,7 @@ public class RepositoryAiTranslationCommand extends Command {
                   useModel,
                   promptSuffix,
                   relatedStrings,
-                  effectiveTranslateType,
+                  translateType,
                   effectiveStatusFilter,
                   effectiveImportStatus,
                   glossaryName,

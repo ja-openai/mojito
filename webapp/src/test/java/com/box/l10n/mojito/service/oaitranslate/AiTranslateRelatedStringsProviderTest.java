@@ -130,6 +130,21 @@ public class AiTranslateRelatedStringsProviderTest {
   }
 
   @Test
+  public void unusableCoordinatesDoNotHideRelatedStringsFromValidUsages() {
+    var usages = new AiTranslateRelatedStringsProvider(assetTextUnitRepository, Type.USAGES);
+    var extraction = extraction(10L, asset(1L, 1L));
+    var current = textUnit(1L, extraction, "current", "Current", null);
+    current.setUsages(Set.of("view.ts:2", "other.ts:999999999999:1"));
+    var related = textUnit(2L, extraction, "related", "Related", null);
+    related.setUsages(Set.of("view.ts:3", "other.ts:1:999999999999"));
+    when(assetTextUnitRepository.findByAssetExtractionId(10L))
+        .thenReturn(List.of(current, related));
+
+    assertEquals(
+        List.of(new RelatedString("Related", null)), usages.getRelatedStrings(dto(current)));
+  }
+
+  @Test
   public void noneDoesNotLoadContext() {
     var noneProvider = new AiTranslateRelatedStringsProvider(assetTextUnitRepository, Type.NONE);
 

@@ -3,18 +3,25 @@ package com.box.l10n.mojito.service.oaitranslate;
 import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.Repository;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Status;
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.function.LongFunction;
+import java.util.stream.Collectors;
 import org.quartz.CronExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,16 +33,24 @@ public class AiTranslateAutomationConfigService {
   private final ObjectMapper objectMapper;
   private final RepositoryRepository repositoryRepository;
   private final LocaleService localeService;
+  private final AiTranslateRecommendationService aiTranslateRecommendationService;
+  private final RepositoryAiTranslateRecommendationRepository
+      repositoryAiTranslateRecommendationRepository;
 
   public AiTranslateAutomationConfigService(
       AiTranslateAutomationConfigRepository repository,
       ObjectMapper objectMapper,
       RepositoryRepository repositoryRepository,
-      LocaleService localeService) {
+      LocaleService localeService,
+      RepositoryAiTranslateRecommendationRepository repositoryAiTranslateRecommendationRepository,
+      AiTranslateRecommendationService aiTranslateRecommendationService) {
     this.repository = repository;
     this.objectMapper = objectMapper;
     this.repositoryRepository = repositoryRepository;
     this.localeService = localeService;
+    this.aiTranslateRecommendationService = aiTranslateRecommendationService;
+    this.repositoryAiTranslateRecommendationRepository =
+        repositoryAiTranslateRecommendationRepository;
   }
 
   public record Config(
@@ -47,16 +62,87 @@ public class AiTranslateAutomationConfigService {
       Map<Long, List<String>> excludedLocaleTagsByRepositoryId,
       Map<Long, String> relatedStringsTypeByRepositoryId,
       String translateType,
-      String relatedStringsType) {
+      String relatedStringsType,
+      Boolean recommendationsEnabled) {}
 
-    public String resolveRelatedStringsType(Repository repository, String requestedType) {
-      if (requestedType != null && !requestedType.isBlank()) {
-        return AiTranslateRelatedStringsProvider.Type.fromString(requestedType.trim()).name();
+  public record Modes(String translateType, String relatedStringsType) {}
+
+  private static Modes repositoryModes(
+      RepositoryAiTranslateRecommendation row,
+      String globalPrompt,
+      String globalContext,
+      String legacyContext) {
+    if (row != null) {
+      if (row.getMode() == Mode.MANUAL
+          || (row.getMode() == Mode.AUTO_WITH_HINT && row.getStatus() != Status.CONFIDENT)) {
+        return new Modes(row.getConfiguredTranslateType(), row.getConfiguredRelatedStringsType());
       }
-      return repository == null || relatedStringsTypeByRepositoryId == null
-          ? relatedStringsType
-          : relatedStringsTypeByRepositoryId.getOrDefault(repository.getId(), relatedStringsType);
+      if (row.getTranslateType() != null) {
+        globalPrompt = row.getTranslateType();
+        globalContext = row.getRelatedStringsType();
+      }
     }
+    if (legacyContext != null && (row == null || row.getMode() == Mode.AUTO)) {
+      return new Modes(globalPrompt, legacyContext);
+    }
+    return new Modes(globalPrompt, globalContext);
+  }
+
+  /**
+   * Batch-load existing assessments, and only assess a missing default for runs that are scheduled.
+   */
+  public LongFunction<Modes> automationModes(Config config, Collection<Long> repositoryIds) {
+    Map<Long, RepositoryAiTranslateRecommendation> rows =
+        repositoryIds.isEmpty()
+            ? Map.of()
+            : repositoryAiTranslateRecommendationRepository.findAllById(repositoryIds).stream()
+                .collect(
+                    Collectors.toMap(
+                        RepositoryAiTranslateRecommendation::getRepositoryId, Function.identity()));
+    return id -> resolveRunModes(config, id, rows.get(id), null, null);
+  }
+
+  public Modes resolveModes(
+      Config config, Repository repository, String requestedPrompt, String requestedContext) {
+    String prompt =
+        requestedPrompt == null || requestedPrompt.isBlank()
+            ? null
+            : AiTranslateType.fromString(requestedPrompt.trim()).name();
+    String context =
+        requestedContext == null || requestedContext.isBlank()
+            ? null
+            : AiTranslateRelatedStringsProvider.Type.fromString(requestedContext.trim()).name();
+    if (prompt != null && context != null) {
+      return new Modes(prompt, context);
+    }
+    Long id = repository == null ? null : repository.getId();
+    var row =
+        id == null ? null : repositoryAiTranslateRecommendationRepository.findById(id).orElse(null);
+    return resolveRunModes(config, id, row, prompt, context);
+  }
+
+  private Modes resolveRunModes(
+      Config config,
+      Long id,
+      RepositoryAiTranslateRecommendation row,
+      String prompt,
+      String context) {
+    String legacyContext =
+        id == null || config.relatedStringsTypeByRepositoryId() == null
+            ? null
+            : config.relatedStringsTypeByRepositoryId().get(id);
+    boolean hasLegacyContext = legacyContext != null && (row == null || row.getMode() == Mode.AUTO);
+    boolean needsDefault = prompt == null || (context == null && !hasLegacyContext);
+    if (needsDefault
+        && id != null
+        && (row == null || (row.getMode() != Mode.MANUAL && row.getStatus() == null))) {
+      row = aiTranslateRecommendationService.assessOnFirstUse(id);
+    }
+    var defaults =
+        repositoryModes(row, config.translateType(), config.relatedStringsType(), legacyContext);
+    return new Modes(
+        prompt == null ? defaults.translateType() : prompt,
+        context == null ? defaults.relatedStringsType() : context);
   }
 
   public Config getConfig() {
@@ -73,7 +159,8 @@ public class AiTranslateAutomationConfigService {
         decodeLocaleExclusions(entity.getExcludedLocaleTagsByRepositoryIdJson()),
         decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson()),
         Objects.requireNonNullElse(entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE),
-        entity.getRelatedStringsType());
+        entity.getRelatedStringsType(),
+        entity.isRecommendationsEnabled());
   }
 
   /** Explicit requests, including NONE, take precedence over saved repository defaults. */
@@ -82,29 +169,134 @@ public class AiTranslateAutomationConfigService {
       return AiTranslateRelatedStringsProvider.Type.fromString(requestedType.trim()).name();
     }
     Repository repository = repositoryRepository.findByName(repositoryName);
-    return getConfig().resolveRelatedStringsType(repository, null);
+    var config = getConfig();
+    return resolveModes(config, repository, config.translateType(), null).relatedStringsType();
   }
 
-  public record RepositoryContext(String overrideMode, String defaultMode) {}
+  public record RecommendationPreference(
+      Mode recommendationMode,
+      String configuredTranslateType,
+      String configuredRelatedStringsType) {
+    public static RecommendationPreference from(Mode mode, String prompt, String context) {
+      return mode == null && prompt == null && context == null
+          ? null
+          : new RecommendationPreference(mode, prompt, context);
+    }
+
+    public RecommendationPreference {
+      if (recommendationMode == null)
+        throw new IllegalArgumentException("A recommendation mode is required");
+      if (recommendationMode == Mode.AUTO) {
+        if (configuredTranslateType != null || configuredRelatedStringsType != null)
+          throw new IllegalArgumentException(
+              "Auto does not take a configured translation prompt or context");
+      } else {
+        if (configuredTranslateType == null
+            || configuredRelatedStringsType == null
+            || configuredTranslateType.isBlank()
+            || configuredRelatedStringsType.isBlank()) {
+          throw new IllegalArgumentException(
+              "Choose both a translation prompt and related strings");
+        }
+        configuredTranslateType = automationTranslateType(configuredTranslateType);
+        configuredRelatedStringsType =
+            AiTranslateRelatedStringsProvider.Type.fromString(configuredRelatedStringsType.trim())
+                .name();
+      }
+    }
+  }
+
+  private static String automationTranslateType(String value) {
+    var type = AiTranslateType.fromString(value.trim());
+    if (type != AiTranslateType.TARGET_ONLY_NEW
+        && type != AiTranslateType.TARGET_ONLY_DOCUMENT_V1) {
+      throw new IllegalArgumentException("Unsupported automation translation type: " + type.name());
+    }
+    return type.name();
+  }
+
+  public record RepositoryContext(
+      String overrideMode,
+      String defaultMode,
+      Mode recommendationMode,
+      String configuredTranslateType,
+      String configuredRelatedStringsType,
+      Status recommendationStatus,
+      String recommendedTranslateType,
+      String recommendedRelatedStringsType,
+      String effectiveTranslateType,
+      String effectiveRelatedStringsType) {}
+
+  private RepositoryContext repositoryContext(
+      AiTranslateAutomationConfigEntity entity,
+      String legacyContext,
+      RepositoryAiTranslateRecommendation row) {
+    var effective =
+        repositoryModes(
+            row,
+            Objects.requireNonNullElse(
+                entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE),
+            entity.getRelatedStringsType(),
+            legacyContext);
+    return new RepositoryContext(
+        row == null || row.getMode() == Mode.AUTO ? legacyContext : null,
+        entity.getRelatedStringsType(),
+        row == null ? Mode.AUTO : row.getMode(),
+        row == null ? null : row.getConfiguredTranslateType(),
+        row == null ? null : row.getConfiguredRelatedStringsType(),
+        row == null ? null : row.getStatus(),
+        row == null ? null : row.getTranslateType(),
+        row == null ? null : row.getRelatedStringsType(),
+        effective.translateType(),
+        effective.relatedStringsType());
+  }
 
   public RepositoryContext getRepositoryContext(long repositoryId)
       throws RepositoryWithIdNotFoundException {
     requireActiveRepository(repositoryId);
-    AiTranslateAutomationConfigEntity entity = getSettingsRow();
-    return new RepositoryContext(
+    var entity = getSettingsRow();
+    return repositoryContext(
+        entity,
         decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson())
             .get(repositoryId),
-        entity.getRelatedStringsType());
+        repositoryAiTranslateRecommendationRepository.findById(repositoryId).orElse(null));
   }
 
   @Transactional
-  public RepositoryContext updateRepositoryContextOverride(long repositoryId, String overrideMode)
+  public RepositoryAiTranslateRecommendation saveRepositoryRecommendationPreference(
+      long repositoryId, RecommendationPreference preference) {
+    var row = repositoryAiTranslateRecommendationRepository.findById(repositoryId).orElse(null);
+    if (row == null) {
+      if (preference.recommendationMode() == Mode.AUTO) return null;
+      row = new RepositoryAiTranslateRecommendation(repositoryId);
+    }
+    row.configure(
+        preference.recommendationMode(),
+        preference.configuredTranslateType(),
+        preference.configuredRelatedStringsType());
+    return repositoryAiTranslateRecommendationRepository.save(row);
+  }
+
+  @Transactional
+  public RepositoryContext updateRepositoryContextOverride(
+      long repositoryId, String overrideMode, RecommendationPreference preference)
       throws RepositoryWithIdNotFoundException {
     requireActiveRepository(repositoryId);
     String mode =
         overrideMode == null
             ? null
             : AiTranslateRelatedStringsProvider.Type.fromString(overrideMode.trim()).name();
+    if (mode != null && preference != null && preference.recommendationMode() != Mode.AUTO) {
+      throw new IllegalArgumentException("A separate repository context override requires Auto");
+    }
+    var row =
+        preference == null
+            ? repositoryAiTranslateRecommendationRepository.findById(repositoryId).orElse(null)
+            : saveRepositoryRecommendationPreference(repositoryId, preference);
+    if (mode != null && row != null && row.getMode() != Mode.AUTO) {
+      throw new IllegalArgumentException(
+          "Switch to Auto before setting a separate repository context override");
+    }
     AiTranslateAutomationConfigEntity entity = getSettingsRow();
     Map<Long, String> overrides =
         new TreeMap<>(decodeRelatedStringsTypes(entity.getRelatedStringsTypeByRepositoryIdJson()));
@@ -116,7 +308,7 @@ public class AiTranslateAutomationConfigService {
           objectMapper.writeValueAsStringUnchecked(overrides));
       repository.save(entity);
     }
-    return new RepositoryContext(mode, entity.getRelatedStringsType());
+    return repositoryContext(entity, mode, row);
   }
 
   private void requireActiveRepository(long repositoryId) throws RepositoryWithIdNotFoundException {
@@ -160,18 +352,15 @@ public class AiTranslateAutomationConfigService {
             : normalizeRelatedStringsTypes(
                 config.relatedStringsTypeByRepositoryId(), savedRelatedStringsTypes);
     if (config.translateType() != null) {
-      AiTranslateType type = AiTranslateType.fromString(config.translateType().trim());
-      if (type != AiTranslateType.TARGET_ONLY_NEW
-          && type != AiTranslateType.TARGET_ONLY_DOCUMENT_V1) {
-        throw new IllegalArgumentException(
-            "Unsupported automation translation type: " + type.name());
-      }
-      entity.setTranslateType(type.name());
+      entity.setTranslateType(automationTranslateType(config.translateType()));
     }
     if (config.relatedStringsType() != null) {
       entity.setRelatedStringsType(
           AiTranslateRelatedStringsProvider.Type.fromString(config.relatedStringsType().trim())
               .name());
+    }
+    if (config.recommendationsEnabled() != null) {
+      entity.setRecommendationsEnabled(config.recommendationsEnabled());
     }
     entity.setEnabled(config.enabled());
     entity.setRepositoryIdsJson(objectMapper.writeValueAsStringUnchecked(normalizedRepositoryIds));
@@ -195,7 +384,8 @@ public class AiTranslateAutomationConfigService {
         normalizedLocaleExclusions,
         normalizedRelatedStringsTypes,
         Objects.requireNonNullElse(entity.getTranslateType(), AiTranslateDefaults.TRANSLATE_TYPE),
-        entity.getRelatedStringsType());
+        entity.getRelatedStringsType(),
+        entity.isRecommendationsEnabled());
   }
 
   private Map<Long, String> decodeRelatedStringsTypes(String json) {

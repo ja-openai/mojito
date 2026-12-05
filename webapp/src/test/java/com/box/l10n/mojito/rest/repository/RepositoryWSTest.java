@@ -2,10 +2,17 @@ package com.box.l10n.mojito.rest.repository;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.box.l10n.mojito.entity.Repository;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation.Mode;
 import com.box.l10n.mojito.rest.WSTestBase;
 import com.box.l10n.mojito.rest.WSTestDataFactory;
 import com.box.l10n.mojito.rest.client.RepositoryClient;
@@ -15,14 +22,19 @@ import com.box.l10n.mojito.rest.client.exception.ResourceNotUpdatedException;
 import com.box.l10n.mojito.rest.client.exception.RestClientException;
 import com.box.l10n.mojito.rest.entity.Locale;
 import com.box.l10n.mojito.rest.entity.RepositoryLocale;
+import com.box.l10n.mojito.security.Role;
+import com.box.l10n.mojito.security.UserDetailsImpl;
 import com.box.l10n.mojito.service.locale.LocaleService;
+import com.box.l10n.mojito.service.oaitranslate.RepositoryAiTranslateRecommendationRepository;
 import com.box.l10n.mojito.service.repository.RepositoryNameAlreadyUsedException;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.repository.RepositoryService;
+import com.box.l10n.mojito.service.security.user.UserService;
 import com.box.l10n.mojito.test.TestIdWatcher;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.Rule;
@@ -30,7 +42,10 @@ import org.junit.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.context.WebApplicationContext;
 
 /**
  * @author wyau
@@ -44,6 +59,12 @@ public class RepositoryWSTest extends WSTestBase {
 
   @Autowired RepositoryService repositoryService;
 
+  @Autowired
+  RepositoryAiTranslateRecommendationRepository repositoryAiTranslateRecommendationRepository;
+
+  @Autowired UserService userService;
+  @Autowired WebApplicationContext webApplicationContext;
+
   @Autowired WSTestDataFactory wsTestDataFactory;
 
   @Autowired RepositoryClient repositoryClient;
@@ -51,6 +72,82 @@ public class RepositoryWSTest extends WSTestBase {
   @Autowired LocaleService localeService;
 
   @Autowired RepositoryRepository repositoryRepository;
+
+  @Test
+  public void projectManagerCanCreateWithAutoButCannotSetAnExplicitTranslationPolicy()
+      throws Exception {
+    var mvc =
+        MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
+    var pm =
+        new UserDetailsImpl(
+            userService.createUserWithRole(
+                testIdWatcher.getEntityName("manager"), "test", Role.ROLE_PM));
+    String name = testIdWatcher.getEntityName("created");
+    String manual =
+        """
+        {"name":"%s","recommendationMode":"MANUAL","configuredTranslateType":"TARGET_ONLY_NEW",
+         "configuredRelatedStringsType":"USAGES"}
+        """
+            .formatted(name);
+    mvc.perform(
+            post("/api/repositories")
+                .with(user(pm))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(manual))
+        .andExpect(status().isForbidden());
+    assertNull(repositoryRepository.findByName(name));
+    mvc.perform(
+            post("/api/repositories")
+                .with(user(pm))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"" + name + "\",\"recommendationMode\":\"AUTO\"}"))
+        .andExpect(status().isCreated());
+    assertFalse(
+        repositoryAiTranslateRecommendationRepository.existsById(
+            repositoryRepository.findByName(name).getId()));
+  }
+
+  @Test
+  public void invalidPreferenceLeavesNoRepositoryAndAdminCanRetryWithACompletePair() {
+    String name = testIdWatcher.getEntityName("retry");
+    String path = "/api/repositories";
+    var invalid =
+        Map.of(
+            "name",
+            name,
+            "recommendationMode",
+            "MANUAL",
+            "configuredTranslateType",
+            "TARGET_ONLY_NEW");
+    try {
+      authenticatedRestTemplate.postForObject(
+          path, invalid, com.box.l10n.mojito.rest.entity.Repository.class);
+      fail("Incomplete manual settings must fail");
+    } catch (HttpClientErrorException exception) {
+      assertEquals(400, exception.getStatusCode().value());
+    }
+    assertNull(repositoryRepository.findByName(name));
+    var request =
+        Map.of(
+            "name",
+            name,
+            "recommendationMode",
+            "MANUAL",
+            "configuredTranslateType",
+            "TARGET_ONLY_NEW",
+            "configuredRelatedStringsType",
+            "ID_PREFIX");
+    var created =
+        authenticatedRestTemplate.postForObject(
+            path, request, com.box.l10n.mojito.rest.entity.Repository.class);
+    var policy =
+        repositoryAiTranslateRecommendationRepository.findById(created.getId()).orElseThrow();
+    assertEquals(Mode.MANUAL, policy.getMode());
+    assertEquals("TARGET_ONLY_NEW", policy.getConfiguredTranslateType());
+    assertEquals("ID_PREFIX", policy.getConfiguredRelatedStringsType());
+  }
 
   @Test
   public void testGetRepositoryByName()

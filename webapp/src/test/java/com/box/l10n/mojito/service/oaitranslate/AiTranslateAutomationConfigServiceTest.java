@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.Repository;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation;
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
@@ -32,9 +33,19 @@ public class AiTranslateAutomationConfigServiceTest {
       Mockito.mock(AiTranslateAutomationConfigRepository.class);
   private final RepositoryRepository repositories = Mockito.mock(RepositoryRepository.class);
   private final LocaleService locales = Mockito.mock(LocaleService.class);
+  private final RepositoryAiTranslateRecommendationRepository recommendationRepository =
+      Mockito.mock(RepositoryAiTranslateRecommendationRepository.class);
+  private final AiTranslateRecommendationService recommendations =
+      Mockito.mock(AiTranslateRecommendationService.class);
 
   private final AiTranslateAutomationConfigService service =
-      new AiTranslateAutomationConfigService(repository, new ObjectMapper(), repositories, locales);
+      new AiTranslateAutomationConfigService(
+          repository,
+          new ObjectMapper(),
+          repositories,
+          locales,
+          recommendationRepository,
+          recommendations);
 
   @Before
   public void setUp() {
@@ -54,6 +65,7 @@ public class AiTranslateAutomationConfigServiceTest {
                 0,
                 " 0 0 * * * ? ",
                 Map.of(),
+                null,
                 null,
                 null,
                 null));
@@ -80,6 +92,7 @@ public class AiTranslateAutomationConfigServiceTest {
                 100,
                 null,
                 Map.of(),
+                null,
                 null,
                 null,
                 null));
@@ -211,6 +224,46 @@ public class AiTranslateAutomationConfigServiceTest {
         IllegalArgumentException.class,
         () -> service.resolveRelatedStringsType("repository-a", "unknown"));
     verifyNoInteractions(repository, repositories);
+  }
+
+  @Test
+  public void explicitPairAndInvalidInputsSkipRepositoryRecommendationLookup() {
+    var repo = addRepository(7L);
+    var config = service.getConfig();
+    assertEquals(
+        new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_NEW", "NONE"),
+        service.resolveModes(config, repo, " target_only_new ", " none "));
+    for (String context : Arrays.asList("NONE", null)) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> service.resolveModes(config, repo, "invalid", context));
+    }
+    for (String prompt : Arrays.asList("TARGET_ONLY_NEW", null)) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> service.resolveModes(config, repo, prompt, "invalid"));
+    }
+    verifyNoInteractions(recommendationRepository, recommendations);
+  }
+
+  @Test
+  public void missingComponentsUseRepositoryDefaultsIndependently() {
+    var repo = addRepository(7L);
+    var config = service.getConfig();
+    var row = new RepositoryAiTranslateRecommendation(7L);
+    row.setRecommendation("TARGET_ONLY_DOCUMENT_V1", "ASSET");
+    when(recommendationRepository.findById(7L)).thenReturn(Optional.of(row));
+
+    assertEquals(
+        new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_NEW", "ASSET"),
+        service.resolveModes(config, repo, "TARGET_ONLY_NEW", " "));
+    assertEquals(
+        new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_DOCUMENT_V1", "NONE"),
+        service.resolveModes(config, repo, null, "NONE"));
+    assertEquals(
+        new AiTranslateAutomationConfigService.Modes("TARGET_ONLY_DOCUMENT_V1", "ASSET"),
+        service.resolveModes(config, repo, " ", null));
+    verifyNoInteractions(recommendations);
   }
 
   @Test
@@ -347,11 +400,11 @@ public class AiTranslateAutomationConfigServiceTest {
   private AiTranslateAutomationConfigService.Config config(
       Map<Long, List<String>> localeExclusions) {
     return new AiTranslateAutomationConfigService.Config(
-        true, List.of(), List.of(), 100, null, localeExclusions, null, null, null);
+        true, List.of(), List.of(), 100, null, localeExclusions, null, null, null, null);
   }
 
   private AiTranslateAutomationConfigService.Config contextConfig(Map<Long, String> contextModes) {
     return new AiTranslateAutomationConfigService.Config(
-        true, List.of(), List.of(), 100, null, Map.of(), contextModes, null, null);
+        true, List.of(), List.of(), 100, null, Map.of(), contextModes, null, null, null);
   }
 }

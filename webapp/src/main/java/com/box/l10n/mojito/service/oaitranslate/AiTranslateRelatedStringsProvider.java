@@ -11,6 +11,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -126,20 +127,21 @@ class AiTranslateRelatedStringsProvider {
   private Stream<RelatedString> getRelatedStringsByUsages(AssetTextUnit assetTextUnit) {
 
     return assetTextUnit.getUsages().stream()
+        .map(FilePosition::tryFrom)
+        .flatMap(Optional::stream)
         .flatMap(
-            u -> {
-              FilePosition filePosition = FilePosition.from(u);
-              return usageMapCache
-                  .get(assetTextUnit.getAssetExtraction().getId())
-                  .getOrDefault(filePosition.path(), List.of())
-                  .stream()
-                  .sorted(Comparator.comparingLong(AssetTextUnitWithPosition::position))
-                  .filter(atu -> !atu.assetTextUnit().getId().equals(assetTextUnit.getId()))
-                  .map(
-                      atu ->
-                          new RelatedString(
-                              atu.assetTextUnit().getContent(), atu.assetTextUnit().getComment()));
-            });
+            filePosition ->
+                usageMapCache
+                    .get(assetTextUnit.getAssetExtraction().getId())
+                    .getOrDefault(filePosition.path(), List.of())
+                    .stream()
+                    .sorted(Comparator.comparingLong(AssetTextUnitWithPosition::position))
+                    .filter(atu -> !atu.assetTextUnit().getId().equals(assetTextUnit.getId()))
+                    .map(
+                        atu ->
+                            new RelatedString(
+                                atu.assetTextUnit().getContent(),
+                                atu.assetTextUnit().getComment())));
   }
 
   void initCachesForAssetExtraction(long assetExtractionId) {
@@ -161,17 +163,17 @@ class AiTranslateRelatedStringsProvider {
                         .flatMap(
                             atu ->
                                 atu.getUsages().stream()
+                                    .map(FilePosition::tryFrom)
+                                    .flatMap(Optional::stream)
                                     .map(
-                                        usage -> {
-                                          FilePosition filePosition = FilePosition.from(usage);
-                                          return Map.entry(
-                                              filePosition.path(),
-                                              new AssetTextUnitWithPosition(
-                                                  atu,
-                                                  filePosition.line() == null
-                                                      ? atu.getId()
-                                                      : filePosition.line()));
-                                        }))
+                                        filePosition ->
+                                            Map.entry(
+                                                filePosition.path(),
+                                                new AssetTextUnitWithPosition(
+                                                    atu,
+                                                    filePosition.line() == null
+                                                        ? atu.getId()
+                                                        : filePosition.line()))))
                         .collect(
                             Collectors.groupingBy(
                                 Map.Entry::getKey,

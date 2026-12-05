@@ -16,6 +16,8 @@ import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigRepository;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationCronSchedulerService;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateRecommendationService;
+import com.box.l10n.mojito.service.oaitranslate.RepositoryAiTranslateRecommendationRepository;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import java.util.Optional;
 import org.junit.Before;
@@ -48,7 +50,12 @@ public class AiTranslateAutomationWSTest {
         MockMvcBuilders.standaloneSetup(
                 new AiTranslateAutomationWS(
                     new AiTranslateAutomationConfigService(
-                        configs, new ObjectMapper(), repositories, locales),
+                        configs,
+                        new ObjectMapper(),
+                        repositories,
+                        locales,
+                        mock(RepositoryAiTranslateRecommendationRepository.class),
+                        mock(AiTranslateRecommendationService.class)),
                     cron,
                     null,
                     null,
@@ -83,6 +90,21 @@ public class AiTranslateAutomationWSTest {
                 .content("{\"translateType\":\"TARGET_ONLY_NEW\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.translateType").value("TARGET_ONLY_NEW"));
+  }
+
+  @Test
+  public void olderAutomationClientsPreserveTheRecommendationSwitch() throws Exception {
+    mvc.perform(get("/api/ai-translate/automation"))
+        .andExpect(jsonPath("$.recommendationsEnabled").value(false));
+    for (String request :
+        new String[] {"{\"recommendationsEnabled\":true}", "{\"enabled\":true}"}) {
+      mvc.perform(
+              put("/api/ai-translate/automation")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(request))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.recommendationsEnabled").value(true));
+    }
   }
 
   @Test

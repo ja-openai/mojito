@@ -3,14 +3,29 @@ package com.box.l10n.mojito.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.envers.Audited;
 
 @Entity
+@DynamicUpdate
 @Table(name = "ai_translate_automation_config")
 public class AiTranslateAutomationConfigEntity extends AuditableEntity {
 
   @Column(name = "enabled", nullable = false)
   private boolean enabled;
+
+  @ColumnDefault("false")
+  @Column(name = "recommendations_enabled", nullable = false)
+  private boolean recommendationsEnabled;
+
+  public boolean isRecommendationsEnabled() {
+    return recommendationsEnabled;
+  }
+
+  public void setRecommendationsEnabled(boolean recommendationsEnabled) {
+    this.recommendationsEnabled = recommendationsEnabled;
+  }
 
   @Column(name = "repository_ids_json", length = Integer.MAX_VALUE)
   private String repositoryIdsJson;

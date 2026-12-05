@@ -1371,7 +1371,12 @@ public class AiTranslateQualityTest {
       when(repositories.findByName("test")).thenReturn(repository);
       automationConfigService =
           new AiTranslateAutomationConfigService(
-              automationConfigRepository, mapper, repositories, mock(LocaleService.class));
+              automationConfigRepository,
+              mapper,
+              repositories,
+              mock(LocaleService.class),
+              mock(RepositoryAiTranslateRecommendationRepository.class),
+              mock(AiTranslateRecommendationService.class));
       RepositoryService repositoryService = mock(RepositoryService.class);
       when(repositoryService.getRepositoryLocalesWithoutRootLocale(repository))
           .thenReturn(Set.of(repositoryLocale));

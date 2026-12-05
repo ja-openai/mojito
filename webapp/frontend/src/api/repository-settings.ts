@@ -6,10 +6,22 @@ export type RepositoryTargetLocales = {
 };
 
 export type RepositoryTranslationContextMode = 'USAGES' | 'ASSET' | 'ID_PREFIX' | 'NONE';
+export type RepositoryRecommendationMode = 'AUTO' | 'AUTO_WITH_HINT' | 'MANUAL';
 
-export type RepositoryTranslationContext = {
+export type RepositoryTranslationContextUpdate = {
   overrideMode: RepositoryTranslationContextMode | null;
+  recommendationMode: RepositoryRecommendationMode;
+  configuredTranslateType: string | null;
+  configuredRelatedStringsType: RepositoryTranslationContextMode | null;
+};
+
+export type RepositoryTranslationContext = RepositoryTranslationContextUpdate & {
   defaultMode: RepositoryTranslationContextMode;
+  effectiveTranslateType: string;
+  effectiveRelatedStringsType: RepositoryTranslationContextMode;
+  recommendationStatus: 'CONFIDENT' | 'INCONCLUSIVE' | null;
+  recommendedRelatedStringsType: RepositoryTranslationContextMode | null;
+  recommendedTranslateType: string | null;
 };
 
 export async function fetchRepositoryTranslationContext(
@@ -27,13 +39,13 @@ export async function fetchRepositoryTranslationContext(
 
 export async function updateRepositoryTranslationContext(
   repositoryId: number,
-  overrideMode: RepositoryTranslationContextMode | null,
+  settings: RepositoryTranslationContextUpdate,
 ): Promise<RepositoryTranslationContext> {
   const response = await fetch(`/api/repositories/${repositoryId}/translation-context`, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ overrideMode }),
+    body: JSON.stringify(settings),
   });
   if (!response.ok) {
     const message = await response.text().catch(() => '');

@@ -25,3 +25,7 @@ export const TRANSLATION_CONTEXT_OPTIONS: SingleSelectOption<RepositoryTranslati
     helper: 'Translate the string without sending other strings as context.',
   },
 ];
+
+export function translationContextLabel(mode: RepositoryTranslationContextMode) {
+  return TRANSLATION_CONTEXT_OPTIONS.find((option) => option.value === mode)?.label ?? mode;
+}

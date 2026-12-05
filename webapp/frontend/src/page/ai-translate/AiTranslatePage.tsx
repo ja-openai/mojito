@@ -1,6 +1,7 @@
 import '../review-projects/review-projects-page.css';
 import './ai-translate-page.css';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -10,6 +11,7 @@ import {
   fetchAiTranslateReportLocale,
   fetchAiTranslateReportPath,
   type PollableTask,
+  repositoryTranslationDefaultsQueryKey,
   translateRepository,
   waitForPollableTaskToFinish,
 } from '../../api/ai-translate';
@@ -21,6 +23,7 @@ import { useRepositories } from '../../hooks/useRepositories';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { getNonRootRepositoryLocaleTags } from '../../utils/repositoryLocales';
 import { useWorkbenchCollections } from '../workbench/useWorkbenchCollections';
+import { RepositoryTranslationDefaultsField } from './RepositoryTranslationDefaultsField';
 import { TARGET_TRANSLATION_MODES } from './translation-modes';
 
 const RELATED_STRINGS_OPTIONS = ['NONE', 'USAGES', 'ID_PREFIX', 'ASSET'];
@@ -66,6 +69,7 @@ type ReportDownload = {
 };
 
 export function AiTranslatePage() {
+  const queryClient = useQueryClient();
   const { data: repositories, isLoading, error } = useRepositories();
   const resolveLocaleName = useLocaleDisplayNameResolver();
   const { collections } = useWorkbenchCollections();
@@ -81,7 +85,6 @@ export function AiTranslatePage() {
   const [promptSuffix, setPromptSuffix] = useState('');
   const [relatedStrings, setRelatedStrings] = useState('');
   const [translateType, setTranslateType] = useState('');
-  const [defaultTranslateType, setDefaultTranslateType] = useState('');
   const [statusFilter, setStatusFilter] = useState('FOR_TRANSLATION');
   const [importStatus, setImportStatus] = useState('REVIEW_NEEDED');
   const [timeoutSeconds, setTimeoutSeconds] = useState('');
@@ -116,7 +119,6 @@ export function AiTranslatePage() {
         setUseModel(config.modelName);
         setReasoningEffort(config.reasoningEffort);
         setTextVerbosity(config.textVerbosity);
-        setDefaultTranslateType(config.translateType);
         setStatusFilter(config.statusFilter);
         setImportStatus(config.importStatus);
         setConfigError(null);
@@ -397,6 +399,9 @@ export function AiTranslatePage() {
         return;
       }
 
+      void queryClient.invalidateQueries({
+        queryKey: repositoryTranslationDefaultsQueryKey(selectedRepository.id),
+      });
       setPollableTask(completedTask);
       setIsWaiting(false);
 
@@ -505,6 +510,9 @@ export function AiTranslatePage() {
                   searchPlaceholder="Search repositories"
                   noneLabel="Clear selection"
                 />
+                {selectedRepository && (!translateType || !relatedStrings) && (
+                  <RepositoryTranslationDefaultsField repositoryId={selectedRepository.id} />
+                )}
                 {error ? (
                   <div className="review-create__hint ai-translate-hint-error">
                     Unable to load repositories.
@@ -668,9 +676,8 @@ export function AiTranslatePage() {
                   ))}
                 </select>
                 <div className="review-create__hint">
-                  Repository default uses this repository’s context override if it has one.
-                  Otherwise it uses the global translation context. Select NONE to omit related
-                  strings for this request.
+                  Use the repository’s translation settings, or select the related strings for this
+                  request. Select NONE to omit related strings.
                 </div>
               </label>
 
@@ -683,11 +690,7 @@ export function AiTranslatePage() {
                   onChange={(event) => setTranslateType(event.target.value)}
                   disabled={disableForm}
                 >
-                  <option value="">
-                    {defaultTranslateType
-                      ? `Saved default · ${TRANSLATE_TYPE_OPTIONS.find((mode) => mode.value === defaultTranslateType)?.label ?? defaultTranslateType}`
-                      : 'Saved default'}
-                  </option>
+                  <option value="">Repository default</option>
                   {TRANSLATE_TYPE_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}

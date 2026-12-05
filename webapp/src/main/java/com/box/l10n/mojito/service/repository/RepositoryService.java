@@ -19,6 +19,8 @@ import com.box.l10n.mojito.service.drop.exporter.DropExporterConfig;
 import com.box.l10n.mojito.service.integrityconfig.IntegrityCheckerConfigurationService;
 import com.box.l10n.mojito.service.integrityconfig.RepositoryIntegrityConfigurationRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService.RecommendationPreference;
 import com.box.l10n.mojito.service.repository.statistics.RepositoryLocaleStatisticRepository;
 import com.box.l10n.mojito.service.repository.statistics.RepositoryStatisticRepository;
 import com.box.l10n.mojito.service.screenshot.ScreenshotRunRepository;
@@ -52,6 +54,8 @@ public class RepositoryService {
   @Autowired RepositoryRepository repositoryRepository;
 
   @Autowired RepositoryLocaleRepository repositoryLocaleRepository;
+
+  @Autowired AiTranslateAutomationConfigService aiTranslateAutomationConfigService;
 
   @Autowired RepositoryIntegrityConfigurationRepository repositoryIntegrityConfigurationRepository;
 
@@ -250,6 +254,19 @@ public class RepositoryService {
    *     RepositoryService#updateRepositoryLocales} to see requirements
    * @return The created {@link Repository}
    */
+  public Repository createRepository(
+      String name,
+      String description,
+      Locale sourceLocale,
+      Boolean checkSLA,
+      Set<AssetIntegrityChecker> assetIntegrityCheckers,
+      Set<RepositoryLocale> repositoryLocales)
+      throws RepositoryLocaleCreationException, RepositoryNameAlreadyUsedException {
+
+    return createRepository(
+        name, description, sourceLocale, checkSLA, assetIntegrityCheckers, repositoryLocales, null);
+  }
+
   @Transactional(
       rollbackFor = {
         RepositoryLocaleCreationException.class,
@@ -261,7 +278,8 @@ public class RepositoryService {
       Locale sourceLocale,
       Boolean checkSLA,
       Set<AssetIntegrityChecker> assetIntegrityCheckers,
-      Set<RepositoryLocale> repositoryLocales)
+      Set<RepositoryLocale> repositoryLocales,
+      RecommendationPreference preference)
       throws RepositoryLocaleCreationException, RepositoryNameAlreadyUsedException {
 
     boolean explicitLocales = !repositoryLocales.isEmpty();
@@ -270,6 +288,10 @@ public class RepositoryService {
 
     if (explicitLocales) replaceRepositoryLocales(createdRepo, repositoryLocales);
     addIntegrityCheckersToRepository(createdRepo, assetIntegrityCheckers);
+    if (preference != null) {
+      aiTranslateAutomationConfigService.saveRepositoryRecommendationPreference(
+          createdRepo.getId(), preference);
+    }
 
     return createdRepo;
   }

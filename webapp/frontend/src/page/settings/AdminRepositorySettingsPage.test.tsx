@@ -23,6 +23,7 @@ import {
   fetchRepositoryTranslationContext,
   type RepositoryTargetLocales,
   type RepositoryTranslationContext,
+  type RepositoryTranslationContextMode,
   updateRepositoryTargetLocaleOverride,
   updateRepositoryTranslationContext,
 } from '../../api/repository-settings';
@@ -64,8 +65,30 @@ const localRules = [{ assetExtension: 'xml', integrityCheckerType: 'MESSAGE_FORM
 const defaultContext: RepositoryTranslationContext = {
   overrideMode: null,
   defaultMode: 'USAGES',
+  recommendationMode: 'AUTO',
+  configuredTranslateType: null,
+  configuredRelatedStringsType: null,
+  effectiveTranslateType: 'TARGET_ONLY_NEW',
+  effectiveRelatedStringsType: 'USAGES',
+  recommendationStatus: null,
+  recommendedTranslateType: null,
+  recommendedRelatedStringsType: null,
 };
-const contextButton = () => screen.getByRole('button', { name: 'Translation context' });
+const modeButton = () => screen.getByRole('button', { name: 'Mode selection' });
+const contextButton = () => screen.getByRole('button', { name: 'Related strings' });
+async function chooseMode(name: string) {
+  await waitFor(() => expect(modeButton()).toBeEnabled());
+  await userEvent.click(modeButton());
+  await userEvent.click(within(screen.getByRole('menu')).getByText(name, { exact: true }));
+}
+function manualSettings(context: RepositoryTranslationContextMode) {
+  return {
+    recommendationMode: 'MANUAL',
+    overrideMode: null,
+    configuredTranslateType: 'TARGET_ONLY_NEW',
+    configuredRelatedStringsType: context,
+  };
+}
 const generationModeButton = () =>
   screen.getByRole('button', { name: 'Generation exclusion mode' });
 async function chooseGenerationMode(name: string) {
@@ -86,7 +109,7 @@ function generationSettings(
 const exclusionsButton = () =>
   screen.getByRole('button', { name: 'Repository generation exclusions' });
 async function chooseContext(name: string) {
-  await waitFor(() => expect(contextButton()).toBeEnabled());
+  if (!screen.queryByRole('button', { name: 'Related strings' })) await chooseMode('Manual');
   await userEvent.click(contextButton());
   await userEvent.click(within(screen.getByRole('menu')).getByText(name));
 }
@@ -170,8 +193,8 @@ describe('AdminRepositorySettingsPage', () => {
       }),
     );
     vi.mocked(fetchRepositoryTranslationContext).mockResolvedValue(defaultContext);
-    vi.mocked(updateRepositoryTranslationContext).mockImplementation((_id, overrideMode) =>
-      Promise.resolve({ ...defaultContext, overrideMode }),
+    vi.mocked(updateRepositoryTranslationContext).mockImplementation((_id, update) =>
+      Promise.resolve({ ...defaultContext, ...update }),
     );
     vi.mocked(fetchRepositoryGenerationExclusions).mockResolvedValue(generationSettings());
     vi.mocked(updateRepositoryGenerationExclusionOverride).mockImplementation((_id, tags) =>
@@ -246,7 +269,7 @@ describe('AdminRepositorySettingsPage', () => {
 
     await userEvent.click(saveButton());
     await waitFor(() =>
-      expect(updateRepositoryTranslationContext).toHaveBeenCalledWith(8, 'ASSET'),
+      expect(updateRepositoryTranslationContext).toHaveBeenCalledWith(8, manualSettings('ASSET')),
     );
     expect(updateGenerationExcludedLocales).not.toHaveBeenCalled();
     await userEvent.click(exclusionsSave);
@@ -290,7 +313,10 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(saveButton());
     await waitFor(() => expect(saveButton()).toBeDisabled());
     expect(updateRepositoryIntegrityCheckers).toHaveBeenLastCalledWith(7, null);
-    expect(updateRepositoryTranslationContext).toHaveBeenCalledExactlyOnceWith(7, 'ASSET');
+    expect(updateRepositoryTranslationContext).toHaveBeenCalledExactlyOnceWith(
+      7,
+      manualSettings('ASSET'),
+    );
     expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
   });
@@ -322,7 +348,7 @@ describe('AdminRepositorySettingsPage', () => {
     await waitFor(() =>
       expect(updateRepositoryTargetLocaleOverride).toHaveBeenCalledWith(7, ['ja']),
     );
-    expect(updateRepositoryTranslationContext).toHaveBeenCalledWith(7, 'ASSET');
+    expect(updateRepositoryTranslationContext).toHaveBeenCalledWith(7, manualSettings('ASSET'));
     expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
   });
 
@@ -382,7 +408,7 @@ describe('AdminRepositorySettingsPage', () => {
     await chooseContext('Same asset');
     await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(saveButton()).toBeDisabled();
-    expect(contextButton()).toHaveTextContent('No override (use global setting)');
+    expect(modeButton()).toHaveTextContent('Auto');
     expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
     expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
     await userEvent.click(localeButton());
@@ -623,29 +649,87 @@ describe('AdminRepositorySettingsPage', () => {
     expect(japanese()).not.toBeChecked();
   });
 
-  it('inherits the saved global context and can override it with NONE', async () => {
+  it('preserves the existing context override in Auto until the user clears it', async () => {
     vi.mocked(fetchRepositoryTranslationContext).mockResolvedValueOnce({
-      overrideMode: null,
-      defaultMode: 'ASSET',
+      ...defaultContext,
+      overrideMode: 'NONE',
+      effectiveRelatedStringsType: 'NONE',
     });
     await loadedPage();
-    expect(contextButton()).toHaveTextContent('No override (use global setting)');
-    expect(screen.getByText(/Effective context:/)).toHaveTextContent('Same asset (global setting)');
-    await chooseContext('No related strings');
-    expect(screen.getByText(/After saving:/)).toHaveTextContent(
-      'No related strings (repository override)',
+    expect(modeButton()).toHaveTextContent('Auto');
+    expect(screen.getByText(/Repository context override:/)).toHaveTextContent(
+      'No related strings',
     );
+    expect(screen.queryByRole('button', { name: 'Translation prompt' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear context override' }));
     await userEvent.click(saveButton());
     await screen.findByText('Changes saved');
-    expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, 'NONE');
-    expect(updateRepositoryTargetLocaleOverride).not.toHaveBeenCalled();
-    expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
-    expect(saveButton()).toBeDisabled();
-    await chooseContext('No override (use global setting)');
-    await userEvent.click(saveButton());
-    await waitFor(() =>
-      expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, null),
+    expect(updateRepositoryTranslationContext).toHaveBeenCalledWith(7, {
+      recommendationMode: 'AUTO',
+      overrideMode: null,
+      configuredTranslateType: null,
+      configuredRelatedStringsType: null,
+    });
+    expect(screen.queryByText(/Repository context override:/)).not.toBeInTheDocument();
+  });
+
+  it('saves a hint after a failed save, then pins the same pair in Manual and returns to Auto', async () => {
+    const saved = {
+      ...defaultContext,
+      recommendationStatus: 'CONFIDENT' as const,
+      recommendedTranslateType: 'TARGET_ONLY_DOCUMENT_V1',
+      recommendedRelatedStringsType: 'ASSET' as const,
+      effectiveTranslateType: 'TARGET_ONLY_DOCUMENT_V1',
+      effectiveRelatedStringsType: 'ASSET' as const,
+    };
+    vi.mocked(fetchRepositoryTranslationContext).mockResolvedValue(saved);
+    vi.mocked(updateRepositoryTranslationContext).mockRejectedValueOnce(
+      new Error('Settings unavailable'),
     );
+    const client = await loadedPage();
+    expect(screen.getByText(/Last recommendation:/)).toHaveTextContent(
+      'Document context (v1) with Same asset',
+    );
+    await chooseMode('Auto with a hint');
+    const prompt = screen.getByRole('button', { name: 'Translation prompt' });
+    expect(prompt).toHaveTextContent('Document context (v1)');
+    expect(contextButton()).toHaveTextContent('Same asset');
+    await userEvent.click(prompt);
+    await userEvent.click(within(screen.getByRole('menu')).getByText('Text units (v1)'));
+    await chooseContext('No related strings');
+    act(() => {
+      client.setQueryData(['repository-translation-context', 7], {
+        ...saved,
+        recommendationStatus: 'INCONCLUSIVE',
+      });
+    });
+    expect(
+      await screen.findByText(/The last check found no clear recommendation/),
+    ).toBeInTheDocument();
+    await userEvent.click(saveButton());
+    await screen.findByText(/Could not save AI translation/i);
+    expect(modeButton()).toHaveTextContent('Auto with a hint');
+    expect(contextButton()).toHaveTextContent('No related strings');
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
+    expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, {
+      ...manualSettings('NONE'),
+      recommendationMode: 'AUTO_WITH_HINT',
+    });
+    await chooseMode('Manual');
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
+    expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, manualSettings('NONE'));
+    await chooseMode('Auto');
+    expect(screen.queryByRole('button', { name: 'Translation prompt' })).not.toBeInTheDocument();
+    await userEvent.click(saveButton());
+    await screen.findByText('Changes saved');
+    expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, {
+      recommendationMode: 'AUTO',
+      overrideMode: null,
+      configuredTranslateType: null,
+      configuredRelatedStringsType: null,
+    });
   });
 
   it('keeps target and generation controls usable when context loading fails, then retries', async () => {
@@ -654,11 +738,11 @@ describe('AdminRepositorySettingsPage', () => {
     );
     await loadedPage();
     expect(await screen.findByRole('alert')).toHaveTextContent('Context unavailable');
-    expect(contextButton()).toBeDisabled();
+    expect(modeButton()).toBeDisabled();
     expect(localeButton()).toBeEnabled();
     expect(exclusionsButton()).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Retry context' }));
-    await waitFor(() => expect(contextButton()).toBeEnabled());
+    await waitFor(() => expect(modeButton()).toBeEnabled());
     expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
   });
 
@@ -710,7 +794,7 @@ describe('AdminRepositorySettingsPage', () => {
       screen.getByRole('group', { name: 'Effective generation exclusions' }),
     ).toHaveTextContent('Unavailable until generation settings load.');
     expect(localeButton()).toBeEnabled();
-    expect(contextButton()).toBeEnabled();
+    expect(modeButton()).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Retry generation exclusions' }));
     await waitFor(() =>
       expect(
@@ -806,8 +890,8 @@ describe('AdminRepositorySettingsPage', () => {
       expect(repositoryButton()).toHaveTextContent('First repository');
       confirm.mockReturnValue(true);
       await chooseRepository('Second repository');
-      await waitFor(() => expect(contextButton()).toBeEnabled());
-      expect(contextButton()).toHaveTextContent('No override (use global setting)');
+      await waitFor(() => expect(modeButton()).toBeEnabled());
+      expect(modeButton()).toHaveTextContent('Auto');
       expect(saveButton()).toBeDisabled();
     },
   );
@@ -818,7 +902,7 @@ describe('AdminRepositorySettingsPage', () => {
     await chooseLocaleMode('Use global locales');
     await chooseContext('Shared ID prefix within this asset');
     await userEvent.click(saveButton());
-    const alert = await screen.findByText(/Could not save translation context/);
+    const alert = await screen.findByText(/Could not save ai translation/i);
     expect(alert).toHaveTextContent('Save failed');
     expect(alert).toHaveTextContent('Translation locales saved.');
     expect(updateRepositoryTargetLocaleOverride).toHaveBeenCalledWith(7, null);
@@ -826,7 +910,10 @@ describe('AdminRepositorySettingsPage', () => {
     await userEvent.click(saveButton());
     await screen.findByText('Changes saved');
     expect(updateRepositoryTranslationContext).toHaveBeenCalledTimes(2);
-    expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(7, 'ID_PREFIX');
+    expect(updateRepositoryTranslationContext).toHaveBeenLastCalledWith(
+      7,
+      manualSettings('ID_PREFIX'),
+    );
     expect(updateRepositoryTargetLocaleOverride).toHaveBeenCalledOnce();
     expect(updateRepositoryGenerationExclusionOverride).not.toHaveBeenCalled();
   });

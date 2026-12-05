@@ -22,9 +22,11 @@ import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigRepository;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateAutomationConfigService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateConfigurationProperties;
+import com.box.l10n.mojito.service.oaitranslate.AiTranslateRecommendationService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateRunService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService.AiTranslateInput;
+import com.box.l10n.mojito.service.oaitranslate.RepositoryAiTranslateRecommendationRepository;
 import com.box.l10n.mojito.service.pollableTask.PollableFutureTaskResult;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskService;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
@@ -73,7 +75,12 @@ public class JsonConfigLocalizationAutomationServiceTest {
     when(configRepository.findFirstByOrderByIdAsc()).thenReturn(automationConfig);
     AiTranslateAutomationConfigService automationConfigService =
         new AiTranslateAutomationConfigService(
-            configRepository, mapper, repositoryRepository, mock(LocaleService.class));
+            configRepository,
+            mapper,
+            repositoryRepository,
+            mock(LocaleService.class),
+            mock(RepositoryAiTranslateRecommendationRepository.class),
+            mock(AiTranslateRecommendationService.class));
 
     JsonConfigLocalizationEntity entity = new JsonConfigLocalizationEntity();
     entity.setAutomationEnabled(true);

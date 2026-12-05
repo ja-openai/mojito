@@ -1,10 +1,21 @@
 package com.box.l10n.mojito.utils;
 
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public record FilePosition(String path, Integer line, Integer col) {
   private static final Pattern PATTERN = Pattern.compile("^(.*?)(?::(\\d+))?(?::(\\d+))?$");
+
+  public static Optional<FilePosition> tryFrom(String usage) {
+    if (usage == null || usage.isBlank()) return Optional.empty();
+    try {
+      FilePosition position = from(usage);
+      return position.path().isBlank() ? Optional.empty() : Optional.of(position);
+    } catch (NumberFormatException invalidCoordinate) {
+      return Optional.empty();
+    }
+  }
 
   public static FilePosition from(String usage) {
     String path = usage;

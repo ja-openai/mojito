@@ -11,6 +11,7 @@ import com.box.l10n.mojito.rest.entity.Locale;
 import com.box.l10n.mojito.rest.entity.PollableTask;
 import com.box.l10n.mojito.rest.entity.Repository;
 import com.box.l10n.mojito.rest.entity.RepositoryLocale;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -109,25 +110,40 @@ public class RepositoryClient extends BaseClient {
       Set<IntegrityChecker> integrityCheckers,
       Boolean checkSLA)
       throws ResourceNotCreatedException {
-    logger.debug(
-        "Creating repo with name = {}, and description = {}, and repositoryLocales = {}",
-        name,
-        description,
-        repositoryLocales.toString());
+    return createRepository(
+        new CreateRepositoryRequest(
+            name,
+            description,
+            sourceLocale,
+            repositoryLocales,
+            integrityCheckers,
+            checkSLA,
+            null,
+            null,
+            null));
+  }
 
-    Repository repoToCreate = new Repository();
-    repoToCreate.setName(name);
-    repoToCreate.setDescription(description);
-    repoToCreate.setSourceLocale(sourceLocale);
-    repoToCreate.setRepositoryLocales(repositoryLocales);
-    repoToCreate.setIntegrityCheckers(integrityCheckers);
-    repoToCreate.setCheckSLA(checkSLA);
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record CreateRepositoryRequest(
+      String name,
+      String description,
+      Locale sourceLocale,
+      Set<RepositoryLocale> repositoryLocales,
+      Set<IntegrityChecker> assetIntegrityCheckers,
+      Boolean checkSLA,
+      String recommendationMode,
+      String configuredTranslateType,
+      String configuredRelatedStringsType) {}
 
+  public Repository createRepository(CreateRepositoryRequest request)
+      throws ResourceNotCreatedException {
+    logger.debug("Creating repo {}", request.name());
     try {
       return authenticatedRestTemplate.postForObject(
-          getBasePathForEntity(), repoToCreate, Repository.class);
+          getBasePathForEntity(), request, Repository.class);
     } catch (HttpClientErrorException exception) {
-      if (exception.getStatusCode().equals(HttpStatus.CONFLICT)) {
+      if (exception.getStatusCode().equals(HttpStatus.CONFLICT)
+          || exception.getStatusCode().equals(HttpStatus.BAD_REQUEST)) {
         throw new ResourceNotCreatedException(exception.getResponseBodyAsString());
       } else {
         throw exception;

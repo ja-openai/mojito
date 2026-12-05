@@ -5,6 +5,7 @@ import com.beust.jcommander.ParameterException;
 import com.beust.jcommander.Parameters;
 import com.box.l10n.mojito.cli.command.param.Param;
 import com.box.l10n.mojito.rest.client.LocaleClient;
+import com.box.l10n.mojito.rest.client.RepositoryClient.CreateRepositoryRequest;
 import com.box.l10n.mojito.rest.client.exception.LocaleNotFoundException;
 import com.box.l10n.mojito.rest.client.exception.ResourceNotCreatedException;
 import com.box.l10n.mojito.rest.entity.IntegrityChecker;
@@ -92,6 +93,23 @@ public class RepoCreateCommand extends RepoCommand {
       description = INTEGRITY_CHECK_DESCRIPTION)
   String integrityCheckParam;
 
+  @Parameter(
+      names = "--recommendation-mode",
+      description = "AI translation settings: AUTO, AUTO_WITH_HINT, or MANUAL")
+  String recommendationMode;
+
+  @Parameter(
+      names = "--translation-prompt",
+      description =
+          "Translation prompt for AUTO_WITH_HINT or MANUAL (TARGET_ONLY_NEW or TARGET_ONLY_DOCUMENT_V1)")
+  String configuredTranslateType;
+
+  @Parameter(
+      names = "--related-strings",
+      description =
+          "Related strings for AUTO_WITH_HINT or MANUAL (ASSET, USAGES, ID_PREFIX, or NONE)")
+  String configuredRelatedStringsType;
+
   @Autowired LocaleClient localeClient;
 
   @Override
@@ -112,12 +130,18 @@ public class RepoCreateCommand extends RepoCommand {
 
       Repository repository =
           repositoryClient.createRepository(
-              nameParam,
-              descriptionParam,
-              sourceLocale,
-              repositoryLocales,
-              integrityCheckers,
-              checkSLA);
+              new CreateRepositoryRequest(
+                  nameParam,
+                  descriptionParam,
+                  sourceLocale,
+                  repositoryLocales,
+                  integrityCheckers,
+                  checkSLA,
+                  recommendationMode == null
+                      ? null
+                      : recommendationMode.toUpperCase(java.util.Locale.ROOT).replace('-', '_'),
+                  configuredTranslateType,
+                  configuredRelatedStringsType));
       consoleWriter
           .newLine()
           .a("created --> repository id: ")

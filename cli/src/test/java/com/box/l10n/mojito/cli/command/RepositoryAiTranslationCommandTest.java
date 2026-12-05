@@ -31,6 +31,7 @@ public class RepositoryAiTranslationCommandTest {
     return Arrays.asList(
         new Object[][] {
           {null, null},
+          {null, "TARGET_ONLY_DOCUMENT_V1"},
           {"NONE", null},
           {"USAGES", "TARGET_ONLY_NEW"},
           {"ID_PREFIX", null},
@@ -82,8 +83,7 @@ public class RepositoryAiTranslationCommandTest {
     verify(command.repositoryAiTranslateClient).translateRepository(request.capture());
     assertThat(request.getValue().repositoryName()).isEqualTo("repository-a");
     assertThat(request.getValue().relatedStringsType()).isEqualTo(relatedStrings);
-    assertThat(request.getValue().translateType())
-        .isEqualTo(translateType == null ? "TARGET_ONLY_NEW" : translateType);
+    assertThat(request.getValue().translateType()).isEqualTo(translateType);
     verify(command.commandHelper).waitForPollableTask(10L);
   }
 }

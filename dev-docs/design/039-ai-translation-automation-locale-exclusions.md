@@ -55,12 +55,13 @@ with existing clients. The schema migration must be applied with the backend rel
 ## Repository translation context
 
 Configure translation context separately in **Settings → System → Repository settings**.
-Select a repository and choose `USAGES`, `ASSET`, `ID_PREFIX`, or `NONE` in **Translation context**.
-These defaults apply to direct requests that inherit the repository default, JSON-config localization
-automation, scheduled runs, and **Run now**. An explicit request choice
-takes precedence. Context choices apply independently of the automation scope, and changing that
-scope preserves them. Removing a choice restores `USAGES`. Saving triggers the eligibility
-reconsideration described above. Already queued tasks keep their captured mode.
+Select a repository and choose **Auto**, **Auto with a hint**, or **Manual** in **Translation context**.
+Direct requests, JSON-config localization, scheduled runs and **Run now** resolve a prompt and
+context through the same service. Each explicit request field takes precedence for that run.
+The first request that needs an automatic choice can compute it from current sources. The daily
+refresh is optional and independent of translation scheduling. Already queued tasks keep their
+captured modes. See the [configuration reference](../../docs/_docs/refs/configurations.md#ai-translation-context)
+for the decision rules and migration behavior.
 
 Migration `V130__AI_Translate_Repository_Context.sql` adds
 `related_strings_type_by_repository_id_json` to `ai_translate_automation_config`. Together with

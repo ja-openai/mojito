@@ -86,12 +86,18 @@ describe('repository translation context API', () => {
   it.each(['NONE', null] as const)('sets the repository override to %s', async (overrideMode) => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(settings));
     vi.stubGlobal('fetch', fetchMock);
-    await expect(updateRepositoryTranslationContext(7, overrideMode)).resolves.toEqual(settings);
+    const update = {
+      overrideMode,
+      recommendationMode: 'AUTO' as const,
+      configuredTranslateType: null,
+      configuredRelatedStringsType: null,
+    };
+    await expect(updateRepositoryTranslationContext(7, update)).resolves.toEqual(settings);
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/repositories/7/translation-context', {
       method: 'PUT',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ overrideMode }),
+      body: JSON.stringify(update),
     });
   });
 });

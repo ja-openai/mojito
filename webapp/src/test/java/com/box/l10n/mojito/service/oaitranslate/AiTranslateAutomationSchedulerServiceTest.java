@@ -13,12 +13,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.box.l10n.mojito.entity.AiTranslateAutomationConfigEntity;
 import com.box.l10n.mojito.entity.AiTranslateRun;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
+import com.box.l10n.mojito.entity.RepositoryAiTranslateRecommendation;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.TM;
+import com.box.l10n.mojito.json.ObjectMapper;
+import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService.AiTranslateInput;
 import com.box.l10n.mojito.service.pollableTask.PollableFutureTaskResult;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
@@ -37,6 +41,10 @@ import org.mockito.Mockito;
 public class AiTranslateAutomationSchedulerServiceTest {
 
   private AiTranslateAutomationConfigService aiTranslateAutomationConfigService;
+  private final RepositoryAiTranslateRecommendationRepository recommendations =
+      Mockito.mock(RepositoryAiTranslateRecommendationRepository.class);
+  private final AiTranslateRecommendationService aiTranslateRecommendationService =
+      Mockito.mock(AiTranslateRecommendationService.class);
   private final AiTranslateConfigurationProperties aiTranslateConfigurationProperties =
       new AiTranslateConfigurationProperties();
   private final AiTranslateService aiTranslateService = Mockito.mock(AiTranslateService.class);
@@ -51,7 +59,17 @@ public class AiTranslateAutomationSchedulerServiceTest {
 
   @Before
   public void setUp() {
-    aiTranslateAutomationConfigService = Mockito.mock(AiTranslateAutomationConfigService.class);
+    var settings = Mockito.mock(AiTranslateAutomationConfigRepository.class);
+    when(settings.findFirstByOrderByIdAsc()).thenReturn(new AiTranslateAutomationConfigEntity());
+    aiTranslateAutomationConfigService =
+        Mockito.spy(
+            new AiTranslateAutomationConfigService(
+                settings,
+                new ObjectMapper(),
+                repositoryRepository,
+                Mockito.mock(LocaleService.class),
+                recommendations,
+                aiTranslateRecommendationService));
     aiTranslateAutomationSchedulerService =
         new AiTranslateAutomationSchedulerService(
             aiTranslateAutomationConfigService,
@@ -90,6 +108,36 @@ public class AiTranslateAutomationSchedulerServiceTest {
     inputCaptor.getAllValues().forEach(input -> assertNull(input.targetBcp47tags()));
     inputCaptor.getAllValues().forEach(input -> assertEquals("USAGES", input.relatedStringsType()));
     verify(repositoryRepository, never()).findNoGraphById(anyLong());
+    verify(aiTranslateRecommendationService).assessOnFirstUse(1L);
+    verify(aiTranslateRecommendationService).assessOnFirstUse(2L);
+  }
+
+  @Test
+  public void scheduleUsesTheSavedPairAndRecordsItOnTheRun() {
+    when(aiTranslateAutomationConfigService.getConfig()).thenReturn(config(List.of(), List.of()));
+    var repository = repository(7L, "sample-repository");
+    when(repositoryRepository.findByDeletedFalseAndHiddenFalseOrderByNameAsc())
+        .thenReturn(List.of(repository));
+    var row = new RepositoryAiTranslateRecommendation(7L);
+    row.setRecommendation("TARGET_ONLY_DOCUMENT_V1", "ID_PREFIX");
+    when(recommendations.findAllById(java.util.Set.of(7L))).thenReturn(List.of(row));
+
+    aiTranslateAutomationSchedulerService.scheduleConfiguredRepositories("cron", true);
+    var input = ArgumentCaptor.forClass(AiTranslateInput.class);
+    verify(aiTranslateService).aiTranslateAsync(input.capture(), anyString());
+    assertEquals("TARGET_ONLY_DOCUMENT_V1", input.getValue().translateType());
+    assertEquals("ID_PREFIX", input.getValue().relatedStringsType());
+    verify(aiTranslateRunService)
+        .createScheduledRun(
+            eq(AiTranslateRun.TriggerSource.CRON),
+            eq(repository),
+            eq(null),
+            any(PollableTask.class),
+            anyString(),
+            eq("TARGET_ONLY_DOCUMENT_V1"),
+            eq("ID_PREFIX"),
+            anyInt());
+    Mockito.verifyNoInteractions(aiTranslateRecommendationService);
   }
 
   @Test
@@ -117,7 +165,8 @@ public class AiTranslateAutomationSchedulerServiceTest {
             Map.of(),
             Map.of(1L, "ASSET", 2L, "ID_PREFIX", 4L, "NONE"),
             "TARGET_ONLY_DOCUMENT_V1",
-            "ASSET");
+            "ASSET",
+            null);
     when(aiTranslateAutomationConfigService.getConfig()).thenReturn(snapshot);
     when(repositoryRepository.findByDeletedFalseAndHiddenFalseOrderByNameAsc())
         .thenReturn(
@@ -383,7 +432,8 @@ public class AiTranslateAutomationSchedulerServiceTest {
         excludedLocaleTagsByRepositoryId,
         null,
         AiTranslateDefaults.TRANSLATE_TYPE,
-        "USAGES");
+        "USAGES",
+        null);
   }
 
   private Repository repository(Long id, String name) {

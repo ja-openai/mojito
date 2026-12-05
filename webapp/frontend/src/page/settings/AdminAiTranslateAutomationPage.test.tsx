@@ -47,18 +47,20 @@ const automationSettings = {
 };
 const config: ApiAiTranslateAutomationConfig = {
   ...automationSettings,
+  recommendationsEnabled: false,
   relatedStringsType: 'ASSET',
 };
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const page = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <AdminAiTranslateAutomationPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...page, queryClient };
 }
 
 async function clearFirstRepositoryExclusions() {
@@ -260,8 +262,60 @@ describe('AdminAiTranslateAutomationPage', () => {
     expect(mocks.updateAiTranslateAutomationConfig).not.toHaveBeenCalled();
   });
 
+  it('keeps the daily check draft through a refresh and a failed save, and can turn it off', async () => {
+    const page = renderPage();
+    const check = screen.getByRole('checkbox', {
+      name: 'Check repository translation modes daily',
+    });
+    await waitFor(() => expect(check).toBeEnabled());
+    expect(check).not.toBeChecked();
+    fireEvent.click(check);
+    fireEvent.click(screen.getByRole('button', { name: 'Hourly' }));
+    act(() => {
+      page.queryClient.setQueryData(['ai-translate-automation-config'], {
+        ...config,
+        sourceTextMaxCountPerLocale: 120,
+      });
+    });
+    expect(check).toBeChecked();
+    mocks.updateAiTranslateAutomationConfig.mockRejectedValueOnce(
+      new Error('Could not save daily check'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Could not save daily check');
+    expect(check).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Settings saved.');
+    expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenLastCalledWith(
+      {
+        ...automationSettings,
+        cronExpression: '0 0 * * * ?',
+        sourceTextMaxCountPerLocale: 120,
+        recommendationsEnabled: true,
+      },
+      expect.anything(),
+    );
+    page.unmount();
+    renderPage();
+    const saved = screen.getByRole('checkbox', {
+      name: 'Check repository translation modes daily',
+    });
+    await waitFor(() => expect(saved).toBeChecked());
+    fireEvent.click(saved);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Settings saved.');
+    expect(mocks.updateAiTranslateAutomationConfig).toHaveBeenLastCalledWith(
+      expect.objectContaining({ recommendationsEnabled: false }),
+      expect.anything(),
+    );
+  });
+
   it('saves the document default and can switch future runs back to text units', async () => {
     const page = renderPage();
+    const repositorySettingsKey = ['repository-translation-context', 1];
+    page.queryClient.setQueryData(repositorySettingsKey, {
+      effectiveTranslateType: 'TARGET_ONLY_NEW',
+    });
     const mode = screen.getByRole('button', { name: 'Translation prompt' });
     await waitFor(() => expect(mode).toBeEnabled());
     expect(mode).toHaveTextContent('Text units (v1)');
@@ -273,6 +327,12 @@ describe('AdminAiTranslateAutomationPage', () => {
       { ...automationSettings, translateType: 'TARGET_ONLY_DOCUMENT_V1' },
       expect.anything(),
     );
+    const repositorySettings = await page.queryClient.fetchQuery({
+      queryKey: repositorySettingsKey,
+      queryFn: () => ({ effectiveTranslateType: 'TARGET_ONLY_DOCUMENT_V1' }),
+      staleTime: 30_000,
+    });
+    expect(repositorySettings.effectiveTranslateType).toBe('TARGET_ONLY_DOCUMENT_V1');
     page.unmount();
     renderPage();
     const saved = screen.getByRole('button', { name: 'Translation prompt' });
