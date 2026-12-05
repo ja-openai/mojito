@@ -278,6 +278,29 @@ describe('AdminIntegrityCheckerConfigurationsPage', () => {
     });
   });
 
+  it('explains which name or checker rule needs attention before saving', async () => {
+    const user = userEvent.setup();
+    renderPage(`${basePath}/3`);
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    const footer = within(screen.getByLabelText('Settings actions'));
+    await user.clear(name);
+    await user.type(name, '   ');
+    expect(save()).toBeDisabled();
+    expect(footer.getByText('Enter a configuration name.')).toBeVisible();
+    await user.clear(name);
+    await user.type(name, 'Updated checks');
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+    expect(save()).toBeDisabled();
+    expect(footer.getByText('Choose a checker for rule 2 or remove that rule.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Checker 2' }));
+    await user.click(screen.getByRole('button', { name: 'PYTHON_FPRINT' }));
+    expect(footer.getByText('Choose a checker for rule 3 or remove that rule.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Remove rule 3' }));
+    expect(save()).toBeEnabled();
+    expect(footer.queryByText(/Choose a checker/)).not.toBeInTheDocument();
+  });
+
   it('keeps edits on save failure and discards back to the saved values', async () => {
     vi.mocked(saveIntegrityCheckerConfiguration).mockRejectedValueOnce(
       new Error('Duplicate configuration name'),

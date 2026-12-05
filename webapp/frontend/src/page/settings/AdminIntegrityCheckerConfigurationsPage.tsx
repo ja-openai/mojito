@@ -35,6 +35,12 @@ const checkerBreadcrumbs = [
 
 const EMPTY: IntegrityCheckerConfigurationUpdate = { name: '', rules: [] };
 
+function getValidationError({ name, rules }: IntegrityCheckerConfigurationUpdate) {
+  if (!name.trim()) return 'Enter a configuration name.';
+  const index = rules.findIndex((rule) => !rule.integrityCheckerType);
+  if (index !== -1) return `Choose a checker for rule ${index + 1} or remove that rule.`;
+}
+
 function sameConfiguration(
   left: IntegrityCheckerConfigurationUpdate,
   right: IntegrityCheckerConfigurationUpdate,
@@ -244,7 +250,7 @@ function IntegrityConfigurationEditor({ configurationId }: { configurationId?: s
     },
   });
   const disabled = !settings.data || settings.isError || pending;
-  const invalid = !values.name.trim() || values.rules.some((rule) => !rule.integrityCheckerType);
+  const validationError = getValidationError(values);
   const beforeNavigate = () => {
     if (pending || (dirty && !window.confirm('Discard unsaved changes to this configuration?')))
       return false;
@@ -353,7 +359,7 @@ function IntegrityConfigurationEditor({ configurationId }: { configurationId?: s
                                 className="settings-input"
                                 aria-label={`Asset extension ${index + 1}`}
                                 value={rule.assetExtension}
-                                placeholder="json"
+                                placeholder="No extension"
                                 disabled={disabled}
                                 onChange={(event) =>
                                   changeRule(index, { assetExtension: event.target.value })
@@ -363,6 +369,7 @@ function IntegrityConfigurationEditor({ configurationId }: { configurationId?: s
                             <td>
                               <SingleSelectDropdown
                                 label="Checker"
+                                placeholder="Choose a checker"
                                 buttonAriaLabel={`Checker ${index + 1}`}
                                 value={rule.integrityCheckerType || null}
                                 options={(settings.data?.checkerTypes ?? []).map((type) => ({
@@ -418,8 +425,8 @@ function IntegrityConfigurationEditor({ configurationId }: { configurationId?: s
           dirty={dirty}
           pending={pending}
           saved={save.isSuccess || navigationState?.configurationSaved === true}
-          error={save.error?.message}
-          saveDisabled={disabled || invalid}
+          error={save.error?.message ?? (dirty ? validationError : undefined)}
+          saveDisabled={disabled || Boolean(validationError)}
           onDiscard={() => {
             setDraft(null);
             save.reset();
