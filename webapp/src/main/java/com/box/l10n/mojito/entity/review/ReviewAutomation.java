@@ -3,7 +3,6 @@ package com.box.l10n.mojito.entity.review;
 import com.box.l10n.mojito.entity.AuditableEntity;
 import com.box.l10n.mojito.entity.Team;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -18,6 +17,8 @@ import jakarta.persistence.UniqueConstraint;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(
@@ -95,8 +96,8 @@ public class ReviewAutomation extends AuditableEntity {
   @Column(name = "assign_translator", nullable = false)
   private Boolean assignTranslator = true;
 
-  @Convert(converter = ReviewAutomationExcludedLocaleTagsConverter.class)
-  @Column(name = "excluded_locale_tags_json", length = Integer.MAX_VALUE)
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "excluded_locale_tags_json")
   private List<String> excludedLocaleTags = List.of();
 
   @ManyToOne(fetch = FetchType.LAZY)
@@ -131,7 +132,7 @@ public class ReviewAutomation extends AuditableEntity {
   }
 
   public List<String> getExcludedLocaleTags() {
-    return excludedLocaleTags;
+    return excludedLocaleTags == null ? List.of() : excludedLocaleTags;
   }
 
   public void setExcludedLocaleTags(List<String> excludedLocaleTags) {

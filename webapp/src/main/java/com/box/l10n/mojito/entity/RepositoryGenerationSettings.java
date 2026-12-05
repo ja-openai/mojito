@@ -1,11 +1,12 @@
 package com.box.l10n.mojito.entity;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.util.List;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "repository_generation_settings")
@@ -15,8 +16,8 @@ public class RepositoryGenerationSettings {
   @Column(name = "repository_id")
   private Long repositoryId;
 
-  @Convert(converter = GenerationExcludedLocaleTagsConverter.class)
-  @Column(name = "excluded_locale_tags_json", nullable = false, length = Integer.MAX_VALUE)
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "excluded_locale_tags_json", nullable = false)
   private List<String> excludedLocaleTags = List.of();
 
   public Long getRepositoryId() {
