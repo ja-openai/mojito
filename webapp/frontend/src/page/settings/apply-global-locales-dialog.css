@@ -1,7 +1,8 @@
 .apply-global-locales-modal .modal__card {
   display: flex;
   flex-direction: column;
-  max-height: min(100%, 56.25rem);
+  width: 90%;
+  max-height: 100%;
 }
 
 .apply-global-locales,
@@ -32,7 +33,6 @@
   padding: 0;
   margin: 0;
   min-height: min(6rem, 24dvh);
-  max-height: min(42vh, 22rem);
   overflow: auto;
   border-block: var(--border-width) solid var(--color-border);
 }

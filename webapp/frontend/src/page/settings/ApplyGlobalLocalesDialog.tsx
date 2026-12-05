@@ -87,7 +87,6 @@ export function ApplyGlobalLocalesDialog({ savedTags, pending, error, onApply, o
   return (
     <Modal
       open
-      size="lg"
       className="apply-global-locales-modal"
       ariaLabel="Apply global translation locales"
       onClose={onClose}
