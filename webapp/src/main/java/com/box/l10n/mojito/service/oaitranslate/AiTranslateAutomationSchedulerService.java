@@ -3,6 +3,8 @@ package com.box.l10n.mojito.service.oaitranslate;
 import com.box.l10n.mojito.entity.AiTranslateRun;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService.AiTranslateInput;
+import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
+import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository.TargetLocaleAddition;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -29,6 +31,7 @@ public class AiTranslateAutomationSchedulerService {
   private final AiTranslateService aiTranslateService;
   private final AiTranslateRunService aiTranslateRunService;
   private final RepositoryRepository repositoryRepository;
+  private final RepositoryLocaleRepository repositoryLocaleRepository;
   private final TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository;
   private final MeterRegistry meterRegistry;
 
@@ -38,6 +41,7 @@ public class AiTranslateAutomationSchedulerService {
       AiTranslateService aiTranslateService,
       AiTranslateRunService aiTranslateRunService,
       RepositoryRepository repositoryRepository,
+      RepositoryLocaleRepository repositoryLocaleRepository,
       TMTextUnitCurrentVariantRepository tmTextUnitCurrentVariantRepository,
       MeterRegistry meterRegistry) {
     this.aiTranslateAutomationConfigService = aiTranslateAutomationConfigService;
@@ -45,6 +49,7 @@ public class AiTranslateAutomationSchedulerService {
     this.aiTranslateService = aiTranslateService;
     this.aiTranslateRunService = aiTranslateRunService;
     this.repositoryRepository = repositoryRepository;
+    this.repositoryLocaleRepository = repositoryLocaleRepository;
     this.tmTextUnitCurrentVariantRepository = tmTextUnitCurrentVariantRepository;
     this.meterRegistry = meterRegistry;
   }
@@ -103,18 +108,21 @@ public class AiTranslateAutomationSchedulerService {
       Map<Long, ZonedDateTime> lastCompletedRunStarts =
           aiTranslateRunService.getLatestCompletedRunStarts(candidateRepositoryIds);
       Map<Long, ZonedDateTime> lastCompletedRunCreatedDates =
-          configLastModifiedDate == null
+          lastCompletedRunStarts.isEmpty()
               ? Map.of()
               : aiTranslateRunService.getLatestCompletedRunCreatedDates(candidateRepositoryIds);
+      Set<Long> repositoriesWithNewTargets =
+          repositoriesWithNewTargets(lastCompletedRunCreatedDates);
       Set<Long> repositoriesWithRecentChanges =
           candidateRepositories.stream()
               .filter(
                   repository ->
-                      hasChangesSinceLastRun(
-                          repository,
-                          lastCompletedRunStarts,
-                          lastCompletedRunCreatedDates,
-                          configLastModifiedDate))
+                      repositoriesWithNewTargets.contains(repository.getId())
+                          || hasChangesSinceLastRun(
+                              repository,
+                              lastCompletedRunStarts,
+                              lastCompletedRunCreatedDates,
+                              configLastModifiedDate))
               .map(Repository::getId)
               .collect(Collectors.toSet());
       for (Repository repository : eligibleRepositories) {
@@ -235,6 +243,25 @@ public class AiTranslateAutomationSchedulerService {
 
   private void incrementCounter(String metricSuffix, Tags tags) {
     meterRegistry.counter("%s.%s".formatted(METRIC_PREFIX, metricSuffix), tags).increment();
+  }
+
+  private Set<Long> repositoriesWithNewTargets(
+      Map<Long, ZonedDateTime> lastCompletedRunCreatedDates) {
+    if (lastCompletedRunCreatedDates.isEmpty()) {
+      return Set.of();
+    }
+    return repositoryLocaleRepository
+        .findLatestTargetLocaleAdditions(lastCompletedRunCreatedDates.keySet())
+        .stream()
+        .filter(
+            addition ->
+                addition.addedAtMillis()
+                    >= lastCompletedRunCreatedDates
+                        .get(addition.repositoryId())
+                        .toInstant()
+                        .toEpochMilli())
+        .map(TargetLocaleAddition::repositoryId)
+        .collect(Collectors.toSet());
   }
 
   private boolean hasChangesSinceLastRun(

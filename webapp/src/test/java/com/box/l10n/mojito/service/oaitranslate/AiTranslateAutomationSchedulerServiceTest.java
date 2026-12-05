@@ -21,6 +21,7 @@ import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.entity.TM;
 import com.box.l10n.mojito.service.oaitranslate.AiTranslateService.AiTranslateInput;
 import com.box.l10n.mojito.service.pollableTask.PollableFutureTaskResult;
+import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.tm.TMTextUnitCurrentVariantRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -58,6 +59,7 @@ public class AiTranslateAutomationSchedulerServiceTest {
             aiTranslateService,
             aiTranslateRunService,
             repositoryRepository,
+            Mockito.mock(RepositoryLocaleRepository.class),
             tmTextUnitCurrentVariantRepository,
             new SimpleMeterRegistry());
     aiTranslateConfigurationProperties.setModelName("gpt-test");

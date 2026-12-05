@@ -3,6 +3,7 @@ package com.box.l10n.mojito.service.repository;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -44,4 +45,20 @@ public interface RepositoryLocaleRepository extends JpaRepository<RepositoryLoca
       """)
   List<RepositoryLocaleRow> findRowsByRepositoryIdIn(
       @Param("repositoryIds") List<Long> repositoryIds);
+
+  record TargetLocaleAddition(long repositoryId, long addedAtMillis) {}
+
+  @Query(
+      value =
+          """
+          select rl.repository_id, max(r.revtstmp)
+          from repository_locale rl
+          join repository_locale_aud a on a.id = rl.id and a.revtype = 0
+          join revinfo r on r.rev = a.rev
+          where rl.repository_id in (:repositoryIds) and rl.parent_locale is not null
+          group by rl.repository_id
+          """,
+      nativeQuery = true)
+  List<TargetLocaleAddition> findLatestTargetLocaleAdditions(
+      @Param("repositoryIds") Collection<Long> repositoryIds);
 }
