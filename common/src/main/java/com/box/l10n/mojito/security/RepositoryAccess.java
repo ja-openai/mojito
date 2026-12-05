@@ -1,20 +1,37 @@
 package com.box.l10n.mojito.security;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.Serializable;
 import java.util.Set;
 
-public record RepositoryAccess(boolean accessToAll, Set<Long> allowList) implements Serializable {
+public record RepositoryAccess(
+    boolean accessToAll,
+    Set<Long> allowList,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) Set<Long> denyList)
+    implements Serializable {
+  public RepositoryAccess(boolean accessToAll, Set<Long> allowList) {
+    this(accessToAll, allowList, Set.of());
+  }
+
   public RepositoryAccess {
-    allowList = allowList == null ? Set.of() : Set.copyOf(allowList);
-    if (accessToAll && !allowList.isEmpty()) {
-      throw new IllegalArgumentException("Choose all repositories or an explicit allow list");
-    }
-    if (allowList.stream().anyMatch(id -> id <= 0)) {
-      throw new IllegalArgumentException("Repository IDs must be positive");
+    allowList = repositoryIds(allowList);
+    denyList = repositoryIds(denyList);
+    if ((!allowList.isEmpty() && !denyList.isEmpty())
+        || (accessToAll && (!allowList.isEmpty() || !denyList.isEmpty()))) {
+      throw new IllegalArgumentException("Choose all repositories, an allow list, or a deny list");
     }
   }
 
+  private static Set<Long> repositoryIds(Set<Long> ids) {
+    if (ids == null) return Set.of();
+    if (ids.stream().anyMatch(id -> id == null || id <= 0)) {
+      throw new IllegalArgumentException("Repository IDs must be positive");
+    }
+    return Set.copyOf(ids);
+  }
+
   public boolean allows(long repositoryId) {
+    if (!denyList.isEmpty()) return !denyList.contains(repositoryId);
     return accessToAll || allowList.contains(repositoryId);
   }
 }

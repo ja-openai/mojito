@@ -2,12 +2,15 @@ package com.box.l10n.mojito.cli.command;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.beust.jcommander.ParameterException;
 import com.box.l10n.mojito.cli.CLITestBase;
 import com.box.l10n.mojito.cli.command.param.Param;
+import com.box.l10n.mojito.cli.command.param.RepositoryAccessConverter;
 import com.box.l10n.mojito.cli.console.Console;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.security.RepositoryAccess;
@@ -33,6 +36,13 @@ public class UserUpdateCommandTest extends CLITestBase {
   @Autowired UserRepository userRepository;
 
   @Autowired UserService userService;
+
+  @Test
+  public void rejectsMissingRepositoryIdsInDenyList() {
+    RepositoryAccessConverter converter = new RepositoryAccessConverter();
+    assertThrows(ParameterException.class, () -> converter.convert("all-except:"));
+    assertThrows(ParameterException.class, () -> converter.convert("all-except:12,"));
+  }
 
   @Test
   public void testUpdateUserNames() throws Exception {
@@ -107,6 +117,11 @@ public class UserUpdateCommandTest extends CLITestBase {
     getL10nJCommander()
         .run("user-update", "--username", username, Param.COMMON_NAME_LONG, "Catalog");
     assertEquals(allowed, userRepository.findByUsername(username).getRepositoryAccess());
+    getL10nJCommander()
+        .run("user-update", "--username", username, "--repository-access", "all-except:" + second);
+    assertEquals(
+        new RepositoryAccess(false, Set.of(), Set.of(second)),
+        userRepository.findByUsername(username).getRepositoryAccess());
     getL10nJCommander().run("user-update", "--username", username, "--repository-access", "none");
     assertEquals(
         new RepositoryAccess(false, Set.of()),

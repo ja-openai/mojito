@@ -390,6 +390,14 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
                 .header("x-forwarded-user", "admin"))
         .andExpect(status().isBadRequest());
     mvc.perform(
+            body(
+                    patch(path),
+                    Map.of(
+                        "repositoryAccess",
+                        new RepositoryAccess(false, Set.of(), Set.of(Long.MAX_VALUE))))
+                .header("x-forwarded-user", "admin"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(
             body(patch(path), Map.of("username", "renamed-" + UUID.randomUUID()))
                 .header("x-forwarded-user", "admin"))
         .andExpect(status().isBadRequest());
@@ -402,6 +410,25 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
                 .param("name", allowed.getName())
                 .header("Authorization", "Bearer " + TOKEN))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  public void denyListAppliesToPushAndPullAndIncludesFutureRepositories() throws Exception {
+    grant(clientId, new RepositoryAccess(false, Set.of(), Set.of(denied.getId())));
+    forbidden(push(denied));
+    var future = repositoryService.createRepository("future-" + UUID.randomUUID());
+    ok(get("/api/repositories").param("name", future.getName()));
+    JsonNode pushed = ok(push(allowed));
+    completed(pushed.at("/pollableTask/id").asLong());
+    String localized = "/api/assets/" + pushed.get("addedAssetId").asLong() + "/localized";
+    long translation =
+        ok(body(post(localized), Map.of("content", SOURCE, "localeId", french))).get("id").asLong();
+    completed(translation);
+    ok(get(output(translation)));
+    grant(clientId, new RepositoryAccess(false, Set.of(), Set.of(allowed.getId())));
+    forbidden(body(post(localized), Map.of("content", SOURCE, "localeId", french)));
+    forbidden(get(output(translation)));
+    forbidden(get("/api/translation-incidents"));
   }
 
   @Test

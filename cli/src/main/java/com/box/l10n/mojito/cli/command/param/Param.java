@@ -154,7 +154,7 @@ public class Param {
 
   public static final String REPOSITORY_ACCESS = "--repository-access";
   public static final String REPOSITORY_ACCESS_DESCRIPTION =
-      "Repository access for a push/pull service user: all, none, or comma-separated repository IDs";
+      "Repository access for a push/pull service user: all, none, comma-separated IDs, or all-except:<IDs>";
 
   public static final String ROLE_LONG = "--role";
   public static final String ROLE_SHORT = "-r";

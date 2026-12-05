@@ -253,11 +253,10 @@ public class UserWS {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Repository access requires USER_PUSH_PULL_BY_REPO");
     }
-    if (!grant.allowList().isEmpty()
-        && repositoryRepository.countByIdInAndDeletedFalse(grant.allowList())
-            != grant.allowList().size()) {
+    var ids = grant.denyList().isEmpty() ? grant.allowList() : grant.denyList();
+    if (!ids.isEmpty() && repositoryRepository.countByIdInAndDeletedFalse(ids) != ids.size()) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Unknown or deleted repository in allowList");
+          HttpStatus.BAD_REQUEST, "Unknown or deleted repository in grant");
     }
   }
 

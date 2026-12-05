@@ -143,10 +143,15 @@ matches the service JWT's `common_name`. Set its repository grant with `--reposi
 mojito user-update --username catalog-service --role USER_PUSH_PULL_BY_REPO --repository-access 12,34
 ```
 
-Use `all` for every active repository, including future repositories, or `none` to remove
-repository access. The option replaces the whole grant. Omitting it on update preserves the
-current grant. A newly assigned role starts with no repository access. The example stores
-`{"accessToAll":false,"allowList":[12,34]}` in `user.repository_access`. The `all` option stores
+Use `all` for every active repository, including future repositories. Use `all-except:12,34` to
+exclude those two repositories and include future repositories automatically. Use `none` to
+remove access. Each update replaces the whole grant. Omitting the option preserves the current
+grant. A newly assigned role starts with no repository access.
+
+The allow list in the example is stored as `{"accessToAll":false,"allowList":[12,34]}` in
+`user.repository_access`. The deny list is stored as
+`{"accessToAll":false,"allowList":[],"denyList":[12,34]}`. An older server that ignores
+`denyList` reads this as an empty grant. The `all` option stores
 `{"accessToAll":true,"allowList":[]}`. Updates apply on the next JWT request.
 
 Use JWT authentication with the configured signing issuer and application audience. The service
@@ -157,7 +162,7 @@ account disables it and keeps its username reserved. Its username cannot be chan
 The role can look up a repository by name, push and reconcile source assets, and pull translations
 synchronously, asynchronously or in parallel. It can also maintain virtual source assets and read
 their translations. Translation edits, run tracking, branch owner and notifier assignments, and
-MCP tools are outside the grant. The same operations apply to both grant modes.
+MCP tools are outside the grant. The same operations apply to each grant mode.
 
 Mojito authorizes submissions at the web service. Already accepted jobs can finish after a grant
 changes. A token can poll its own push/pull status, including after a repository grant is removed.
