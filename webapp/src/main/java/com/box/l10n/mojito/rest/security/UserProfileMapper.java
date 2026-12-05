@@ -18,7 +18,11 @@ public class UserProfileMapper {
   @Autowired UserService userService;
   @Autowired TeamUserRepository teamUserRepository;
 
-  public UserProfile toUserProfile(User user) {
+  public UserProfile getCurrentUserProfile() {
+    return userService.getCurrentUser().map(this::toUserProfile).orElseGet(UserProfile::new);
+  }
+
+  private UserProfile toUserProfile(User user) {
     UserProfile u = new UserProfile();
     u.setUsername(user.getUsername());
     u.setGivenName(user.getGivenName());

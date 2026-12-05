@@ -1,9 +1,7 @@
 package com.box.l10n.mojito.react;
 
 import com.box.l10n.mojito.rest.security.CsrfTokenController;
-import com.box.l10n.mojito.rest.security.UserProfile;
 import com.box.l10n.mojito.rest.security.UserProfileMapper;
-import com.box.l10n.mojito.security.AuditorAwareImpl;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.IllformedLocaleException;
 import java.util.Locale;
@@ -28,8 +26,6 @@ public class FrontendConfigController {
 
   @Autowired ReactStaticAppConfig reactStaticAppConfig;
 
-  @Autowired AuditorAwareImpl auditorAwareImpl;
-
   @Autowired UserProfileMapper userProfileMapper;
 
   @Value("${server.contextPath:}")
@@ -41,20 +37,14 @@ public class FrontendConfigController {
       @CookieValue(value = "locale", required = false, defaultValue = "en")
           String localeCookieValue) {
 
-    ReactAppConfig reactAppConfig = new ReactAppConfig(reactStaticAppConfig, getUserProfile());
+    ReactAppConfig reactAppConfig =
+        new ReactAppConfig(reactStaticAppConfig, userProfileMapper.getCurrentUserProfile());
     reactAppConfig.setLocale(getValidLocaleFromCookie(localeCookieValue));
     reactAppConfig.setIct(httpServletRequest.getHeaders("X-Mojito-Ict").hasMoreElements());
     reactAppConfig.setCsrfToken(csrfTokenController.getCsrfToken(httpServletRequest));
     reactAppConfig.setContextPath(contextPath);
 
     return reactAppConfig;
-  }
-
-  UserProfile getUserProfile() {
-    return auditorAwareImpl
-        .getCurrentAuditor()
-        .map(userProfileMapper::toUserProfile)
-        .orElse(new UserProfile());
   }
 
   /**
