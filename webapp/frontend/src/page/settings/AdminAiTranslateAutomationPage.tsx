@@ -269,10 +269,24 @@ export function AdminAiTranslateAutomationPage() {
         <details className="settings-card" open>
           <summary className="settings-card__summary">Global translation settings</summary>
           <div className="settings-card">
+            <div className="settings-field" role="group" aria-labelledby="default-repository-mode">
+              <div className="settings-field__label" id="default-repository-mode">
+                Default repository mode
+              </div>
+              <strong>Auto</strong>
+              <p className="settings-hint">
+                On first use, Mojito checks the source strings to choose a prompt and related
+                strings. Auto uses the fallbacks below until it has a confident recommendation.
+              </p>
+              <p className="settings-hint">
+                Choose Auto, Auto with a hint, or Manual for a repository in{' '}
+                <Link to="/settings/system/repositories">Repository settings</Link>.
+              </p>
+            </div>
             <div className="settings-field">
-              <div className="settings-field__label">Translation prompt</div>
+              <div className="settings-field__label">Fallback translation prompt</div>
               <SingleSelectDropdown
-                label="Translation prompt"
+                label="Fallback translation prompt"
                 options={TARGET_TRANSLATION_MODES}
                 value={draft.translateType ?? savedTranslateType}
                 onChange={(value) => edit({ translateType: value ?? undefined })}
@@ -284,14 +298,13 @@ export function AdminAiTranslateAutomationPage() {
                 }
               />
               <div className="settings-hint">
-                The document-aware prompt can use a bilingual document when Related strings is set
-                to Same asset. Manual runs can choose their own prompt.
+                The document-aware prompt can use a bilingual document with Same asset.
               </div>
             </div>
             <div className="settings-field">
-              <div className="settings-field__label">Related strings</div>
+              <div className="settings-field__label">Fallback related strings</div>
               <SingleSelectDropdown
-                label="Related strings"
+                label="Fallback related strings"
                 options={TRANSLATION_CONTEXT_OPTIONS}
                 value={draft.relatedStringsType ?? savedContext}
                 onChange={(value) => edit({ relatedStringsType: value ?? undefined })}
@@ -303,9 +316,7 @@ export function AdminAiTranslateAutomationPage() {
                 }
               />
               <div className="settings-hint">
-                Choose which other strings to send with manual and automated translations. Each
-                repository can use the global default, a daily recommendation or its own choice in{' '}
-                <Link to="/settings/system/repositories">Repository settings</Link>.
+                An existing repository override takes precedence for related strings.
               </div>
             </div>
             <div className="settings-field">
@@ -328,8 +339,8 @@ export function AdminAiTranslateAutomationPage() {
                 <span>Check repository translation modes daily</span>
               </label>
               <p id="daily-translation-mode-hint" className="settings-hint">
-                Mojito checks source files for repositories using Auto or Auto with a hint. Turning
-                off the daily check keeps existing recommendations.
+                Recheck Auto and Auto with a hint at 03:30 UTC. First-use checks also run when this
+                is off.
               </p>
             </div>
           </div>

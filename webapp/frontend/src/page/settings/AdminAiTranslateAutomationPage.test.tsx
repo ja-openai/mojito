@@ -107,7 +107,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     });
     await waitFor(() => expect(repositoryButton).toBeEnabled());
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Translation prompt' })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: 'Fallback translation prompt' })).toHaveTextContent(
       'Document context (v1)',
     );
     expect(
@@ -269,6 +269,13 @@ describe('AdminAiTranslateAutomationPage', () => {
     });
     await waitFor(() => expect(check).toBeEnabled());
     expect(check).not.toBeChecked();
+    const defaultMode = within(screen.getByRole('group', { name: 'Default repository mode' }));
+    expect(defaultMode.getByText('Auto')).toBeVisible();
+    expect(defaultMode.getByRole('link', { name: 'Repository settings' })).toHaveAttribute(
+      'href',
+      '/settings/system/repositories',
+    );
+    expect(check).toHaveAccessibleDescription(/First-use checks also run when this is off/);
     fireEvent.click(check);
     fireEvent.click(screen.getByRole('button', { name: 'Hourly' }));
     act(() => {
@@ -316,7 +323,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     page.queryClient.setQueryData(repositorySettingsKey, {
       effectiveTranslateType: 'TARGET_ONLY_NEW',
     });
-    const mode = screen.getByRole('button', { name: 'Translation prompt' });
+    const mode = screen.getByRole('button', { name: 'Fallback translation prompt' });
     await waitFor(() => expect(mode).toBeEnabled());
     expect(mode).toHaveTextContent('Text units (v1)');
     fireEvent.click(mode);
@@ -335,7 +342,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     expect(repositorySettings.effectiveTranslateType).toBe('TARGET_ONLY_DOCUMENT_V1');
     page.unmount();
     renderPage();
-    const saved = screen.getByRole('button', { name: 'Translation prompt' });
+    const saved = screen.getByRole('button', { name: 'Fallback translation prompt' });
     await waitFor(() => expect(saved).toHaveTextContent('Document context (v1)'));
     fireEvent.click(saved);
     fireEvent.click(screen.getByRole('button', { name: 'Text units (v1)' }));
@@ -351,7 +358,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     const stored = { ...config, translateType: 'TARGET_ONLY_DOCUMENT_V1' };
     mocks.fetchAiTranslateAutomationConfig.mockResolvedValue(stored);
     const page = renderPage();
-    const context = screen.getByRole('button', { name: 'Related strings' });
+    const context = screen.getByRole('button', { name: 'Fallback related strings' });
     await waitFor(() => expect(context).toHaveTextContent('Same asset'));
     fireEvent.click(context);
     fireEvent.click(screen.getByRole('button', { name: /^No related strings/ }));
@@ -367,11 +374,11 @@ describe('AdminAiTranslateAutomationPage', () => {
     page.unmount();
     renderPage();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Related strings' })).toHaveTextContent(
+      expect(screen.getByRole('button', { name: 'Fallback related strings' })).toHaveTextContent(
         'No related strings',
       ),
     );
-    expect(screen.getByRole('button', { name: 'Translation prompt' })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: 'Fallback translation prompt' })).toHaveTextContent(
       'Document context (v1)',
     );
   });

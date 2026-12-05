@@ -173,9 +173,11 @@ or a locale that would lose its required parent, causes the whole selection to r
 
 ### AI translation context
 
-Choose **Related strings** under **Settings → System → AI translation automation → Global translation settings**.
-It controls which related strings accompany a translation and starts at **Shared usage paths within this asset** (`USAGES`).
-**Translation prompt** selects the instructions. The document-aware prompt can use a bilingual document when **Related strings** is set to **Same asset**.
+**Settings → System → AI translation automation → Global translation settings** shows **Auto** as the
+default repository mode. Auto uses **Fallback translation prompt** and **Fallback related strings**
+until it has a confident recommendation. An existing repository override takes precedence for related
+strings. The initial context fallback is **Shared usage paths within this asset** (`USAGES`).
+The document-aware prompt can use a bilingual document with **Same asset**.
 
 Choose **Mode selection** under **Settings → System → Repository settings → Translation context**.
 The choice applies to manual, scheduled and JSON configuration translations.
@@ -192,7 +194,8 @@ have translatable strings. Opening the settings or translation page only preview
 Subsequent translations reuse the recorded result, including an inconclusive assessment.
 
 Enable **Check repository translation modes daily** to refresh automatic choices at 03:30 UTC.
-The daily refresh starts disabled. Each check reads current source extractions one asset at a
+The daily refresh starts disabled. First-use checks run independently of that switch.
+Each check reads current source extractions one asset at a
 time. In a large or single catalog it looks for shared source paths, then first-dot key prefixes,
 with groups of 2–31 strings. Across multiple small assets it can group strings by asset. A
 completely ordered virtual document within the context budget can use the document prompt.
@@ -242,10 +245,9 @@ Choose **Text units (v1)** (`TARGET_ONLY_NEW`) for the original translation prom
 JSON. **Document context (v1)** (`TARGET_ONLY_DOCUMENT_V1`) uses a document-aware prompt. Choose
 the mode in AI Translate or pass its identifier to `--translate-type` on the CLI.
 
-Admins can save the default under **Settings → System → AI translation automation → Default
-translation mode**. The default applies to subsequent manual, scheduled, and JSON configuration
-localization runs that inherit the global prompt. Choose **Text units (v1)**
-and save to use the original translation logic as the global default.
+Admins can save the **Fallback translation prompt** under **Global translation settings**. The
+fallback applies to subsequent manual, scheduled and JSON configuration localization runs that
+inherit the global prompt. Choose **Text units (v1)** to use the original prompt as the fallback.
 Run-specific choices take precedence. Each queued run retains its resolved mode.
 The automation settings API accepts `translateType` and preserves the saved choice when
 a client omits it.
