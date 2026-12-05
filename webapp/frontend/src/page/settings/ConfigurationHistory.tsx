@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import {
   configurationHistoryQueryKey,
@@ -177,10 +178,10 @@ export function ConfigurationHistory({
               close();
             }
             if (event.key === 'Tab') {
-              const buttons =
-                event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled');
-              const first = buttons[0];
-              const last = buttons[buttons.length - 1];
+              const controls =
+                event.currentTarget.querySelectorAll<HTMLElement>('button:enabled, a[href]');
+              const first = controls[0];
+              const last = controls[controls.length - 1];
               if (event.shiftKey && document.activeElement === first) {
                 event.preventDefault();
                 last.focus();
@@ -279,7 +280,20 @@ export function ConfigurationHistory({
                 </div>
               )}
               {history.data && !items.length && (
-                <p className="settings-hint">No configuration changes recorded yet.</p>
+                <p className="settings-hint">
+                  {scope === 'translation' ? (
+                    <>
+                      No changes to the global translation locale list yet. Applying the list to a
+                      repository is recorded in that repository’s history. Select the repository in{' '}
+                      <Link to="/settings/system/repositories" onClick={close}>
+                        Repository settings
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    'No configuration changes recorded yet.'
+                  )}
+                </p>
               )}
               {items.map((item) => (
                 <section className="settings-card" key={item.id}>

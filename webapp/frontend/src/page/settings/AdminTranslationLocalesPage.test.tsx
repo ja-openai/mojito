@@ -40,6 +40,7 @@ function renderPage() {
             element={<AdminGlobalLocaleSettingsPage setting="translation" />}
           />
           <Route path="/settings/me" element={<h1>My settings destination</h1>} />
+          <Route path="/settings/system/repositories" element={<h1>Repository settings</h1>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -126,6 +127,10 @@ describe('AdminTranslationLocalesPage', () => {
   });
 
   it('switches only the selected repositories to the saved list and refreshes their history', async () => {
+    vi.spyOn(history, 'fetchConfigurationHistory').mockResolvedValue({
+      items: [],
+      nextBeforeId: null,
+    });
     const { queryClient } = renderPage();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     vi.mocked(applyGlobalTranslationLocales).mockResolvedValue({
@@ -152,6 +157,15 @@ describe('AdminTranslationLocalesPage', () => {
     expect(queryClient.getQueryData(['global-translation-locales'])).toEqual(['ja']);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: history.configurationHistoryQueryKey(7) });
     expect(apply).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'View history' }));
+    const link = await screen.findByRole('link', { name: 'Repository settings' });
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'No changes to the global translation locale list yet. Applying the list to a repository is recorded in that repository’s history.',
+    );
+    await userEvent.tab();
+    expect(link).toHaveFocus();
+    await userEvent.click(link);
+    expect(screen.getByRole('heading', { name: 'Repository settings' })).toBeInTheDocument();
   });
 
   it('retries an empty saved list on the same selection after a failure', async () => {
