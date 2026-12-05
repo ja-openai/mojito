@@ -293,7 +293,54 @@ export function AdminAiTranslateAutomationPage() {
         title="AI translation automation"
       />
       <div className="settings-page settings-page--wide">
+        <details className="settings-card" open>
+          <summary className="settings-card__summary">Global translation settings</summary>
+          <div className="settings-card">
+            <div className="settings-field">
+              <div className="settings-field__label">Translation prompt</div>
+              <SingleSelectDropdown
+                label="Translation prompt"
+                options={TARGET_TRANSLATION_MODES}
+                value={translateTypeDraft ?? savedTranslateType}
+                onChange={setTranslateTypeDraft}
+                searchable={false}
+                disabled={
+                  !automationConfigQuery.data ||
+                  automationConfigQuery.isError ||
+                  saveAutomationMutation.isPending
+                }
+              />
+              <div className="settings-hint">
+                The document-aware prompt can use a bilingual document when Related strings is set
+                to Same asset. Manual runs can choose their own prompt.
+              </div>
+            </div>
+            <div className="settings-field">
+              <div className="settings-field__label">Related strings</div>
+              <SingleSelectDropdown
+                label="Related strings"
+                options={TRANSLATION_CONTEXT_OPTIONS}
+                value={contextDraft ?? savedContext}
+                onChange={setContextDraft}
+                searchable={false}
+                disabled={
+                  !automationConfigQuery.data ||
+                  automationConfigQuery.isError ||
+                  saveAutomationMutation.isPending
+                }
+              />
+              <div className="settings-hint">
+                Choose which other strings to send with manual and automated translations.
+                Repositories inherit this choice unless they have an override in{' '}
+                <Link to="/settings/system/repositories">Repository settings</Link>.
+              </div>
+            </div>
+          </div>
+        </details>
         <section className="settings-card">
+          <div className="settings-card__header">
+            <h2>Automation</h2>
+          </div>
           <p className="settings-note">
             Manual runs use one repository scope mode and apply the per-locale limit immediately.
             Optional cron scheduling is configured below and only targets strings already marked for
@@ -436,45 +483,6 @@ export function AdminAiTranslateAutomationPage() {
                 Limits how many source strings per locale each automation sweep schedules.
               </div>
             )}
-          </div>
-          <div className="settings-field">
-            <div className="settings-field__label">Default translation mode</div>
-            <SingleSelectDropdown
-              label="Default translation mode"
-              options={TARGET_TRANSLATION_MODES}
-              value={translateTypeDraft ?? savedTranslateType}
-              onChange={setTranslateTypeDraft}
-              searchable={false}
-              disabled={
-                !automationConfigQuery.data ||
-                automationConfigQuery.isError ||
-                saveAutomationMutation.isPending
-              }
-            />
-            <div className="settings-hint">
-              Choose the original text-unit prompt or the document-aware prompt for new runs. A
-              manual run can choose its own mode.
-            </div>
-          </div>
-          <div className="settings-field">
-            <div className="settings-field__label">Default translation context</div>
-            <SingleSelectDropdown
-              label="Default translation context"
-              options={TRANSLATION_CONTEXT_OPTIONS}
-              value={contextDraft ?? savedContext}
-              onChange={setContextDraft}
-              searchable={false}
-              disabled={
-                !automationConfigQuery.data ||
-                automationConfigQuery.isError ||
-                saveAutomationMutation.isPending
-              }
-            />
-            <div className="settings-hint">
-              Choose which other strings to send with manual and automated translations.
-              Repositories inherit this choice unless they have an override in{' '}
-              <Link to="/settings/system/repositories">Repository settings</Link>.
-            </div>
           </div>
           <AiTranslateRepositoryLocalesField
             repositories={repositories ?? []}

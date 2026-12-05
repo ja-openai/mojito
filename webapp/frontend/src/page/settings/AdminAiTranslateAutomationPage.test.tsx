@@ -103,7 +103,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     });
     await waitFor(() => expect(repositoryButton).toBeEnabled());
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Default translation mode' })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: 'Translation prompt' })).toHaveTextContent(
       'Document context (v1)',
     );
     expect(
@@ -260,7 +260,7 @@ describe('AdminAiTranslateAutomationPage', () => {
 
   it('saves the document default and can switch future runs back to text units', async () => {
     const page = renderPage();
-    const mode = screen.getByRole('button', { name: 'Default translation mode' });
+    const mode = screen.getByRole('button', { name: 'Translation prompt' });
     await waitFor(() => expect(mode).toBeEnabled());
     expect(mode).toHaveTextContent('Text units (v1)');
     fireEvent.click(mode);
@@ -273,7 +273,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     );
     page.unmount();
     renderPage();
-    const saved = screen.getByRole('button', { name: 'Default translation mode' });
+    const saved = screen.getByRole('button', { name: 'Translation prompt' });
     await waitFor(() => expect(saved).toHaveTextContent('Document context (v1)'));
     fireEvent.click(saved);
     fireEvent.click(screen.getByRole('button', { name: 'Text units (v1)' }));
@@ -289,7 +289,7 @@ describe('AdminAiTranslateAutomationPage', () => {
     const stored = { ...config, translateType: 'TARGET_ONLY_DOCUMENT_V1' };
     mocks.fetchAiTranslateAutomationConfig.mockResolvedValue(stored);
     const page = renderPage();
-    const context = screen.getByRole('button', { name: 'Default translation context' });
+    const context = screen.getByRole('button', { name: 'Related strings' });
     await waitFor(() => expect(context).toHaveTextContent('Same asset'));
     fireEvent.click(context);
     fireEvent.click(screen.getByRole('button', { name: /^No related strings/ }));
@@ -305,11 +305,11 @@ describe('AdminAiTranslateAutomationPage', () => {
     page.unmount();
     renderPage();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Default translation context' })).toHaveTextContent(
+      expect(screen.getByRole('button', { name: 'Related strings' })).toHaveTextContent(
         'No related strings',
       ),
     );
-    expect(screen.getByRole('button', { name: 'Default translation mode' })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: 'Translation prompt' })).toHaveTextContent(
       'Document context (v1)',
     );
   });

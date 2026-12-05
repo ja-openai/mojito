@@ -158,9 +158,9 @@ to inherit, or supply an array to replace the list. The original array PUT at
 
 ### AI translation context
 
-Choose the global **Default translation context** under **Settings → System → AI translation automation**.
+Choose **Related strings** under **Settings → System → AI translation automation → Global translation settings**.
 It controls which related strings accompany a translation and starts at **Shared usage paths within this asset** (`USAGES`).
-**Default translation mode** selects the prompt separately.
+**Translation prompt** selects the instructions. The document-aware prompt can use a bilingual document when **Related strings** is set to **Same asset**.
 
 Choose a repository override under **Settings → System → Repository settings → Translation context**.
 Select **No override (use global setting)** and save to follow the current global choice, including

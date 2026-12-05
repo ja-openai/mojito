@@ -39,7 +39,7 @@ rejects unexpected membership and empty output, and preserves its placeholder-en
 ### Repository context defaults
 
 An explicit request choice (including `NONE`) takes precedence over the repository override,
-then the global **Default translation context** under **Settings → System → AI translation automation**.
+then **Related strings** under **Settings → System → AI translation automation → Global translation settings**.
 The global choice is stored in `ai_translate_automation_config.related_strings_type` and starts at
 `USAGES`. The separate `translate_type` setting selects the prompt.
 
