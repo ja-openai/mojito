@@ -136,7 +136,7 @@ The default server configuration of {{ site.mojito_green }} to run on port 8080.
 
 ### Translation locales
 
-Under **System Settings → Translation locales**, administrators set the target locales for
+Under **Repository settings → Global translation locales**, administrators set the target locales for
 repositories that inherit the global list. A repository skips its own source locale.
 In **Repository settings → Translation locales**, choose **Override locale list** to supply
 a complete replacement. An empty override gives that repository no translation targets.
@@ -145,10 +145,10 @@ The global list starts empty. Existing repositories keep their target lists as e
 overrides on upgrade. New ordinary repositories inherit the global list unless given their
 own targets. Managed glossary repositories keep their explicit targets.
 
-To switch several repositories to the saved list, open **System Settings → Translation locales**,
-select the repositories, and choose **Apply saved global locales**. This removes their overrides
-and makes them follow future changes. Applying an empty list removes their target locales.
-Save or discard any edits to the global list first.
+To switch repositories to the saved list, choose **Apply to repositories…** beside Save.
+Select the repositories and review the target locales each will gain or lose. You can change
+your selection before applying. Selected repositories then follow future global changes.
+Applying an empty list removes their target locales. Save or discard any global edits first.
 
 On the page where you edited a setting, open **View history** to see when it changed
 and compare its previous and new values. **Restore previous values** previews the change.

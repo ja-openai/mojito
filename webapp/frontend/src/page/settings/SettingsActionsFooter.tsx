@@ -1,4 +1,7 @@
+import type { ReactNode } from 'react';
+
 type Props = {
+  children?: ReactNode;
   dirty: boolean;
   pending: boolean;
   saved: boolean;
@@ -12,6 +15,7 @@ type Props = {
 };
 
 export function SettingsActionsFooter({
+  children,
   dirty,
   pending,
   saved,
@@ -38,6 +42,7 @@ export function SettingsActionsFooter({
             : error || (dirty ? 'Unsaved changes' : saved ? 'Changes saved' : idleMessage)}
         </p>
         <div className="settings-actions">
+          {children}
           <button
             type="button"
             className="settings-button settings-button--ghost"

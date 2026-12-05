@@ -1,12 +1,7 @@
 import './settings-page.css';
 
-import {
-  useMutation,
-  type UseMutationResult,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 
 import { configurationHistoryQueryKey } from '../../api/configuration-history';
@@ -16,21 +11,16 @@ import {
 } from '../../api/generation-settings';
 import {
   applyGlobalTranslationLocales,
-  type ApplyGlobalTranslationLocalesResult,
   fetchGlobalTranslationLocales,
   updateGlobalTranslationLocales,
 } from '../../api/translation-locales';
 import { LocaleMultiSelect } from '../../components/LocaleMultiSelect';
-import { RepositoryMultiSelect } from '../../components/RepositoryMultiSelect';
 import { useLocales } from '../../hooks/useLocales';
-import { REPOSITORIES_QUERY_KEY, useRepositories } from '../../hooks/useRepositories';
+import { REPOSITORIES_QUERY_KEY } from '../../hooks/useRepositories';
 import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
-import {
-  useRepositorySelection,
-  useRepositorySelectionOptions,
-} from '../../utils/repositorySelection';
+import { ApplyGlobalLocalesDialog } from './ApplyGlobalLocalesDialog';
 import { ConfigurationHistory } from './ConfigurationHistory';
 import { SettingsActionsFooter } from './SettingsActionsFooter';
 import { SettingsSubpageHeader } from './SettingsSubpageHeader';
@@ -106,6 +96,9 @@ function LocaleSettingsForm({
   const locales = useLocales();
   const resolveLocaleName = useLocaleDisplayNameResolver();
   const [draft, setDraft] = useState<string[] | null>(null);
+  const [applyOpen, setApplyOpen] = useState(false);
+  const applyTrigger = useRef<HTMLButtonElement>(null);
+  const restoreApplyFocus = useRef(false);
   const selectedTags = draft ?? settings.data ?? EMPTY_LOCALES;
   const dirty = settings.data !== undefined && !hasSameSet(selectedTags, settings.data);
   const options = useMemo(
@@ -147,8 +140,22 @@ function LocaleSettingsForm({
   function changeSelection(tags: string[]) {
     setDraft(tags);
     save.reset();
+    apply.reset();
   }
 
+  function closeApplyDialog() {
+    restoreApplyFocus.current = true;
+    setApplyOpen(false);
+  }
+
+  useLayoutEffect(() => {
+    if (restoreApplyFocus.current && !applyOpen && !disabled) {
+      applyTrigger.current?.focus();
+      restoreApplyFocus.current = false;
+    }
+  }, [applyOpen, disabled]);
+
+  const appliedCount = apply.data?.repositoryIds.length;
   const actions = (
     <SettingsActionsFooter
       scope={inline ? config.globalLabel.toLowerCase() : undefined}
@@ -156,13 +163,38 @@ function LocaleSettingsForm({
       pending={save.isPending}
       saved={save.isSuccess}
       error={save.error?.message}
+      idleMessage={
+        appliedCount === undefined
+          ? undefined
+          : appliedCount === 1
+            ? '1 repository now uses the global locale list.'
+            : `${appliedCount} repositories now use the global locale list.`
+      }
       saveDisabled={disabled}
       onSave={() => save.mutate(selectedTags)}
       onDiscard={() => {
         setDraft(null);
         save.reset();
       }}
-    />
+    >
+      {setting === 'translation' && (
+        <button
+          ref={applyTrigger}
+          type="button"
+          className="settings-button settings-button--ghost"
+          aria-haspopup="dialog"
+          disabled={disabled || dirty}
+          title={dirty ? 'Save or discard your changes to the global list first.' : undefined}
+          onClick={() => {
+            apply.reset();
+            save.reset();
+            setApplyOpen(true);
+          }}
+        >
+          Apply to repositories…
+        </button>
+      )}
+    </SettingsActionsFooter>
   );
 
   const fields = (
@@ -182,6 +214,7 @@ function LocaleSettingsForm({
         )}
         <div className="settings-field">
           <LocaleMultiSelect
+            className="settings-locale-select"
             label={config.label}
             buttonAriaLabel={config.label}
             options={options}
@@ -229,12 +262,13 @@ function LocaleSettingsForm({
         </div>
         {inline && actions}
       </section>
-      {setting === 'translation' && (
-        <ApplyGlobalLocales
+      {applyOpen && settings.data && (
+        <ApplyGlobalLocalesDialog
           savedTags={settings.data}
-          dirty={dirty}
-          disabled={disabled}
-          apply={apply}
+          pending={apply.isPending}
+          error={apply.error?.message}
+          onClose={closeApplyDialog}
+          onApply={(ids) => apply.mutate(ids, { onSuccess: closeApplyDialog })}
         />
       )}
       <ConfigurationHistory
@@ -270,92 +304,5 @@ function LocaleSettingsForm({
       </div>
       {actions}
     </div>
-  );
-}
-
-function ApplyGlobalLocales({
-  savedTags,
-  dirty,
-  disabled,
-  apply,
-}: {
-  savedTags?: string[];
-  dirty: boolean;
-  disabled: boolean;
-  apply: UseMutationResult<ApplyGlobalTranslationLocalesResult, Error, number[]>;
-}) {
-  const repositories = useRepositories();
-  const options = useRepositorySelectionOptions(repositories.data);
-  const eligible = useMemo(() => options.filter((repository) => !repository.isGlossary), [options]);
-  const { selectedIds, setSelection } = useRepositorySelection({ options: eligible });
-  const unavailable = disabled || !repositories.data || repositories.isError;
-  return (
-    <section className="settings-card" aria-labelledby="apply-global-locales-title">
-      <div className="settings-card__header">
-        <h2 id="apply-global-locales-title">Apply global locales to repositories</h2>
-      </div>
-      <p className="settings-page__hint">
-        Selected repositories will give up their own locale lists and follow future changes to the
-        global list.
-      </p>
-      <p className="settings-hint" role="group" aria-label="Saved global translation locales">
-        {savedTags === undefined
-          ? 'Loading saved locales…'
-          : savedTags.length
-            ? `Saved global locales: ${savedTags.join(', ')}`
-            : 'The saved list is empty. Selected repositories will have no target locales.'}
-      </p>
-      <RepositoryMultiSelect
-        options={eligible}
-        selectedIds={selectedIds}
-        onChange={(ids) => {
-          setSelection(ids);
-          apply.reset();
-        }}
-        disabled={unavailable}
-      />
-      {repositories.isError && (
-        <div className="settings-actions">
-          <span className="settings-hint is-error" role="alert">
-            {repositories.error.message}
-          </span>
-          <button
-            type="button"
-            className="settings-button settings-button--ghost"
-            disabled={repositories.isFetching}
-            onClick={() => void repositories.refetch()}
-          >
-            Retry repositories
-          </button>
-        </div>
-      )}
-      {dirty && (
-        <p className="settings-hint">
-          Save or discard your edits to the global list before applying it.
-        </p>
-      )}
-      {apply.isError && (
-        <p className="settings-hint is-error" role="alert">
-          {apply.error.message}
-        </p>
-      )}
-      <div className="settings-actions">
-        <button
-          type="button"
-          className="settings-button settings-button--ghost"
-          disabled={unavailable || dirty || !selectedIds.length}
-          onClick={() => apply.mutate(selectedIds, { onSuccess: () => setSelection([]) })}
-        >
-          {apply.isPending ? 'Applying…' : 'Apply saved global locales'}
-        </button>
-      </div>
-      {apply.isSuccess && (
-        <p className="settings-hint" role="status">
-          {apply.data.repositoryIds.length === 1
-            ? '1 repository now uses the global locale list.'
-            : `${apply.data.repositoryIds.length} repositories now use the global locale list.`}
-        </p>
-      )}
-    </section>
   );
 }
