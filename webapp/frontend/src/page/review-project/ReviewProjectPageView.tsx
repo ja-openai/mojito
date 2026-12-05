@@ -1068,6 +1068,19 @@ export function ReviewProjectPageView({
       if (compare !== 0) {
         return sortDirection * compare;
       }
+      if (sortByFilter === 'assetPath') {
+        // Natural collation can equate distinct paths, and repositories can share a path.
+        const leftPath = leftValue ?? '';
+        const rightPath = rightValue ?? '';
+        if (leftPath !== rightPath) {
+          return leftPath < rightPath ? -sortDirection : sortDirection;
+        }
+        const leftRepository = left.tmTextUnit?.asset?.repository?.id ?? Infinity;
+        const rightRepository = right.tmTextUnit?.asset?.repository?.id ?? Infinity;
+        if (leftRepository !== rightRepository) {
+          return leftRepository < rightRepository ? -sortDirection : sortDirection;
+        }
+      }
       // Keep ordering stable when sort values are equal.
       return left.id - right.id;
     });

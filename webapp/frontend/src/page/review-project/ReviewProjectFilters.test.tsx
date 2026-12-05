@@ -12,6 +12,7 @@ import {
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type * as GlossariesApi from '../../api/glossaries';
+import type { ApiReviewProjectTextUnit } from '../../api/review-projects';
 import { REVIEW_PROJECT_DETAIL_QUERY_KEY } from '../../hooks/useReviewProjectDetail';
 import { UserContext } from '../../hooks/useUser';
 import { userPreferencesQueryKey } from '../../hooks/useUserPreferences';
@@ -54,7 +55,13 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() });
 });
 
-function mountFilters(initialState: 'all' | 'PENDING', { hasDecidedRow = true } = {}) {
+function mountFilters(
+  initialState: 'all' | 'PENDING',
+  {
+    hasDecidedRow = true,
+    rows,
+  }: { hasDecidedRow?: boolean; rows?: ApiReviewProjectTextUnit[] } = {},
+) {
   const project = buildCarryoverProject(carryoverFixtures[0]);
   const pending = project.reviewProjectTextUnits[0];
   pending.id = 101;
@@ -65,6 +72,10 @@ function mountFilters(initialState: 'all' | 'PENDING', { hasDecidedRow = true } 
     decisionState: hasDecidedRow ? 'DECIDED' : 'PENDING',
     decisionTmTextUnitVariant: hasDecidedRow ? decided.currentTmTextUnitVariant : null,
   };
+  if (rows) {
+    project.reviewProjectTextUnits = rows;
+    project.textUnitCount = rows.length;
+  }
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -145,6 +156,70 @@ async function chooseState(menu: HTMLElement, name: string) {
 }
 
 describe('Review Project filters', () => {
+  it('keeps each file together in both Asset path sort orders', async () => {
+    function row(id: number, filename: string, repositoryId?: number): ApiReviewProjectTextUnit {
+      return {
+        id,
+        tmTextUnit: {
+          id: 200 + id,
+          name: id % 2 ? 'section2' : 'section02',
+          content: `Passage ${id}`,
+          asset: {
+            assetPath: `mail/${filename}.html`,
+            repository: { id: repositoryId },
+          },
+        },
+        baselineTmTextUnitVariant: null,
+        currentTmTextUnitVariant: null,
+      };
+    }
+    // Rows added to an existing file can have IDs after those of another file.
+    const rows = [
+      row(9, 'notice10', 1),
+      row(1, 'notice2', 2),
+      row(2, 'notice02', 1),
+      row(3, 'notice2', 1),
+      row(4, 'notice2', 2),
+      row(5, 'notice02', 1),
+      row(6, 'notice2'),
+      row(7, 'notice2', 1),
+      row(8, 'notice2'),
+      row(10, 'nótice2', 1),
+      row(11, 'Notice2', 1),
+      row(12, 'nótice2', 1),
+    ];
+    mountFilters('all', { rows });
+    const list = within(screen.getByLabelText('Review list'));
+    const orderedIds = () =>
+      list.getAllByText(/^Passage \d+$/).map((node) => Number(node.textContent?.split(' ')[1]));
+    const expectFileOrder = (otherIds: number[]) => {
+      const ids = orderedIds();
+      // Locales disagree on the position of ó, but the two rows belong to one file.
+      const accentIndex = ids.indexOf(10);
+      expect(ids.slice(accentIndex, accentIndex + 2)).toEqual([10, 12]);
+      expect(ids.filter((id) => id !== 10 && id !== 12)).toEqual(otherIds);
+    };
+    const originalIds = rows.map(({ id }) => id);
+    expect(orderedIds()).toEqual(originalIds);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter text units' }));
+    const menu = screen.getByRole('menu');
+    await chooseState(menu, 'Asset path');
+    expectFileOrder([11, 2, 5, 3, 7, 1, 4, 6, 8, 9]);
+    await chooseState(menu, 'Descending');
+    expectFileOrder([9, 6, 8, 1, 4, 3, 7, 2, 5, 11]);
+    await chooseState(menu, 'Location');
+    expect(orderedIds()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    await chooseState(menu, 'None');
+    expect(orderedIds()).toEqual(originalIds);
+
+    await chooseState(menu, 'Asset path');
+    fireEvent.click(screen.getByRole('button', { name: 'Filter text units' }));
+    fireEvent.click(list.getByText('Passage 3'));
+    await waitFor(() => expect(screen.getByTestId('filter-location')).toHaveTextContent('tu=203'));
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    await waitFor(() => expect(screen.getByTestId('filter-location')).toHaveTextContent('tu=207'));
+  });
+
   it.each(['all', 'PENDING'] as const)(
     'keeps Decided selected when changing from %s moves the selected row',
     async (initialState) => {
