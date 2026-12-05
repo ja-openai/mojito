@@ -87,30 +87,6 @@ public class BadTranslationReviewProjectService {
       reasons.add("Review project has recorded decision activity");
     }
 
-    if (score == 0) {
-      return new BadTranslationReviewProjectCandidate(
-          row.reviewProjectId(),
-          row.reviewProjectStatus() == null ? null : row.reviewProjectStatus().name(),
-          row.reviewProjectCreatedDate(),
-          row.reviewProjectDueDate(),
-          row.decisionLastModifiedDate(),
-          buildReviewProjectLink(row.reviewProjectId()),
-          row.reviewProjectRequestId(),
-          row.reviewProjectRequestName(),
-          buildReviewProjectRequestLink(row.reviewProjectRequestId()),
-          row.teamId(),
-          row.teamName(),
-          person(
-              row.reviewProjectRequestCreatedByUserId(),
-              row.reviewProjectRequestCreatedByUsername()),
-          person(row.assignedPmUserId(), row.assignedPmUsername()),
-          person(row.assignedTranslatorUserId(), row.assignedTranslatorUsername()),
-          person(row.decisionLastModifiedByUserId(), row.decisionLastModifiedByUsername()),
-          MatchConfidence.LOW.name(),
-          0,
-          List.of());
-    }
-
     return new BadTranslationReviewProjectCandidate(
         row.reviewProjectId(),
         row.reviewProjectStatus() == null ? null : row.reviewProjectStatus().name(),
