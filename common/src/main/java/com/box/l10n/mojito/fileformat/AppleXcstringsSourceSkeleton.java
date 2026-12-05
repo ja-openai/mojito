@@ -1192,19 +1192,7 @@ final class AppleXcstringsSourceSkeleton {
     List<Map<String, Object>> conversions =
         PlaceholderNormalizer.foundationSubstitutionPrintfLineSeparators(
             source.asText(), selector, position);
-    Map<String, Object> metadata = new HashMap<>();
-    if (!conversions.isEmpty()) {
-      List<Map<String, Object>> disabled = new ArrayList<>();
-      normalized =
-          AppleStringsParser.withoutDisabledPrintfConversions(normalized, conversions, disabled);
-      metadata.put(
-          "appleDisabledPrintfConversions",
-          targetDisabledConversions(normalized, translated, disabled));
-      normalized = translated;
-    }
-    LocalizationMessage scoped =
-        LocalizationMessage.of(normalized, null, null, placeholders, metadata);
-    return AppleXcstringsWriter.restore(translated, scoped);
+    return restoreTargetValue(translated, normalized, placeholders, conversions);
   }
 
   private static String restoreTargetDeviceRootValue(String translated, String original) {
@@ -1212,19 +1200,7 @@ final class AppleXcstringsSourceSkeleton {
     String normalized = PlaceholderNormalizer.normalizeFoundation(original, placeholders);
     List<Map<String, Object>> conversions =
         PlaceholderNormalizer.foundationPrintfLineSeparators(original);
-    Map<String, Object> metadata = new HashMap<>();
-    if (!conversions.isEmpty()) {
-      List<Map<String, Object>> disabled = new ArrayList<>();
-      normalized =
-          AppleStringsParser.withoutDisabledPrintfConversions(normalized, conversions, disabled);
-      metadata.put(
-          "appleDisabledPrintfConversions",
-          targetDisabledConversions(normalized, translated, disabled));
-      normalized = translated;
-    }
-    LocalizationMessage scoped =
-        LocalizationMessage.of(normalized, null, null, placeholders, metadata);
-    return AppleXcstringsWriter.restore(translated, scoped);
+    return restoreTargetValue(translated, normalized, placeholders, conversions);
   }
 
   private static String restoreTargetDevicePlural(
@@ -1256,6 +1232,14 @@ final class AppleXcstringsSourceSkeleton {
         PlaceholderNormalizer.normalizeFoundationPlural(original, placeholders, "count", null);
     List<Map<String, Object>> conversions =
         PlaceholderNormalizer.foundationPluralPrintfLineSeparators(original, "count", null);
+    return restoreTargetValue(translated, normalized, placeholders, conversions);
+  }
+
+  private static String restoreTargetValue(
+      String translated,
+      String normalized,
+      List<LocalizationPlaceholder> placeholders,
+      List<Map<String, Object>> conversions) {
     Map<String, Object> metadata = new HashMap<>();
     if (!conversions.isEmpty()) {
       List<Map<String, Object>> disabled = new ArrayList<>();
