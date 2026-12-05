@@ -89,7 +89,7 @@
 }
 
 .settings-subpage.settings-editor {
-  height: 100dvh;
+  height: calc(100dvh - var(--app-shell-header-height));
   min-height: 0;
 }
 
@@ -760,10 +760,6 @@
 .settings-integrity-rules {
   padding-left: var(--space-5);
   overflow-wrap: anywhere;
-}
-
-.settings-subpage.settings-integrity-page {
-  height: calc(100dvh - var(--app-shell-header-height));
 }
 
 .settings-integrity-page .settings-subpage__topbar-row {

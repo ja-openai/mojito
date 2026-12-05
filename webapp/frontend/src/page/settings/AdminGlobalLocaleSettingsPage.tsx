@@ -287,7 +287,9 @@ function ApplyGlobalLocales({
   const unavailable = disabled || !repositories.data || repositories.isError;
   return (
     <section className="settings-card" aria-labelledby="apply-global-locales-title">
-      <h2 id="apply-global-locales-title">Apply global locales to repositories</h2>
+      <div className="settings-card__header">
+        <h2 id="apply-global-locales-title">Apply global locales to repositories</h2>
+      </div>
       <p className="settings-page__hint">
         Selected repositories will give up their own locale lists and follow future changes to the
         global list.
