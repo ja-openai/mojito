@@ -460,22 +460,7 @@ public final class MdxDocument {
           index++;
         }
       } else if (character == '`') {
-        int after = index;
-        while (after < text.length() && text.charAt(after) == '`') {
-          after++;
-        }
-        String delimiter = text.substring(index, after);
-        int closing = text.indexOf(delimiter, after);
-        while (closing >= 0
-            && ((closing > 0 && text.charAt(closing - 1) == '`')
-                || (closing + delimiter.length() < text.length()
-                    && text.charAt(closing + delimiter.length()) == '`'))) {
-          closing = text.indexOf(delimiter, closing + delimiter.length());
-        }
-        if (closing < 0) {
-          throw invalid(line, "Unclosed inline code span");
-        }
-        index = closing + delimiter.length() - 1;
+        index = inlineCodeEnd(text, index, line) - 1;
       } else if (character == '{' || character == '}') {
         throw unsupported(
             line,
@@ -498,28 +483,32 @@ public final class MdxDocument {
     protectedInline(text, line);
   }
 
+  private static int inlineCodeEnd(String text, int start, int line) {
+    int after = start;
+    while (after < text.length() && text.charAt(after) == '`') {
+      after++;
+    }
+    String delimiter = text.substring(start, after);
+    int closing = text.indexOf(delimiter, after);
+    while (closing >= 0
+        && ((closing > 0 && text.charAt(closing - 1) == '`')
+            || (closing + delimiter.length() < text.length()
+                && text.charAt(closing + delimiter.length()) == '`'))) {
+      closing = text.indexOf(delimiter, closing + delimiter.length());
+    }
+    if (closing < 0) {
+      throw invalid(line, "Unclosed inline code span");
+    }
+    return closing + delimiter.length();
+  }
+
   private static List<String> protectedInline(String text, int line) {
     List<String> protectedValues = new ArrayList<>();
     for (int index = 0; index < text.length(); index++) {
       if (text.charAt(index) == '\\') {
         index++;
       } else if (text.charAt(index) == '`') {
-        int after = index;
-        while (after < text.length() && text.charAt(after) == '`') {
-          after++;
-        }
-        String delimiter = text.substring(index, after);
-        int closing = text.indexOf(delimiter, after);
-        while (closing >= 0
-            && ((closing > 0 && text.charAt(closing - 1) == '`')
-                || (closing + delimiter.length() < text.length()
-                    && text.charAt(closing + delimiter.length()) == '`'))) {
-          closing = text.indexOf(delimiter, closing + delimiter.length());
-        }
-        if (closing < 0) {
-          throw invalid(line, "Unclosed inline code span");
-        }
-        int end = closing + delimiter.length();
+        int end = inlineCodeEnd(text, index, line);
         protectedValues.add("code:" + text.substring(index, end));
         index = end - 1;
       } else if (text.startsWith("](", index)) {
