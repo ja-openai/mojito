@@ -6,6 +6,7 @@ type Props = {
   saveDisabled?: boolean;
   discardDisabled?: boolean;
   idleMessage?: string;
+  scope?: string;
   onSave: () => void;
   onDiscard: () => void;
 };
@@ -18,11 +19,15 @@ export function SettingsActionsFooter({
   saveDisabled = false,
   discardDisabled = false,
   idleMessage = 'No unsaved changes',
+  scope,
   onSave,
   onDiscard,
 }: Props) {
   return (
-    <footer className="settings-actions-footer" aria-label="Settings actions">
+    <footer
+      className="settings-actions-footer"
+      aria-label={scope ? `Actions for ${scope}` : 'Settings actions'}
+    >
       <div className="settings-actions-footer__content">
         <p
           className={`settings-actions-footer__status${error ? ' is-error' : ''}`}
@@ -39,7 +44,7 @@ export function SettingsActionsFooter({
             onClick={onDiscard}
             disabled={pending || !dirty || discardDisabled}
           >
-            Discard changes
+            {scope ? `Discard changes to ${scope}` : 'Discard changes'}
           </button>
           <button
             type="button"
@@ -47,7 +52,7 @@ export function SettingsActionsFooter({
             onClick={onSave}
             disabled={pending || !dirty || saveDisabled}
           >
-            Save changes
+            {scope ? `Save ${scope}` : 'Save changes'}
           </button>
         </div>
       </div>

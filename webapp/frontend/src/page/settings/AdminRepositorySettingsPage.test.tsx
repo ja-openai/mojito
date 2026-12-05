@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as history from '../../api/configuration-history';
 import {
+  fetchGenerationExcludedLocales,
   fetchRepositoryGenerationExclusions,
+  updateGenerationExcludedLocales,
   updateRepositoryGenerationExclusionOverride,
 } from '../../api/generation-settings';
 import {
@@ -24,6 +26,10 @@ import {
   updateRepositoryTargetLocaleOverride,
   updateRepositoryTranslationContext,
 } from '../../api/repository-settings';
+import {
+  fetchGlobalTranslationLocales,
+  updateGlobalTranslationLocales,
+} from '../../api/translation-locales';
 import { AdminRepositorySettingsPage } from './AdminRepositorySettingsPage';
 
 let currentRole = 'ROLE_ADMIN';
@@ -37,7 +43,14 @@ vi.mock('../../api/repository-settings', () => ({
   updateRepositoryTranslationContext: vi.fn(),
 }));
 
+vi.mock('../../api/translation-locales', () => ({
+  fetchGlobalTranslationLocales: vi.fn(),
+  updateGlobalTranslationLocales: vi.fn(),
+  applyGlobalTranslationLocales: vi.fn(),
+}));
 vi.mock('../../api/generation-settings', () => ({
+  fetchGenerationExcludedLocales: vi.fn(),
+  updateGenerationExcludedLocales: vi.fn(),
   fetchRepositoryGenerationExclusions: vi.fn(),
   updateRepositoryGenerationExclusionOverride: vi.fn(),
 }));
@@ -134,6 +147,10 @@ describe('AdminRepositorySettingsPage', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     currentRole = 'ROLE_ADMIN';
+    vi.mocked(fetchGlobalTranslationLocales).mockResolvedValue(['fr']);
+    vi.mocked(updateGlobalTranslationLocales).mockImplementation((tags) => Promise.resolve(tags));
+    vi.mocked(fetchGenerationExcludedLocales).mockResolvedValue(['ja']);
+    vi.mocked(updateGenerationExcludedLocales).mockImplementation((tags) => Promise.resolve(tags));
     vi.mocked(fetchIntegrityCheckerConfigurations).mockResolvedValue({
       configurations: [{ id: 4, name: 'No checks', rules: [], repositoryIds: [] }],
       checkerTypes: ['MESSAGE_FORMAT'],
@@ -176,6 +193,66 @@ describe('AdminRepositorySettingsPage', () => {
   });
 
   afterEach(() => vi.restoreAllMocks());
+
+  it('keeps global drafts across repository switches and saves each scope independently', async () => {
+    vi.mocked(updateGlobalTranslationLocales).mockRejectedValueOnce(new Error('Save unavailable'));
+    renderPage();
+    expect(screen.getByText('Global repository settings').closest('details')).toHaveAttribute(
+      'open',
+    );
+    expect(screen.getByRole('link', { name: 'Manage checker configurations' })).toHaveAttribute(
+      'href',
+      '/settings/system/integrity-checkers',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Edit global AI translation settings' }),
+    ).toHaveAttribute('href', '/settings/system/ai-translate');
+    await userEvent.click(screen.getByText('Global translation locales'));
+    const translationSave = await screen.findByRole('button', {
+      name: 'Save global translation locales',
+    });
+    const translation = within(screen.getByRole('region', { name: 'Global translation locales' }));
+    await waitFor(() =>
+      expect(translation.getByRole('button', { name: 'Clear selection' })).toBeEnabled(),
+    );
+    await userEvent.click(translation.getByRole('button', { name: 'Clear selection' }));
+    await userEvent.click(translationSave);
+    expect(await translation.findByRole('alert')).toHaveTextContent('Save unavailable');
+    await userEvent.click(screen.getByText('Global translation locales'));
+
+    await userEvent.click(screen.getByText('Global generation exclusions'));
+    const exclusionsSave = await screen.findByRole('button', {
+      name: 'Save global generation exclusions',
+    });
+    const generation = within(screen.getByRole('region', { name: 'Global generation exclusions' }));
+    await waitFor(() =>
+      expect(generation.getByRole('button', { name: 'Clear selection' })).toBeEnabled(),
+    );
+    await userEvent.click(generation.getByRole('button', { name: 'Clear selection' }));
+    await chooseRepository();
+    await chooseRepository('Second repository');
+    await chooseContext('Same asset');
+    await userEvent.click(screen.getByText('Global translation locales'));
+    expect(translation.getByRole('alert')).toHaveTextContent('Save unavailable');
+    await userEvent.click(translationSave);
+    await waitFor(() => expect(translationSave).toBeDisabled());
+    expect(vi.mocked(updateGlobalTranslationLocales).mock.calls.map(([tags]) => tags)).toEqual([
+      [],
+      [],
+    ]);
+    expect(exclusionsSave).toBeEnabled();
+    expect(updateGenerationExcludedLocales).not.toHaveBeenCalled();
+    expect(updateRepositoryTranslationContext).not.toHaveBeenCalled();
+
+    await userEvent.click(saveButton());
+    await waitFor(() =>
+      expect(updateRepositoryTranslationContext).toHaveBeenCalledWith(8, 'ASSET'),
+    );
+    expect(updateGenerationExcludedLocales).not.toHaveBeenCalled();
+    await userEvent.click(exclusionsSave);
+    await waitFor(() => expect(exclusionsSave).toBeDisabled());
+    expect(vi.mocked(updateGenerationExcludedLocales).mock.calls[0][0]).toEqual([]);
+  });
 
   it('uses the shared Save to select an empty configuration and restores local checks from history', async () => {
     vi.spyOn(history, 'fetchConfigurationHistory').mockResolvedValue({
@@ -328,10 +405,6 @@ describe('AdminRepositorySettingsPage', () => {
     expect(localeButton()).toBeDisabled();
     expect(screen.getByRole('group', { name: 'Effective translation locales' })).toHaveTextContent(
       'Effective translation locales: fr, ja',
-    );
-    expect(screen.getByRole('link', { name: 'Edit global translation locales' })).toHaveAttribute(
-      'href',
-      '/settings/system/translation-locales',
     );
     await chooseLocaleMode('Override locale list');
     await userEvent.click(localeButton());

@@ -77,9 +77,10 @@ Repository settings
   one repository selector for translation locales, translation context, file-generation exclusions, and integrity checkers.
   One Save changes button submits edited sections. If a section fails, its edits stay in the draft
   for retry. Switching repositories prompts before discarding an unsaved draft.
-- `/settings/system/translation-locales` holds the global target locale list. Repository settings
-  lets administrators inherit global targets or specify a replacement list. The same choices
-  apply independently to file-generation exclusions.
+- Above the repository picker, administrators can edit global translation locales and file-generation
+  exclusions. Each editor has its own Save action and preserves its draft when the selected repository
+  changes. The same editors are available at `/settings/system/translation-locales` and
+  `/settings/system/generation`. A repository can inherit or replace either list independently.
 - **View history** on the repository, global translation locales, and global generation exclusions
   pages shows when each setting changed and its previous and new values. Global edits appear on
   the global settings page. Older revisions load on demand.

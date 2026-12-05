@@ -34,6 +34,7 @@ import { useUser } from '../../hooks/useUser';
 import { hasSameSet } from '../../utils/arraySelection';
 import { useLocaleDisplayNameResolver } from '../../utils/localeDisplayNames';
 import { useRepositorySelectionOptions } from '../../utils/repositorySelection';
+import { GlobalRepositoryLocaleEditor } from './AdminGlobalLocaleSettingsPage';
 import { ConfigurationHistory } from './ConfigurationHistory';
 import { IntegrityCheckerRules } from './IntegrityCheckerRules';
 import { SettingsActionsFooter } from './SettingsActionsFooter';
@@ -152,24 +153,12 @@ function LoadStatus({ label, queries }: { label: string; queries: QueryStatus[] 
 
 export function AdminRepositorySettingsPage() {
   const user = useUser();
-  const [repositoryId, setRepositoryId] = useState<number | null>(null);
   if (user.role !== 'ROLE_ADMIN') return <Navigate to="/settings/me" replace />;
-  return (
-    <RepositorySettingsForm
-      key={repositoryId ?? 'none'}
-      repositoryId={repositoryId}
-      onRepositoryChange={setRepositoryId}
-    />
-  );
+  return <RepositorySettingsForm />;
 }
 
-function RepositorySettingsForm({
-  repositoryId,
-  onRepositoryChange,
-}: {
-  repositoryId: number | null;
-  onRepositoryChange: (id: number | null) => void;
-}) {
+function RepositorySettingsForm() {
+  const [repositoryId, setRepositoryId] = useState<number | null>(null);
   const queryClient = useQueryClient();
   const repositories = useRepositories();
   const repositoryOptions = useRepositorySelectionOptions(repositories.data);
@@ -264,7 +253,8 @@ function RepositorySettingsForm({
   function changeRepository(next: number | null) {
     if (next === repositoryId || anySaving) return;
     if (dirty && !window.confirm('Discard unsaved changes for this repository?')) return;
-    onRepositoryChange(next);
+    sections.forEach(({ setting }) => setting.reset());
+    setRepositoryId(next);
   }
 
   return (
@@ -277,6 +267,15 @@ function RepositorySettingsForm({
       />
       <div className="settings-editor__scroll">
         <div className="settings-page">
+          <details open className="settings-card">
+            <summary className="settings-card__summary">Global repository settings</summary>
+            <GlobalRepositoryLocaleEditor setting="translation" />
+            <GlobalRepositoryLocaleEditor setting="generation" />
+            <div className="settings-field">
+              <Link to="/settings/system/integrity-checkers">Manage checker configurations</Link>
+              <Link to="/settings/system/ai-translate">Edit global AI translation settings</Link>
+            </div>
+          </details>
           <div className="settings-field">
             <span className="settings-field__label">Repository</span>
             <RepositorySingleSelect
@@ -308,28 +307,23 @@ function RepositorySettingsForm({
                     Glossary repositories use their own translation locales.
                   </p>
                 ) : (
-                  <>
-                    <Link to="/settings/system/translation-locales">
-                      Edit global translation locales
-                    </Link>
-                    <SingleSelectDropdown
-                      label="Translation locale list"
-                      buttonAriaLabel="Translation locale mode"
-                      options={[
-                        { value: 'GLOBAL', label: 'Use global locales' },
-                        { value: 'OVERRIDE', label: 'Override locale list' },
-                      ]}
-                      value={targets.value?.inherit ? 'GLOBAL' : 'OVERRIDE'}
-                      onChange={(mode) =>
-                        targets.edit({
-                          inherit: mode === 'GLOBAL',
-                          tags: targets.value?.tags ?? [],
-                        })
-                      }
-                      searchable={false}
-                      disabled={targetsDisabled}
-                    />
-                  </>
+                  <SingleSelectDropdown
+                    label="Translation locale list"
+                    buttonAriaLabel="Translation locale mode"
+                    options={[
+                      { value: 'GLOBAL', label: 'Use global locales' },
+                      { value: 'OVERRIDE', label: 'Override locale list' },
+                    ]}
+                    value={targets.value?.inherit ? 'GLOBAL' : 'OVERRIDE'}
+                    onChange={(mode) =>
+                      targets.edit({
+                        inherit: mode === 'GLOBAL',
+                        tags: targets.value?.tags ?? [],
+                      })
+                    }
+                    searchable={false}
+                    disabled={targetsDisabled}
+                  />
                 )}
                 <LocaleMultiSelect
                   label="Target locales"
@@ -378,10 +372,7 @@ function RepositorySettingsForm({
                 {context.query.data && (
                   <>
                     <p className="settings-hint">
-                      Global setting: {contextLabel(context.query.data.defaultMode)}.{' '}
-                      <Link to="/settings/system/ai-translate">
-                        Edit global translation context
-                      </Link>
+                      Global setting: {contextLabel(context.query.data.defaultMode)}.
                     </p>
                     <p className="settings-hint">
                       Effective context:{' '}
@@ -422,8 +413,6 @@ function RepositorySettingsForm({
                   <span className="settings-field__label">Global exclusions</span>
                   <p className="settings-hint">
                     {globalExclusions ? globalExclusions.join(', ') || 'None' : 'Unavailable'}
-                    {' · '}
-                    <Link to="/settings/system/generation">Manage global exclusions</Link>
                   </p>
                 </div>
                 <div className="settings-field">
@@ -478,7 +467,6 @@ function RepositorySettingsForm({
                   Choose a shared configuration to follow its rule changes. Choose
                   repository-specific rules to use this repository’s own checks again.
                 </p>
-                <Link to="/settings/system/integrity-checkers">Manage checker configurations</Link>
                 <SingleSelectDropdown
                   label="Checker configuration"
                   options={checkerOptions}
@@ -542,6 +530,7 @@ function RepositorySettingsForm({
           dirty={dirty}
           pending={anySaving}
           saved={saved.length > 0}
+          idleMessage="No unsaved repository changes"
           error={errors.join(' ')}
           onSave={() => sections.forEach(({ setting }) => setting.save())}
           onDiscard={() => sections.forEach(({ setting }) => setting.reset())}

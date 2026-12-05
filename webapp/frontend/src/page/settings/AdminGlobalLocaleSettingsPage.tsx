@@ -38,6 +38,7 @@ import { SettingsSubpageHeader } from './SettingsSubpageHeader';
 const LOCALE_SETTINGS = {
   generation: {
     title: 'Localized file generation',
+    globalLabel: 'Global generation exclusions',
     label: 'Excluded locales',
     description:
       'Choose the file generation exclusions for repositories using the global list. Translations and review remain available, and existing generated files are kept.',
@@ -49,6 +50,7 @@ const LOCALE_SETTINGS = {
   },
   translation: {
     title: 'Global translation locales',
+    globalLabel: 'Global translation locales',
     label: 'Translation locales',
     description:
       'Saving updates the target locales of repositories that use the global list. Repositories with an override keep their own list.',
@@ -69,7 +71,27 @@ export function AdminGlobalLocaleSettingsPage({ setting }: { setting: LocaleSett
   return <LocaleSettingsForm key={setting} setting={setting} />;
 }
 
-function LocaleSettingsForm({ setting }: { setting: LocaleSetting }) {
+export function GlobalRepositoryLocaleEditor({ setting }: { setting: LocaleSetting }) {
+  const [opened, setOpened] = useState(false);
+  return (
+    <details
+      onToggle={(event) => {
+        if (event.currentTarget.open) setOpened(true);
+      }}
+    >
+      <summary className="settings-card__summary">{LOCALE_SETTINGS[setting].globalLabel}</summary>
+      {opened && <LocaleSettingsForm setting={setting} inline />}
+    </details>
+  );
+}
+
+function LocaleSettingsForm({
+  setting,
+  inline = false,
+}: {
+  setting: LocaleSetting;
+  inline?: boolean;
+}) {
   const config = LOCALE_SETTINGS[setting];
   const queryClient = useQueryClient();
   const settings = useQuery({
@@ -123,6 +145,114 @@ function LocaleSettingsForm({ setting }: { setting: LocaleSetting }) {
     save.reset();
   }
 
+  const actions = (
+    <SettingsActionsFooter
+      scope={inline ? config.globalLabel.toLowerCase() : undefined}
+      dirty={dirty}
+      pending={save.isPending}
+      saved={save.isSuccess}
+      error={save.error?.message}
+      saveDisabled={disabled}
+      onSave={() => save.mutate(selectedTags)}
+      onDiscard={() => {
+        setDraft(null);
+        save.reset();
+      }}
+    />
+  );
+
+  const fields = (
+    <>
+      <section className="settings-card" aria-label={inline ? config.globalLabel : config.label}>
+        {!inline && (
+          <div className="settings-card__header">
+            <h2>{config.label}</h2>
+          </div>
+        )}
+        <p className="settings-page__hint">{config.description}</p>
+        {setting === 'generation' && (
+          <p className="settings-hint is-warning">
+            Parallel pulls skip excluded locales. Other pulls fail if they request an excluded
+            locale.
+          </p>
+        )}
+        <div className="settings-field">
+          <LocaleMultiSelect
+            label={config.label}
+            buttonAriaLabel={config.label}
+            options={options}
+            selectedTags={selectedTags}
+            onChange={changeSelection}
+            disabled={disabled}
+            showAllSelectedSummary={false}
+          />
+          <p className="settings-hint">{config.hint}</p>
+        </div>
+        {settings.isLoading || locales.isLoading ? (
+          <p className="settings-hint" role="status">
+            Loading locales…
+          </p>
+        ) : null}
+        {settings.isError || locales.isError ? (
+          <div className="settings-field">
+            <p className="settings-hint is-error" role="alert">
+              {settings.error?.message ?? locales.error?.message ?? 'Could not load settings.'}
+            </p>
+            <div className="settings-actions">
+              <button
+                type="button"
+                className="settings-button settings-button--ghost"
+                disabled={settings.isFetching || locales.isFetching || busy}
+                onClick={() => {
+                  if (settings.isError) void settings.refetch();
+                  if (locales.isError) void locales.refetch();
+                }}
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <div className="settings-actions">
+          <button
+            type="button"
+            className="settings-button settings-button--ghost"
+            disabled={disabled || selectedTags.length === 0}
+            onClick={() => changeSelection([])}
+          >
+            Clear selection
+          </button>
+        </div>
+        {inline && actions}
+      </section>
+      {setting === 'translation' && (
+        <ApplyGlobalLocales
+          savedTags={settings.data}
+          dirty={dirty}
+          disabled={disabled}
+          apply={apply}
+        />
+      )}
+      <ConfigurationHistory
+        scope={setting}
+        currentValues={
+          setting === 'translation'
+            ? { targetLocaleTags: selectedTags }
+            : { generationExcludedLocaleTags: selectedTags }
+        }
+        restoreDisabled={disabled}
+        onRestore={(values) => {
+          const tags =
+            setting === 'translation'
+              ? values.targetLocaleTags
+              : values.generationExcludedLocaleTags;
+          if (tags) changeSelection(tags);
+        }}
+      />
+    </>
+  );
+
+  if (inline) return fields;
   return (
     <div className="settings-subpage settings-editor">
       <SettingsSubpageHeader
@@ -132,104 +262,9 @@ function LocaleSettingsForm({ setting }: { setting: LocaleSetting }) {
         title={config.title}
       />
       <div className="settings-editor__scroll">
-        <div className="settings-page">
-          <section className="settings-card" aria-labelledby="locale-list-title">
-            <div className="settings-card__header">
-              <h2 id="locale-list-title">{config.label}</h2>
-            </div>
-            <p className="settings-page__hint">{config.description}</p>
-            {setting === 'generation' && (
-              <p className="settings-hint is-warning">
-                Parallel pulls skip excluded locales. Other pulls fail if they request an excluded
-                locale.
-              </p>
-            )}
-            <div className="settings-field">
-              <LocaleMultiSelect
-                label={config.label}
-                buttonAriaLabel={config.label}
-                options={options}
-                selectedTags={selectedTags}
-                onChange={changeSelection}
-                disabled={disabled}
-                showAllSelectedSummary={false}
-              />
-              <p className="settings-hint">{config.hint}</p>
-            </div>
-            {settings.isLoading || locales.isLoading ? (
-              <p className="settings-hint" role="status">
-                Loading locales…
-              </p>
-            ) : null}
-            {settings.isError || locales.isError ? (
-              <div className="settings-field">
-                <p className="settings-hint is-error" role="alert">
-                  {settings.error?.message ?? locales.error?.message ?? 'Could not load settings.'}
-                </p>
-                <div className="settings-actions">
-                  <button
-                    type="button"
-                    className="settings-button settings-button--ghost"
-                    disabled={settings.isFetching || locales.isFetching || busy}
-                    onClick={() => {
-                      if (settings.isError) void settings.refetch();
-                      if (locales.isError) void locales.refetch();
-                    }}
-                  >
-                    Retry
-                  </button>
-                </div>
-              </div>
-            ) : null}
-            <div className="settings-actions">
-              <button
-                type="button"
-                className="settings-button settings-button--ghost"
-                disabled={disabled || selectedTags.length === 0}
-                onClick={() => changeSelection([])}
-              >
-                Clear selection
-              </button>
-            </div>
-          </section>
-          {setting === 'translation' && (
-            <ApplyGlobalLocales
-              savedTags={settings.data}
-              dirty={dirty}
-              disabled={disabled}
-              apply={apply}
-            />
-          )}
-          <ConfigurationHistory
-            scope={setting}
-            currentValues={
-              setting === 'translation'
-                ? { targetLocaleTags: selectedTags }
-                : { generationExcludedLocaleTags: selectedTags }
-            }
-            restoreDisabled={disabled}
-            onRestore={(values) => {
-              const tags =
-                setting === 'translation'
-                  ? values.targetLocaleTags
-                  : values.generationExcludedLocaleTags;
-              if (tags) changeSelection(tags);
-            }}
-          />
-        </div>
+        <div className="settings-page">{fields}</div>
       </div>
-      <SettingsActionsFooter
-        dirty={dirty}
-        pending={save.isPending}
-        saved={save.isSuccess}
-        error={save.error?.message}
-        saveDisabled={disabled}
-        onSave={() => save.mutate(selectedTags)}
-        onDiscard={() => {
-          setDraft(null);
-          save.reset();
-        }}
-      />
+      {actions}
     </div>
   );
 }
