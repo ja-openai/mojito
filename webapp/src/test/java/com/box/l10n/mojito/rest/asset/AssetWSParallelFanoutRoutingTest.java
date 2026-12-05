@@ -10,6 +10,7 @@ import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.quartz.QuartzPollableFutureTask;
 import com.box.l10n.mojito.quartz.QuartzPollableTaskScheduler;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.tm.AssetLocalizeFanoutService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -29,6 +30,7 @@ public class AssetWSParallelFanoutRoutingTest {
     api.asyncJobQueueAssetLocalizeFanoutEnabled = true;
     api.assetLocalizeFanoutService = mock(AssetLocalizeFanoutService.class);
     api.quartzPollableTaskScheduler = mock(QuartzPollableTaskScheduler.class);
+    api.repositoryTokenAccess = mock(RepositoryTokenAccess.class);
     api.assetRepository = mock(AssetRepository.class);
     api.meterRegistry = new SimpleMeterRegistry();
     Repository repository = new Repository();

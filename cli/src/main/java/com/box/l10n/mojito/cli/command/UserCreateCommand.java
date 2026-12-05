@@ -3,12 +3,14 @@ package com.box.l10n.mojito.cli.command;
 import com.beust.jcommander.Parameter;
 import com.beust.jcommander.Parameters;
 import com.box.l10n.mojito.cli.command.param.Param;
+import com.box.l10n.mojito.cli.command.param.RepositoryAccessConverter;
 import com.box.l10n.mojito.cli.console.Console;
 import com.box.l10n.mojito.cli.console.ConsoleWriter;
 import com.box.l10n.mojito.rest.client.UserClient;
 import com.box.l10n.mojito.rest.client.exception.ResourceNotCreatedException;
 import com.box.l10n.mojito.rest.entity.Role;
 import com.box.l10n.mojito.rest.entity.User;
+import com.box.l10n.mojito.security.RepositoryAccess;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
@@ -51,6 +53,12 @@ public class UserCreateCommand extends Command {
       required = false,
       description = Param.ROLE_DESCRIPTION)
   String rolename;
+
+  @Parameter(
+      names = Param.REPOSITORY_ACCESS,
+      converter = RepositoryAccessConverter.class,
+      description = Param.REPOSITORY_ACCESS_DESCRIPTION)
+  RepositoryAccess repositoryAccess;
 
   @Parameter(
       names = {Param.SURNAME_LONG, Param.SURNAME_SHORT},
@@ -111,23 +119,19 @@ public class UserCreateCommand extends Command {
 
       Role role = Role.fromString(rolename);
 
-      User user;
-      if (Role.ROLE_TRANSLATOR.equals(role)) {
-        boolean hasLocales = locales != null && !locales.isEmpty();
-        boolean canTranslateAllLocales = !hasLocales;
-        user =
-            userClient.createUser(
-                username,
-                password,
-                role,
-                surname,
-                givenName,
-                commonName,
-                locales,
-                canTranslateAllLocales);
-      } else {
-        user = userClient.createUser(username, password, role, surname, givenName, commonName);
-      }
+      boolean hasLocales =
+          Role.ROLE_TRANSLATOR.equals(role) && locales != null && !locales.isEmpty();
+      User user =
+          userClient.createUser(
+              username,
+              password,
+              role,
+              surname,
+              givenName,
+              commonName,
+              hasLocales ? locales : null,
+              !hasLocales,
+              repositoryAccess);
       consoleWriter
           .newLine()
           .a("created --> user: ")

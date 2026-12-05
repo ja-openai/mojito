@@ -10,11 +10,13 @@ import com.box.l10n.mojito.cli.CLITestBase;
 import com.box.l10n.mojito.cli.command.param.Param;
 import com.box.l10n.mojito.cli.console.Console;
 import com.box.l10n.mojito.entity.security.user.User;
+import com.box.l10n.mojito.security.RepositoryAccess;
 import com.box.l10n.mojito.security.Role;
 import com.box.l10n.mojito.service.security.user.UserRepository;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.Test;
 import org.mockito.invocation.InvocationOnMock;
@@ -55,6 +57,32 @@ public class UserCreateCommandTest extends CLITestBase {
     User user = userRepository.findByUsername(username);
     assertEquals(commonName, user.getCommonName());
     assertTrue(user.getAuthorities().iterator().next().getAuthority().contains(role));
+  }
+
+  @Test
+  public void createsRepositoryPushPullServiceAccount() throws Exception {
+    String username = testIdWatcher.getEntityName("service");
+    getL10nJCommander()
+        .run(
+            "user-create",
+            "--username",
+            username,
+            "--role",
+            "USER_PUSH_PULL_BY_REPO",
+            "--repository-access",
+            "all",
+            Param.SURNAME_LONG,
+            "Catalog",
+            Param.GIVEN_NAME_LONG,
+            "Test",
+            Param.COMMON_NAME_LONG,
+            "Test Catalog",
+            "--generate-password");
+    User user = userRepository.findByUsername(username);
+    assertEquals(new RepositoryAccess(true, Set.of()), user.getRepositoryAccess());
+    assertEquals(
+        Role.ROLE_USER_PUSH_PULL_BY_REPO.name(),
+        user.getAuthorities().iterator().next().getAuthority());
   }
 
   @Test

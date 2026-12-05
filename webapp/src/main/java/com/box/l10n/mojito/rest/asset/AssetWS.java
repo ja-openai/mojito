@@ -14,6 +14,7 @@ import com.box.l10n.mojito.quartz.QuartzJobInfo;
 import com.box.l10n.mojito.quartz.QuartzPollableTaskScheduler;
 import com.box.l10n.mojito.rest.View;
 import com.box.l10n.mojito.rest.repository.RepositoryWithIdNotFoundException;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.NormalizationUtils;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.asset.AssetService;
@@ -47,6 +48,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -64,6 +66,8 @@ public class AssetWS {
 
   /** logger */
   static Logger logger = LoggerFactory.getLogger(AssetWS.class);
+
+  @Autowired RepositoryTokenAccess repositoryTokenAccess;
 
   @Autowired RepositoryRepository repositoryRepository;
 
@@ -122,6 +126,9 @@ public class AssetWS {
       @RequestParam(value = "virtual", required = false) Boolean virtual,
       @RequestParam(value = "branchId", required = false) Long branchId) {
 
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireBranch(repositoryId, branchId);
+    }
     return assetService.findAll(repositoryId, path, deleted, virtual, branchId);
   }
 
@@ -135,6 +142,18 @@ public class AssetWS {
    */
   @RequestMapping(value = "/api/assets", method = RequestMethod.POST)
   public SourceAsset importSourceAsset(@RequestBody SourceAsset sourceAsset) throws Throwable {
+    if (repositoryTokenAccess.isScoped()) {
+      if (sourceAsset.getBranchCreatedByUsername() != null
+          || (sourceAsset.getBranchNotifiers() != null
+              && !sourceAsset.getBranchNotifiers().isEmpty())
+          || sourceAsset.getPushRunName() != null) {
+        throw new AccessDeniedException(
+            "Source upload cannot assign users, notifiers or run tracking");
+      }
+      if (sourceAsset.getRepositoryId() == null) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A repository ID is required");
+      }
+    }
     logger.debug("Importing source asset");
 
     meterRegistry
@@ -151,14 +170,14 @@ public class AssetWS {
             .orElseThrow(
                 () -> new RepositoryWithIdNotFoundException(sourceAsset.getRepositoryId()));
 
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireRepository(repository);
+    }
     PushRun pushRun =
         StringUtils.isNotBlank(sourceAsset.getPushRunName())
             ? getOrCreatePushRun(sourceAsset.getPushRunName(), repository)
             : null;
 
-    // ********************************************
-    // TODO(P1) check permission to update the repo
-    // ********************************************
     String normalizedContent = NormalizationUtils.normalize(sourceAsset.getContent());
     LeveragingType leveragingType =
         MoreObjects.firstNonNull(sourceAsset.getLeveragingType(), LeveragingType.LEGACY_SOURCE);
@@ -206,6 +225,10 @@ public class AssetWS {
       @RequestBody LocalizedAssetBody localizedAssetBody)
       throws UnsupportedAssetFilterTypeException {
 
+    if (repositoryTokenAccess.isScoped()) {
+      validateAssetId(assetId, localizedAssetBody.getAssetId());
+      repositoryTokenAccess.requireExport(assetId, localizedAssetBody.getPullRunName());
+    }
     logger.debug(
         "Localizing content payload with asset id = {}, and locale id = {}", assetId, localeId);
 
@@ -267,6 +290,9 @@ public class AssetWS {
       @PathVariable("assetId") long assetId, @RequestBody LocalizedAssetBody localizedAssetBody)
       throws UnsupportedAssetFilterTypeException {
 
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireExport(assetId, localizedAssetBody.getPullRunName());
+    }
     validateAssetId(assetId, localizedAssetBody.getAssetId());
     if (localizedAssetBody.getAssetId() == null) {
       localizedAssetBody.setAssetId(assetId);
@@ -390,6 +416,9 @@ public class AssetWS {
       @PathVariable("assetId") long assetId,
       @RequestBody MultiLocalizedAssetBody multiLocalizedAssetBody) {
 
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireExport(assetId, multiLocalizedAssetBody.getPullRunName());
+    }
     validateAssetId(assetId, multiLocalizedAssetBody.getAssetId());
     if (multiLocalizedAssetBody.getAssetId() == null) {
       multiLocalizedAssetBody.setAssetId(assetId);
@@ -561,6 +590,9 @@ public class AssetWS {
   public PollableTask deleteAssetsOfBranches(
       @RequestParam(value = "branchId", required = false) Long branchId,
       @RequestBody Set<Long> ids) {
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireCleanup(branchId, ids);
+    }
     logger.debug("Deleting assets: {} for branch id: {}", ids.toString(), branchId);
     PollableFuture<Void> pollableFuture = assetService.asyncDeleteAssetsOfBranch(ids, branchId);
     return pollableFuture.getPollableTask();
@@ -585,6 +617,9 @@ public class AssetWS {
     // will change. Wanted to use spring project but it is not working for some reason. Since soon
     // asset won't have
     // content anymore this actually ok.
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireBranch(repositoryId, branchId);
+    }
     return assetService.findAllAssetIds(repositoryId, null, deleted, virtual, branchId);
   }
 

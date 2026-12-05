@@ -9,6 +9,7 @@ import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.okapi.asset.UnsupportedAssetFilterTypeException;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.repository.RepositoryLocaleRepository;
 import com.box.l10n.mojito.service.tm.TMService;
@@ -27,6 +28,8 @@ public class AssetWSLocalizedErrorHandlingTest {
 
   @Mock AssetRepository assetRepository;
 
+  @Mock RepositoryTokenAccess repositoryTokenAccess;
+
   @Mock RepositoryLocaleRepository repositoryLocaleRepository;
 
   @Mock TMService tmService;
@@ -42,6 +45,7 @@ public class AssetWSLocalizedErrorHandlingTest {
   @Before
   public void setUp() {
     assetWS = new AssetWS();
+    assetWS.repositoryTokenAccess = repositoryTokenAccess;
     assetWS.assetRepository = assetRepository;
     assetWS.repositoryLocaleRepository = repositoryLocaleRepository;
     assetWS.tmService = tmService;

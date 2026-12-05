@@ -26,6 +26,23 @@ public interface AssetRepository
   @EntityGraph(value = "Asset.legacy", type = EntityGraphType.FETCH)
   Asset findByPathAndRepositoryId(String path, Long repositoryId);
 
+  @Query(
+      """
+      select a.repository.id from Asset a
+      where a.id = :id and a.deleted = false and a.repository.deleted = false
+        and (:virtualOnly = false or a.virtual = true)
+      """)
+  Long findActiveRepositoryId(long id, boolean virtualOnly);
+
+  @Query(
+      """
+      select count(distinct link.asset.id) from AssetExtractionByBranch link
+      where link.asset.id in :ids and link.asset.virtual = false
+        and link.asset.repository.id = :repositoryId and link.branch.id = :branchId
+        and link.deleted = false
+      """)
+  long countCleanupAssets(long repositoryId, long branchId, Set<Long> ids);
+
   List<Asset> findByRepositoryIdAndDeletedFalseAndVirtualFalseOrderByPathAsc(
       Long repositoryId, Pageable pageable);
 

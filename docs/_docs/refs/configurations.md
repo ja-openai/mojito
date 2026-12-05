@@ -252,10 +252,13 @@ Run-specific choices take precedence. Each queued run retains its resolved mode.
 The automation settings API accepts `translateType` and preserves the saved choice when
 a client omits it.
 
-V132 adds the nullable prompt column after V131. Databases that ran an earlier
-local migration stack may already use V132 for another change. Reconcile that
-migration history before upgrading, or use a fresh schema for disposable development
-data. Renaming migration files does not change an existing database's history.
+V132 adds the nullable prompt column after V131. Earlier development builds reused
+migration numbers, including V132 and V142. If you switched builds, compare the
+recorded scripts and the actual schema before upgrading. Flyway repair updates
+history without running replacement SQL. For example, a database that ran
+`V142__Repository_Token_Task.sql` still needs the `user.repository_access` column.
+Use a fresh schema for an upgrade rehearsal and build the application with
+`mvn clean package` to clear obsolete migration resources.
 
 Online `TARGET_ONLY_DOCUMENT_V1` requests using `ASSET` group selected units from the same asset and
 current extraction, with aligned current target translations. Ordinary assets use the selected

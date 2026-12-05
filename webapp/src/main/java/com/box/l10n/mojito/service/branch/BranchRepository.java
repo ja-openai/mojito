@@ -22,6 +22,9 @@ import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 public interface BranchRepository
     extends JpaRepository<Branch, Long>, JpaSpecificationExecutor<Branch> {
 
+  @Query("select b.repository.id from Branch b where b.id = :id and b.deleted = false")
+  Long findActiveRepositoryId(long id);
+
   @Override
   @EntityGraph(value = "Branch.legacy", type = EntityGraphType.FETCH)
   Optional<Branch> findById(Long aLong);

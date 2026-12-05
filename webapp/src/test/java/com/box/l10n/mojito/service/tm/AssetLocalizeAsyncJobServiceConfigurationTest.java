@@ -12,6 +12,7 @@ import com.box.l10n.mojito.queue.AsyncJobQueueSubmissionService;
 import com.box.l10n.mojito.queue.AsyncJobStore;
 import com.box.l10n.mojito.rest.asset.AssetWS;
 import com.box.l10n.mojito.rest.asset.LocalizedAssetBody;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.asset.AssetService;
 import com.box.l10n.mojito.service.blobstorage.StructuredBlobStorage;
@@ -167,6 +168,9 @@ public class AssetLocalizeAsyncJobServiceConfigurationTest {
     context
         .getBeanFactory()
         .registerSingleton("repositoryRepository", mock(RepositoryRepository.class));
+    context
+        .getBeanFactory()
+        .registerSingleton("repositoryTokenAccess", mock(RepositoryTokenAccess.class));
     context.getBeanFactory().registerSingleton("assetRepository", mock(AssetRepository.class));
     context
         .getBeanFactory()

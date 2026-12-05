@@ -4,6 +4,7 @@ import com.box.l10n.mojito.entity.Repository;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -23,6 +24,10 @@ public interface RepositoryRepository
     extends JpaRepository<Repository, Long>, JpaSpecificationExecutor<Repository> {
   @EntityGraph(value = "Repository.legacy", type = EntityGraphType.FETCH)
   Repository findByName(@Param("name") String name);
+
+  boolean existsByIdAndDeletedFalse(Long id);
+
+  long countByIdInAndDeletedFalse(Set<Long> ids);
 
   List<Repository> findByDeletedFalseAndHiddenFalseOrderByNameAsc();
 

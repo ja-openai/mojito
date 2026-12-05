@@ -2,6 +2,7 @@ package com.box.l10n.mojito.security;
 
 import com.box.l10n.mojito.ActuatorHealthLegacyConfig;
 import com.box.l10n.mojito.react.FrontendConfigController;
+import com.box.l10n.mojito.service.security.user.UserRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,12 +21,14 @@ import org.springframework.security.config.annotation.authentication.configurers
 import org.springframework.security.config.annotation.method.configuration.EnableGlobalMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.expression.WebExpressionAuthorizationManager;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.util.StringUtils;
 
@@ -62,6 +65,8 @@ public class WebSecurityConfig {
   @Autowired UserDetailsContextMapperImpl userDetailsContextMapperImpl;
 
   @Autowired UserService userService;
+
+  @Autowired UserRepository userRepository;
 
   @Autowired UserDetailsServiceImpl userDetailsService;
 
@@ -153,6 +158,8 @@ public class WebSecurityConfig {
     http.authorizeHttpRequests(
         authorizeRequests ->
             authorizeRequests
+                .requestMatchers(request -> RepositoryTokenRoutes.applies())
+                .access(RepositoryTokenRoutes::authorize)
                 .requestMatchers(permitMatchers.toArray(String[]::new))
                 .permitAll()
                 // allow deep link creation and retrieval
@@ -379,6 +386,27 @@ public class WebSecurityConfig {
         csrf ->
             csrf.ignoringRequestMatchers(
                 "/actuator/shutdown", "/actuator/loggers/**", "/api/rotation"));
+
+    // A session may predate conversion of this account to a JWT-only service user.
+    http.authorizeHttpRequests(
+        rules ->
+            rules
+                .requestMatchers(
+                    request -> {
+                      var session = request.getSession(false);
+                      if (session == null
+                          || session.getAttribute(
+                                  HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)
+                              == null) {
+                        return false;
+                      }
+                      var authentication = SecurityContextHolder.getContext().getAuthentication();
+                      return authentication != null
+                          && authentication.getPrincipal() instanceof UserDetailsImpl principal
+                          && userRepository.existsByIdAndRepositoryAccessIsNotNull(
+                              principal.getUser().getId());
+                    })
+                .denyAll());
 
     setAuthorizationRequests(
         http,

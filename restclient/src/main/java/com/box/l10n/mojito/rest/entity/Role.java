@@ -9,7 +9,8 @@ public enum Role {
   ROLE_PM,
   ROLE_TRANSLATOR,
   ROLE_ADMIN,
-  ROLE_USER;
+  ROLE_USER,
+  ROLE_USER_PUSH_PULL_BY_REPO;
 
   public static Role fromString(String roleName) {
     if (roleName == null || roleName.isBlank()) {

@@ -20,6 +20,7 @@ import com.box.l10n.mojito.entity.RepositoryIntegrityConfiguration;
 import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.rest.View;
 import com.box.l10n.mojito.rest.repository.RepositorySummaryResponse.AssetIntegrityCheckerSummary;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.NormalizationUtils;
 import com.box.l10n.mojito.service.branch.BranchRepository;
 import com.box.l10n.mojito.service.branch.BranchService;
@@ -44,6 +45,7 @@ import org.slf4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -60,6 +62,8 @@ public class RepositoryWS {
 
   /** logger */
   static Logger logger = getLogger(RepositoryWS.class);
+
+  @Autowired RepositoryTokenAccess repositoryTokenAccess;
 
   @Autowired TMImportService tmImportService;
 
@@ -138,6 +142,12 @@ public class RepositoryWS {
   public List<RepositoryDetails> getRepositories(
       @RequestParam(value = "name", required = true) String repositoryName) {
     var repositories = repositoryService.findRepositoriesIsNotDeletedOrderByName(repositoryName);
+    if (repositoryTokenAccess.isScoped()) {
+      if (repositories.size() != 1) {
+        throw new AccessDeniedException("Repository service token access denied");
+      }
+      repositoryTokenAccess.requireRepository(repositories.getFirst());
+    }
     if (repositories.isEmpty()) return List.of();
     var selected =
         repositoryIntegrityConfigurationRepository
@@ -307,6 +317,9 @@ public class RepositoryWS {
       throws RepositoryWithIdNotFoundException {
 
     Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireRepository(repository);
+    }
 
     if (repository == null) {
       throw new RepositoryWithIdNotFoundException(repositoryId);

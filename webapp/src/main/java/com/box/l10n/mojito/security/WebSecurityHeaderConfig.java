@@ -47,7 +47,7 @@ class WebSecurityHeaderConfig {
   }
 
   @Bean
-  @Order(1)
+  @Order(2)
   SecurityFilterChain headerPreAuthenticated(
       HttpSecurity http,
       RequestHeaderAuthenticationFilter headerFilter,

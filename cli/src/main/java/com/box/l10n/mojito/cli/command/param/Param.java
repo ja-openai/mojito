@@ -152,9 +152,14 @@ public class Param {
   public static final String COMMON_NAME_SHORT = "-cn";
   public static final String COMMON_NAME_DESCRIPTION = "Common name of user";
 
+  public static final String REPOSITORY_ACCESS = "--repository-access";
+  public static final String REPOSITORY_ACCESS_DESCRIPTION =
+      "Repository access for a push/pull service user: all, none, or comma-separated repository IDs";
+
   public static final String ROLE_LONG = "--role";
   public static final String ROLE_SHORT = "-r";
-  public static final String ROLE_DESCRIPTION = "Available user roles: PM, TRANSLATOR, ADMIN, USER";
+  public static final String ROLE_DESCRIPTION =
+      "Available user roles: PM, TRANSLATOR, ADMIN, USER, USER_PUSH_PULL_BY_REPO";
 
   public static final String EXPORT_LOCALES_LONG = "--locales";
   public static final String EXPORT_LOCALES_SHORT = "-l";

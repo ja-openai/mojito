@@ -2,6 +2,7 @@ package com.box.l10n.mojito.rest.asset;
 
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.okapi.InheritanceMode;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.asset.VirtualAsset;
 import com.box.l10n.mojito.service.asset.VirtualAssetBadRequestException;
 import com.box.l10n.mojito.service.asset.VirtualAssetRequiredException;
@@ -31,11 +32,16 @@ public class VirtualAssetWS {
   /** logger */
   static Logger logger = LoggerFactory.getLogger(VirtualAssetWS.class);
 
+  @Autowired RepositoryTokenAccess repositoryTokenAccess;
+
   @Autowired VirtualAssetService virtualAssetService;
 
   @RequestMapping(value = "/api/virtualAssets", method = RequestMethod.POST)
   public VirtualAsset createOrUpdateVirtualAsset(@RequestBody VirtualAsset virtualAsset)
       throws VirtualAssetBadRequestException {
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireRepository(virtualAsset.getRepositoryId());
+    }
     return virtualAssetService.createOrUpdateVirtualAsset(virtualAsset);
   }
 
@@ -46,6 +52,9 @@ public class VirtualAssetWS {
       throws VirtualAssetRequiredException {
 
     validateContextPositions(virtualAssetTextUnits);
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireVirtualAsset(assetId);
+    }
     PollableFuture<Void> addTextUnits =
         virtualAssetService.addTextUnits(assetId, virtualAssetTextUnits);
     return addTextUnits.getPollableTask();
@@ -58,6 +67,9 @@ public class VirtualAssetWS {
       throws VirtualAssetRequiredException {
 
     validateContextPositions(virtualAssetTextUnits);
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireVirtualAsset(assetId);
+    }
     PollableFuture<Void> replaceTextUnitsTask =
         virtualAssetService.replaceTextUnits(assetId, virtualAssetTextUnits);
     return replaceTextUnitsTask.getPollableTask();
@@ -77,6 +89,9 @@ public class VirtualAssetWS {
   public void deleteTextUnit(
       @PathVariable("assetId") long assetId,
       @RequestBody VirtualAssetTextUnit virtualAssetTextUnit) {
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireVirtualAsset(assetId);
+    }
     virtualAssetService.deleteTextUnit(assetId, virtualAssetTextUnit.getName());
   }
 
@@ -99,6 +114,9 @@ public class VirtualAssetWS {
       @PathVariable("assetId") long assetId,
       @RequestParam(value = "doNotTranslateFilter", required = false) Boolean doNotTranslateFilter)
       throws VirtualAssetRequiredException {
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireAsset(assetId);
+    }
     return virtualAssetService.getTextUnits(assetId, doNotTranslateFilter);
   }
 
@@ -112,6 +130,9 @@ public class VirtualAssetWS {
           InheritanceMode inheritanceMode)
       throws VirtualAssetRequiredException {
 
+    if (repositoryTokenAccess.isScoped()) {
+      repositoryTokenAccess.requireAsset(assetId);
+    }
     return virtualAssetService.getLocalizedTextUnits(assetId, localeId, inheritanceMode);
   }
 }

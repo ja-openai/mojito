@@ -10,6 +10,7 @@ import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.entity.security.user.UserLocale;
 import com.box.l10n.mojito.rest.security.UserAdminSummary;
 import com.box.l10n.mojito.security.AuditorAwareImpl;
+import com.box.l10n.mojito.security.RepositoryAccess;
 import com.box.l10n.mojito.security.Role;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.team.TeamUserRepository;
@@ -83,6 +84,10 @@ public class UserService {
 
     switch (currentRole) {
       case ROLE_PM -> {
+        if (role == Role.ROLE_USER_PUSH_PULL_BY_REPO) {
+          throw new AccessDeniedException(
+              "Only administrators can manage repository service users");
+        }
         if (role == Role.ROLE_ADMIN) {
           throw new AccessDeniedException(
               "Access denied! PMs are not allowed to edit / create ADMINs");
@@ -91,7 +96,7 @@ public class UserService {
       case ROLE_ADMIN -> {
         // There is nothing above admin
       }
-      case ROLE_TRANSLATOR, ROLE_USER ->
+      case ROLE_TRANSLATOR, ROLE_USER, ROLE_USER_PUSH_PULL_BY_REPO ->
           throw new AccessDeniedException(
               "Access denied! Users and Translators are not allowed to to edit / create users");
     }
@@ -296,6 +301,9 @@ public class UserService {
       user.setUserLocales(newUserLocales);
     }
 
+    if (role == Role.ROLE_USER_PUSH_PULL_BY_REPO && user.getRepositoryAccess() == null) {
+      user.setRepositoryAccess(new RepositoryAccess(false, Set.of()));
+    }
     user.setCanTranslateAllLocales(canTranslateAllLocales);
     user.setPartiallyCreated(partiallyCreated);
 
@@ -418,6 +426,12 @@ public class UserService {
     Role userRole = createRoleFromAuthority(user.getAuthorities().iterator().next().getAuthority());
     checkPermissionsForRole(userRole);
 
+    // Keep the bound JWT name reserved so it cannot be provisioned again as an ordinary user.
+    if (user.getRepositoryAccess() != null) {
+      user.setEnabled(false);
+      userRepository.save(user);
+      return;
+    }
     logger.debug("Delete a user with username: {}", user.getUsername());
 
     if (tryHardDeleteUser(user.getId())) {

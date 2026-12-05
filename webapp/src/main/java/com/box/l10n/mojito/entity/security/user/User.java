@@ -3,6 +3,7 @@ package com.box.l10n.mojito.entity.security.user;
 import com.box.l10n.mojito.entity.AuditableEntity;
 import com.box.l10n.mojito.entity.BaseEntity;
 import com.box.l10n.mojito.rest.View;
+import com.box.l10n.mojito.security.RepositoryAccess;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -25,9 +26,13 @@ import java.io.Serializable;
 import java.util.HashSet;
 import java.util.Set;
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.annotation.CreatedBy;
 
 @Entity
+@DynamicUpdate
 @Table(
     name = "user",
     indexes = {@Index(name = "I__USERS__USERNAME", columnList = "username", unique = true)})
@@ -48,6 +53,9 @@ import org.springframework.data.annotation.CreatedBy;
           attributeNodes = {@NamedAttributeNode("user"), @NamedAttributeNode("locale")}),
     })
 public class User extends AuditableEntity implements Serializable {
+
+  // Existing Spring Security sessions contain the serialized user.
+  private static final long serialVersionUID = -996247840285439095L;
 
   public static final int NAME_MAX_LENGTH = 255;
 
@@ -72,6 +80,19 @@ public class User extends AuditableEntity implements Serializable {
   @Column(name = "common_name")
   @JsonView(View.IdAndName.class)
   String commonName;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "repository_access")
+  @JsonProperty(access = Access.WRITE_ONLY)
+  RepositoryAccess repositoryAccess;
+
+  public RepositoryAccess getRepositoryAccess() {
+    return repositoryAccess;
+  }
+
+  public void setRepositoryAccess(RepositoryAccess repositoryAccess) {
+    this.repositoryAccess = repositoryAccess;
+  }
 
   @Column(name = "can_translate_all_locales", nullable = false)
   boolean canTranslateAllLocales = true;

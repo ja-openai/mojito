@@ -17,6 +17,7 @@ import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.quartz.QuartzJobInfo;
 import com.box.l10n.mojito.quartz.QuartzPollableTaskScheduler;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.tm.AssetLocalizeAsyncJobSubmissionService;
@@ -65,6 +66,7 @@ public class AssetWSAssetIdentityTest {
 
   @Before
   public void setUp() {
+    controller.repositoryTokenAccess = mock(RepositoryTokenAccess.class);
     controller.assetRepository = assets;
     controller.quartzPollableTaskScheduler = quartz;
     controller.assetLocalizeAsyncJobSubmissionService = queue;

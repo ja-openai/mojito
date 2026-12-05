@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.json.ObjectMapper;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.agentreview.IncidentReviewCreateJob;
 import com.box.l10n.mojito.service.agentreview.IncidentReviewJobAccess;
 import com.box.l10n.mojito.service.agentreview.IncidentReviewPreviewJob;
@@ -36,6 +37,7 @@ public class IncidentReviewTaskAccessTest {
   private final PollableTaskWS ws = new PollableTaskWS();
 
   public IncidentReviewTaskAccessTest() {
+    ws.repositoryTokenAccess = mock(RepositoryTokenAccess.class);
     ws.pollableTaskService = tasks;
     ws.pollableTaskBlobStorage = storage;
     ws.aiReviewChatJobAccess = mock(AiReviewChatJobAccess.class);

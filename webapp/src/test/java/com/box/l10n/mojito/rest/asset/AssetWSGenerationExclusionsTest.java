@@ -11,6 +11,7 @@ import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.entity.RepositoryGenerationSettings;
 import com.box.l10n.mojito.entity.RepositoryLocale;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.repository.GlobalGenerationService;
@@ -48,6 +49,7 @@ public class AssetWSGenerationExclusionsTest {
     RepositoryLocale repositoryLocale = new RepositoryLocale();
     repositoryLocale.setLocale(locale);
     AssetWS controller = new AssetWS();
+    controller.repositoryTokenAccess = mock(RepositoryTokenAccess.class);
     controller.assetRepository = mock(AssetRepository.class);
     controller.repositoryLocaleRepository = mock(RepositoryLocaleRepository.class);
     controller.tmService = new TMService();

@@ -3,11 +3,13 @@ package com.box.l10n.mojito.cli.command;
 import com.beust.jcommander.Parameter;
 import com.beust.jcommander.Parameters;
 import com.box.l10n.mojito.cli.command.param.Param;
+import com.box.l10n.mojito.cli.command.param.RepositoryAccessConverter;
 import com.box.l10n.mojito.cli.console.Console;
 import com.box.l10n.mojito.cli.console.ConsoleWriter;
 import com.box.l10n.mojito.rest.client.UserClient;
 import com.box.l10n.mojito.rest.client.exception.ResourceNotFoundException;
 import com.box.l10n.mojito.rest.entity.Role;
+import com.box.l10n.mojito.security.RepositoryAccess;
 import org.fusesource.jansi.Ansi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +57,12 @@ public class UserUpdateCommand extends Command {
   String rolename;
 
   @Parameter(
+      names = Param.REPOSITORY_ACCESS,
+      converter = RepositoryAccessConverter.class,
+      description = Param.REPOSITORY_ACCESS_DESCRIPTION)
+  RepositoryAccess repositoryAccess;
+
+  @Parameter(
       names = {Param.SURNAME_LONG, Param.SURNAME_SHORT},
       arity = 1,
       required = false,
@@ -84,7 +92,7 @@ public class UserUpdateCommand extends Command {
     try {
       Role role = Role.fromString(rolename);
       userClient.updateUserByUsername(
-          username, getPassword(), role, surname, givenName, commonName);
+          username, getPassword(), role, surname, givenName, commonName, repositoryAccess);
       consoleWriter.newLine().a("updated --> user: ").fg(Ansi.Color.MAGENTA).a(username).println();
     } catch (ResourceNotFoundException ex) {
       throw new CommandException(ex.getMessage(), ex);

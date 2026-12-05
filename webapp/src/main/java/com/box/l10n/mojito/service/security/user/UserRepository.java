@@ -23,6 +23,8 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
   @EntityGraph(value = "User.legacy", type = EntityGraphType.FETCH)
   User findByUsername(String username);
 
+  boolean existsByIdAndRepositoryAccessIsNotNull(long id);
+
   @Override
   @EntityGraph(value = "User.legacy", type = EntityGraphType.FETCH)
   List<User> findAll(Specification<User> spec, Sort sort);

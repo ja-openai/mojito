@@ -1,5 +1,6 @@
 package com.box.l10n.mojito.rest.entity;
 
+import com.box.l10n.mojito.security.RepositoryAccess;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import java.util.HashSet;
 import java.util.Set;
@@ -24,6 +25,16 @@ public class User {
   private String givenName;
 
   private String commonName;
+
+  private RepositoryAccess repositoryAccess;
+
+  public RepositoryAccess getRepositoryAccess() {
+    return repositoryAccess;
+  }
+
+  public void setRepositoryAccess(RepositoryAccess repositoryAccess) {
+    this.repositoryAccess = repositoryAccess;
+  }
 
   private boolean canTranslateAllLocales = true;
 

@@ -11,7 +11,9 @@ import com.box.l10n.mojito.entity.security.user.Authority;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.entity.security.user.UserLocale;
 import com.box.l10n.mojito.security.AuditorAwareImpl;
+import com.box.l10n.mojito.security.RepositoryAccess;
 import com.box.l10n.mojito.security.Role;
+import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.security.user.UserPreferencesService;
 import com.box.l10n.mojito.service.security.user.UserRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
@@ -26,6 +28,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -44,6 +48,8 @@ public class UserWS {
   static Logger logger = getLogger(UserWS.class);
 
   @Autowired UserRepository userRepository;
+
+  @Autowired RepositoryRepository repositoryRepository;
 
   @Autowired UserService userService;
 
@@ -119,6 +125,7 @@ public class UserWS {
    * @return
    */
   @RequestMapping(value = "api/users", method = RequestMethod.POST)
+  @Transactional
   public ResponseEntity<User> createUser(@RequestBody User user) {
 
     User existingUser = userRepository.findByUsername(user.getUsername());
@@ -137,6 +144,7 @@ public class UserWS {
       role = Role.valueOf(authority.getAuthority());
     }
 
+    requireGrantEditor(user.getRepositoryAccess(), role);
     User createdUser =
         userService.createUserWithRole(
             user.getUsername(),
@@ -152,6 +160,9 @@ public class UserWS {
             user.getCanTranslateAllLocales(),
             false);
 
+    if (user.getRepositoryAccess() != null) {
+      createdUser.setRepositoryAccess(user.getRepositoryAccess());
+    }
     return new ResponseEntity<>(createdUser, HttpStatus.CREATED);
   }
 
@@ -181,6 +192,7 @@ public class UserWS {
    * @return
    */
   @RequestMapping(value = "/api/users/{userId}", method = RequestMethod.PATCH)
+  @Transactional
   public void updateUserByUserId(@PathVariable Long userId, @RequestBody User user)
       throws UserWithIdNotFoundException {
     logger.info("Updating user [{}]", userId);
@@ -196,6 +208,10 @@ public class UserWS {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Username is required");
       }
       if (!trimmedUsername.equals(userToUpdate.getUsername())) {
+        if (userToUpdate.getRepositoryAccess() != null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "A registered service token username cannot be renamed");
+        }
         User existingUser = userRepository.findByUsername(trimmedUsername);
         if (existingUser != null && !existingUser.getId().equals(userToUpdate.getId())) {
           throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already exists");
@@ -214,6 +230,14 @@ public class UserWS {
       role = Role.valueOf(authority.getAuthority());
     }
 
+    if (user.getRepositoryAccess() != null) {
+      Role effectiveRole =
+          role != null
+              ? role
+              : Role.valueOf(userToUpdate.getAuthorities().iterator().next().getAuthority());
+      requireGrantEditor(user.getRepositoryAccess(), effectiveRole);
+      userToUpdate.setRepositoryAccess(user.getRepositoryAccess());
+    }
     userService.saveUserWithRole(
         userToUpdate,
         user.getPassword(),
@@ -227,6 +251,23 @@ public class UserWS {
             .collect(Collectors.toSet()),
         user.getCanTranslateAllLocales(),
         false);
+  }
+
+  private void requireGrantEditor(RepositoryAccess grant, Role role) {
+    if (grant == null) return;
+    if (!userService.isCurrentUserAdmin()) {
+      throw new AccessDeniedException("Only administrators can assign repository access");
+    }
+    if (role != Role.ROLE_USER_PUSH_PULL_BY_REPO) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Repository access requires USER_PUSH_PULL_BY_REPO");
+    }
+    if (!grant.allowList().isEmpty()
+        && repositoryRepository.countByIdInAndDeletedFalse(grant.allowList())
+            != grant.allowList().size()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Unknown or deleted repository in allowList");
+    }
   }
 
   @RequestMapping(value = "/api/users/pw", method = RequestMethod.POST)

@@ -8,6 +8,7 @@ import com.box.l10n.mojito.rest.entity.Page;
 import com.box.l10n.mojito.rest.entity.Role;
 import com.box.l10n.mojito.rest.entity.User;
 import com.box.l10n.mojito.rest.entity.UserLocale;
+import com.box.l10n.mojito.security.RepositoryAccess;
 import com.google.common.collect.Sets;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -109,10 +110,34 @@ public class UserClient extends BaseClient {
       List<String> localeTags,
       boolean canTranslateAllLocales)
       throws ResourceNotCreatedException {
+    return createUser(
+        username,
+        password,
+        role,
+        surname,
+        givenName,
+        commonName,
+        localeTags,
+        canTranslateAllLocales,
+        null);
+  }
+
+  public User createUser(
+      String username,
+      String password,
+      Role role,
+      String surname,
+      String givenName,
+      String commonName,
+      List<String> localeTags,
+      boolean canTranslateAllLocales,
+      RepositoryAccess repositoryAccess)
+      throws ResourceNotCreatedException {
     logger.debug("Creating user with username [{}]", username);
 
     User userToCreate = new User();
     userToCreate.setUsername(username);
+    userToCreate.setRepositoryAccess(repositoryAccess);
     userToCreate.setPassword(password);
     userToCreate.setSurname(surname);
     userToCreate.setGivenName(givenName);
@@ -190,6 +215,18 @@ public class UserClient extends BaseClient {
       String givenName,
       String commonName)
       throws ResourceNotFoundException {
+    updateUserByUsername(username, password, role, surname, givenName, commonName, null);
+  }
+
+  public void updateUserByUsername(
+      String username,
+      String password,
+      Role role,
+      String surname,
+      String givenName,
+      String commonName,
+      RepositoryAccess repositoryAccess)
+      throws ResourceNotFoundException {
     logger.debug("Updating user by username = [{}]", username);
 
     List<User> users = getUsers(username);
@@ -197,6 +234,7 @@ public class UserClient extends BaseClient {
       throw new ResourceNotFoundException("User with username [" + username + "] is not found");
     } else {
       User user = users.get(0);
+      user.setRepositoryAccess(repositoryAccess);
       user.setPassword(password);
       user.setSurname(surname);
       user.setGivenName(givenName);

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.box.l10n.mojito.entity.PollableTask;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.agentreview.IncidentReviewJobAccess;
 import com.box.l10n.mojito.service.oaireview.AiReviewChatJobAccess;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskBlobStorage;
@@ -15,18 +16,25 @@ import com.box.l10n.mojito.service.pollableTask.PollableTaskService;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Optional;
+import org.junit.Before;
 import org.junit.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 public class PollableTaskWSTest {
 
-  @Test
-  public void missingTaskCannotExposeRetainedInputOrOutput() {
-    PollableTaskWS ws = new PollableTaskWS();
-    ws.pollableTaskService = new StubPollableTaskService(null);
+  private final PollableTaskWS ws = new PollableTaskWS();
+
+  @Before
+  public void setUp() {
+    ws.repositoryTokenAccess = mock(RepositoryTokenAccess.class);
     ws.aiReviewChatJobAccess = mock(AiReviewChatJobAccess.class);
     ws.incidentReviewJobAccess = mock(IncidentReviewJobAccess.class);
+  }
+
+  @Test
+  public void missingTaskCannotExposeRetainedInputOrOutput() {
+    ws.pollableTaskService = new StubPollableTaskService(null);
     ws.pollableTaskBlobStorage = mock(PollableTaskBlobStorage.class);
 
     for (Runnable read :
@@ -49,10 +57,7 @@ public class PollableTaskWSTest {
     PollableTask task = new PollableTask();
     task.setId(91L);
     task.setName(com.box.l10n.mojito.service.oaireview.AiReviewChatJob.class.getCanonicalName());
-    PollableTaskWS ws = new PollableTaskWS();
     ws.pollableTaskService = new StubPollableTaskService(task);
-    ws.aiReviewChatJobAccess = mock(AiReviewChatJobAccess.class);
-    ws.incidentReviewJobAccess = mock(IncidentReviewJobAccess.class);
     ws.pollableTaskBlobStorage = mock(PollableTaskBlobStorage.class);
     doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
         .when(ws.aiReviewChatJobAccess)
@@ -73,9 +78,6 @@ public class PollableTaskWSTest {
     pollableTask.setId(91L);
     pollableTask.setName("testGetPollableTask");
 
-    PollableTaskWS ws = new PollableTaskWS();
-    ws.aiReviewChatJobAccess = mock(AiReviewChatJobAccess.class);
-    ws.incidentReviewJobAccess = mock(IncidentReviewJobAccess.class);
     ws.pollableTaskService = new StubPollableTaskService(pollableTask);
     ws.pollableTaskBlobStorage = new PollableTaskBlobStorage();
     ws.pollableTaskInspectionService = stubInspectionService(null);
@@ -111,9 +113,6 @@ public class PollableTaskWSTest {
                 "/api/pollableTasks/50255159/input",
                 "/api/pollableTasks/50255159/output"));
 
-    PollableTaskWS ws = new PollableTaskWS();
-    ws.aiReviewChatJobAccess = mock(AiReviewChatJobAccess.class);
-    ws.incidentReviewJobAccess = mock(IncidentReviewJobAccess.class);
     ws.pollableTaskService = new StubPollableTaskService(null);
     ws.pollableTaskBlobStorage = new PollableTaskBlobStorage();
     ws.pollableTaskInspectionService = stubInspectionService(inspection);
@@ -126,9 +125,6 @@ public class PollableTaskWSTest {
 
   @Test
   public void testGetPollableTaskInspectionReturnsNotFoundForMissingTask() {
-    PollableTaskWS ws = new PollableTaskWS();
-    ws.aiReviewChatJobAccess = mock(AiReviewChatJobAccess.class);
-    ws.incidentReviewJobAccess = mock(IncidentReviewJobAccess.class);
     ws.pollableTaskService = new StubPollableTaskService(null);
     ws.pollableTaskBlobStorage = new PollableTaskBlobStorage();
     ws.pollableTaskInspectionService = stubInspectionService(null);

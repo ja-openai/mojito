@@ -132,3 +132,34 @@ l10n.security.stateless.type=MSAL   # or CLOUDFLARE
   proxy-managed header.
 
   Similarly on the CLI, use `export L10N_RESTTEMPLATE_HEADER_HEADERS_CF_ACCESS_TOKEN=<value>` 
+
+### Repository-scoped service tokens
+
+An administrator can assign `USER_PUSH_PULL_BY_REPO` to a dedicated account whose username
+matches the service JWT's `common_name`. Set its repository grant with `--repository-access` on
+`user-create` or `user-update`. For example, to authorize two existing repositories:
+
+```sh
+mojito user-update --username catalog-service --role USER_PUSH_PULL_BY_REPO --repository-access 12,34
+```
+
+Use `all` for every active repository, including future repositories, or `none` to remove
+repository access. The option replaces the whole grant. Omitting it on update preserves the
+current grant. A newly assigned role starts with no repository access. The example stores
+`{"accessToAll":false,"allowList":[12,34]}` in `user.repository_access`. The `all` option stores
+`{"accessToAll":true,"allowList":[]}`. Updates apply on the next JWT request.
+
+Use JWT authentication with the configured signing issuer and application audience. The service
+token must have `type=app`, a `common_name`, and empty human subject, email and preferred username.
+A registered service JWT takes precedence over a forwarded username. Deleting the dedicated
+account disables it and keeps its username reserved. Its username cannot be changed.
+
+The role can look up a repository by name, push and reconcile source assets, and pull translations
+synchronously, asynchronously or in parallel. It can also maintain virtual source assets and read
+their translations. Translation edits, run tracking, branch owner and notifier assignments, and
+MCP tools are outside the grant. The same operations apply to both grant modes.
+
+Mojito authorizes submissions at the web service. Already accepted jobs can finish after a grant
+changes. A token can poll its own push/pull status, including after a repository grant is removed.
+Downloading a translation or a parallel export manifest also requires current access to the
+exported asset's repository. The role cannot read task inputs.

@@ -10,9 +10,11 @@ import com.box.l10n.mojito.cli.CLITestBase;
 import com.box.l10n.mojito.cli.command.param.Param;
 import com.box.l10n.mojito.cli.console.Console;
 import com.box.l10n.mojito.entity.security.user.User;
+import com.box.l10n.mojito.security.RepositoryAccess;
 import com.box.l10n.mojito.security.Role;
 import com.box.l10n.mojito.service.security.user.UserRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
+import java.util.Set;
 import org.junit.Test;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
@@ -83,6 +85,32 @@ public class UserUpdateCommandTest extends CLITestBase {
     assertEquals(user.getSurname(), updatedUser.getSurname());
     assertEquals(user.getCommonName(), updatedUser.getCommonName());
     assertTrue(updatedUser.getAuthorities().iterator().next().getAuthority().contains(role));
+  }
+
+  @Test
+  public void replacesAndClearsRepositoryAccess() throws Exception {
+    String username = testIdWatcher.getEntityName("service");
+    createTestUserUsingUserService(username, null);
+    long first = repositoryService.createRepository(testIdWatcher.getEntityName("first")).getId();
+    long second = repositoryService.createRepository(testIdWatcher.getEntityName("second")).getId();
+    getL10nJCommander()
+        .run(
+            "user-update",
+            "--username",
+            username,
+            "--role",
+            "USER_PUSH_PULL_BY_REPO",
+            "--repository-access",
+            first + "," + second);
+    RepositoryAccess allowed = new RepositoryAccess(false, Set.of(first, second));
+    assertEquals(allowed, userRepository.findByUsername(username).getRepositoryAccess());
+    getL10nJCommander()
+        .run("user-update", "--username", username, Param.COMMON_NAME_LONG, "Catalog");
+    assertEquals(allowed, userRepository.findByUsername(username).getRepositoryAccess());
+    getL10nJCommander().run("user-update", "--username", username, "--repository-access", "none");
+    assertEquals(
+        new RepositoryAccess(false, Set.of()),
+        userRepository.findByUsername(username).getRepositoryAccess());
   }
 
   @Test

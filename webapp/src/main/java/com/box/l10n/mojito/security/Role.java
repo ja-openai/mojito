@@ -17,5 +17,6 @@ public enum Role {
    * User does not have much authorities. Any new user who is logging in for the first time will
    * have this role
    */
-  ROLE_USER;
+  ROLE_USER,
+  ROLE_USER_PUSH_PULL_BY_REPO;
 }

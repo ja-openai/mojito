@@ -14,6 +14,7 @@ import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.entity.Repository;
 import com.box.l10n.mojito.quartz.QuartzJobInfo;
 import com.box.l10n.mojito.quartz.QuartzPollableTaskScheduler;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.pollableTask.PollableFuture;
 import com.box.l10n.mojito.service.tm.AssetLocalizeAsyncJobSubmissionService;
@@ -43,6 +44,7 @@ public class AssetWSAsyncQueueRoutingTest {
 
   @Before
   public void setUp() {
+    assetWS.repositoryTokenAccess = mock(RepositoryTokenAccess.class);
     assetWS.assetRepository = assetRepository;
     assetWS.quartzPollableTaskScheduler = quartzPollableTaskScheduler;
     assetWS.assetLocalizeAsyncJobSubmissionService = assetLocalizeAsyncJobSubmissionService;

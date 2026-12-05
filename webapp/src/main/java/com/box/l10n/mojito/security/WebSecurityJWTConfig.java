@@ -2,6 +2,7 @@ package com.box.l10n.mojito.security;
 
 import com.box.l10n.mojito.entity.security.user.Authority;
 import com.box.l10n.mojito.entity.security.user.User;
+import com.box.l10n.mojito.service.security.user.UserRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,7 +21,11 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.util.StringUtils;
@@ -33,9 +38,9 @@ public class WebSecurityJWTConfig {
   /** logger */
   static Logger logger = LoggerFactory.getLogger(WebSecurityJWTConfig.class);
 
-  UserService userService;
-
-  SecurityConfig securityConfig;
+  private final UserService userService;
+  private final UserRepository userRepository;
+  private final SecurityConfig securityConfig;
 
   @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}")
   String issuerUri;
@@ -45,7 +50,9 @@ public class WebSecurityJWTConfig {
 
   private final DefaultBearerTokenResolver defaultBearerTokenResolver;
 
-  public WebSecurityJWTConfig(UserService userService, SecurityConfig securityConfig) {
+  public WebSecurityJWTConfig(
+      UserService userService, UserRepository userRepository, SecurityConfig securityConfig) {
+    this.userRepository = userRepository;
     this.userService = userService;
     this.securityConfig = securityConfig;
     this.defaultBearerTokenResolver = new DefaultBearerTokenResolver();
@@ -64,10 +71,10 @@ public class WebSecurityJWTConfig {
   }
 
   @Bean
-  @Order(2)
-  SecurityFilterChain security(HttpSecurity http) throws Exception {
+  @Order(1)
+  SecurityFilterChain security(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception {
 
-    http.securityMatcher(req -> StringUtils.hasText(resolveAccessToken(req)));
+    http.securityMatcher(req -> matchesJwtRequest(req, jwtDecoder));
 
     applyStatelessSharedConfig(http, securityConfig);
 
@@ -151,6 +158,15 @@ public class WebSecurityJWTConfig {
     String issuer = jwt.getIssuer() != null ? jwt.getIssuer().toString() : null;
     IdentityProviderType providerType = resolveProviderType(issuer);
 
+    String clientId = jwt.getClaimAsString("common_name");
+    if (StringUtils.hasText(clientId)) {
+      User service = userRepository.findByUsername(clientId);
+      if (service != null
+          && (service.getRepositoryAccess() != null || RepositoryTokenAccess.hasRole(service))) {
+        return requireServiceAccount(jwt, service, clientId, issuer);
+      }
+    }
+
     String email = jwt.getClaimAsString("email");
     String upn = jwt.getClaimAsString("preferred_username");
     String oid = jwt.getClaimAsString("oid");
@@ -201,44 +217,78 @@ public class WebSecurityJWTConfig {
         commonName,
         username);
 
-    return userService.getOrCreateOrUpdateBasicUser(username, given, family, name);
+    User user = userService.getOrCreateOrUpdateBasicUser(username, given, family, name);
+    if (user.getRepositoryAccess() != null || RepositoryTokenAccess.hasRole(user)) {
+      throw new InvalidBearerTokenException(
+          "Service account requires its registered service token");
+    }
+    return user;
+  }
+
+  private User requireServiceAccount(Jwt jwt, User service, String clientId, String issuer) {
+    if (!clientId.equals(service.getUsername())
+        || !Boolean.TRUE.equals(service.getEnabled())
+        || !RepositoryTokenAccess.hasRole(service)
+        || !issuerUri.equals(issuer)
+        || jwt.getAudience() == null
+        || !jwt.getAudience().contains(audience)
+        || jwt.getExpiresAt() == null
+        || !"app".equals(jwt.getClaimAsString("type"))
+        || StringUtils.hasText(jwt.getSubject())
+        || StringUtils.hasText(jwt.getClaimAsString("email"))
+        || StringUtils.hasText(jwt.getClaimAsString("preferred_username"))) {
+      throw new InvalidBearerTokenException("Invalid repository service identity");
+    }
+    return service;
+  }
+
+  private boolean matchesJwtRequest(HttpServletRequest request, JwtDecoder decoder) {
+    try {
+      String token = resolveAccessToken(request);
+      if (token == null) {
+        return false;
+      }
+      if (request.getHeader(WebSecurityHeaderConfig.X_FORWARDED_USER) == null
+          || !securityConfig
+              .getAuthenticationType()
+              .contains(SecurityConfig.AuthenticationType.HEADER)) {
+        return true;
+      }
+      // Keep the existing forwarded-header precedence for human requests. A registered
+      // service credential always uses JWT authentication, even after its grants are removed.
+      String clientId = decoder.decode(token).getClaimAsString("common_name");
+      if (!StringUtils.hasText(clientId)) {
+        return false;
+      }
+      User user = userRepository.findByUsername(clientId);
+      return user != null
+          && (user.getRepositoryAccess() != null || RepositoryTokenAccess.hasRole(user));
+    } catch (OAuth2AuthenticationException | JwtException invalid) {
+      // The resource server handles invalid credentials and returns the authentication error.
+      return true;
+    }
   }
 
   private String resolveAccessToken(HttpServletRequest request) {
-    if (request == null) {
+    CustomTokenHeader custom = getCustomTokenHeader();
+    if (custom == null) {
+      return defaultBearerTokenResolver.resolve(request);
+    }
+    String header = request.getHeader(custom.name());
+    if (header == null) {
       return null;
     }
-
-    CustomTokenHeader customTokenHeader = getCustomTokenHeader();
-    if (customTokenHeader == null) {
-      String token = defaultBearerTokenResolver.resolve(request);
-      if (StringUtils.hasText(token)) {
-        return token;
+    String token = header.trim();
+    if (custom.prefix() != null) {
+      if (!token.startsWith(custom.prefix())) {
+        throw new InvalidBearerTokenException("Invalid token header prefix");
       }
-      return null;
+      token = token.substring(custom.prefix().length()).trim();
     }
-
-    String headerValue = request.getHeader(customTokenHeader.name());
-    if (!StringUtils.hasText(headerValue)) {
-      return null;
+    if (token.isEmpty()) {
+      throw new InvalidBearerTokenException("Empty token header");
     }
-
-    String candidate = headerValue.trim();
-    if (!StringUtils.hasText(candidate)) {
-      return null;
-    }
-
-    String prefix = customTokenHeader.prefix();
-    if (!StringUtils.hasText(prefix)) {
-      return candidate;
-    }
-
-    if (candidate.startsWith(prefix)) {
-      String stripped = candidate.substring(prefix.length()).trim();
-      return StringUtils.hasText(stripped) ? stripped : null;
-    }
-
-    return null;
+    return token;
   }
 
   private CustomTokenHeader getCustomTokenHeader() {
