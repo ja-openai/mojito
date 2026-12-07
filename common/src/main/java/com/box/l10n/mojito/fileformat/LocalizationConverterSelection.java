@@ -61,10 +61,13 @@ public final class LocalizationConverterSelection {
 
   public static boolean isPortable(
       List<String> filterOptions, boolean portableByDefault, String assetPath) {
-    return isPortable(filterOptions)
-        || ((portableByDefault || supportedFormat(assetPath) == LocalizationFileFormat.MDX)
-            && (filterOptions == null || !filterOptions.contains(OKAPI_OPTION))
-            && supportedFormat(assetPath) != null);
+    if (isPortable(filterOptions)) {
+      return true;
+    }
+    LocalizationFileFormat format = supportedFormat(assetPath);
+    return format != null
+        && (portableByDefault || format == LocalizationFileFormat.MDX)
+        && (filterOptions == null || !filterOptions.contains(OKAPI_OPTION));
   }
 
   public static List<String> platformOptions(List<String> filterOptions) {
