@@ -63,14 +63,7 @@ final class AppleStringsWriter {
   }
 
   private static String render(LocalizationMessage message, String canonical, boolean nativeXml) {
-    Map<String, List<LocalizationPlaceholder>> placeholders = new HashMap<>();
-    if (message.placeholders() != null) {
-      for (LocalizationPlaceholder placeholder : message.placeholders()) {
-        placeholders
-            .computeIfAbsent(placeholder.name(), unused -> new ArrayList<>())
-            .add(placeholder);
-      }
-    }
+    Map<String, List<LocalizationPlaceholder>> placeholders = message.placeholdersByName();
     Object markupEscaping =
         message.metadata() == null ? null : message.metadata().get("appleMarkupEscaping");
     if (markupEscaping != null && !"icu-quoted-angle".equals(markupEscaping)) {

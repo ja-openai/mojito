@@ -1,6 +1,8 @@
 package com.box.l10n.mojito.fileformat;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -12,6 +14,16 @@ public record LocalizationMessage(
     Map<String, String> variants,
     List<LocalizationPlaceholder> placeholders,
     Map<String, Object> metadata) {
+
+  Map<String, List<LocalizationPlaceholder>> placeholdersByName() {
+    Map<String, List<LocalizationPlaceholder>> byName = new HashMap<>();
+    if (placeholders != null) {
+      for (LocalizationPlaceholder placeholder : placeholders) {
+        byName.computeIfAbsent(placeholder.name(), unused -> new ArrayList<>()).add(placeholder);
+      }
+    }
+    return byName;
+  }
 
   static LocalizationMessage of(
       String message,

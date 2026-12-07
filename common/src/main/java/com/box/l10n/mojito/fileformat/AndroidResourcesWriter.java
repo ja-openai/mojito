@@ -407,12 +407,7 @@ final class AndroidResourcesWriter {
     LineSeparatorSpelling lineSeparators =
         lineSeparatorSpelling(message, canonical, quantity, formatted);
     PercentSpelling percent = percentSpelling(message, source, quantity, formatted);
-    Map<String, List<LocalizationPlaceholder>> arguments = new HashMap<>();
-    if (message.placeholders() != null) {
-      for (LocalizationPlaceholder placeholder : message.placeholders()) {
-        arguments.computeIfAbsent(placeholder.name(), unused -> new ArrayList<>()).add(placeholder);
-      }
-    }
+    Map<String, List<LocalizationPlaceholder>> arguments = message.placeholdersByName();
     applyPluralPlaceholderExamples(arguments, metadata, quantity, message.variants());
     Map<String, List<Object>> protectedOccurrences =
         applyProtectedPlaceholderOccurrences(

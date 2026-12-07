@@ -380,14 +380,7 @@ final class AppleXcstringsWriter {
   }
 
   private static String restoreArguments(String value, LocalizationMessage message) {
-    Map<String, List<LocalizationPlaceholder>> placeholders = new HashMap<>();
-    if (message.placeholders() != null) {
-      for (LocalizationPlaceholder placeholder : message.placeholders()) {
-        placeholders
-            .computeIfAbsent(placeholder.name(), ignored -> new ArrayList<>())
-            .add(placeholder);
-      }
-    }
+    Map<String, List<LocalizationPlaceholder>> placeholders = message.placeholdersByName();
     Matcher matcher = ARGUMENT.matcher(value);
     Map<String, Integer> occurrences = new HashMap<>();
     StringBuilder output = new StringBuilder();

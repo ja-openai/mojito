@@ -451,14 +451,7 @@ final class AppleStringsdictWriter {
     if (value.indexOf('%') >= 0) {
       return AppleStringsWriter.nativeValue(message, value);
     }
-    Map<String, List<LocalizationPlaceholder>> placeholders = new HashMap<>();
-    if (message.placeholders() != null) {
-      for (LocalizationPlaceholder placeholder : message.placeholders()) {
-        placeholders
-            .computeIfAbsent(placeholder.name(), unused -> new ArrayList<>())
-            .add(placeholder);
-      }
-    }
+    Map<String, List<LocalizationPlaceholder>> placeholders = message.placeholdersByName();
     Map<String, Integer> occurrences = new HashMap<>();
     Matcher matcher = ARGUMENT.matcher(value);
     StringBuilder result = new StringBuilder();

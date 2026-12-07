@@ -1,6 +1,5 @@
 package com.box.l10n.mojito.fileformat;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,14 +50,7 @@ final class JavaPropertiesWriter {
   }
 
   private static String restore(LocalizationMessage message, String canonical) {
-    Map<String, List<LocalizationPlaceholder>> placeholders = new HashMap<>();
-    if (message.placeholders() != null) {
-      for (LocalizationPlaceholder placeholder : message.placeholders()) {
-        placeholders
-            .computeIfAbsent(placeholder.name(), unused -> new ArrayList<>())
-            .add(placeholder);
-      }
-    }
+    Map<String, List<LocalizationPlaceholder>> placeholders = message.placeholdersByName();
     Set<Integer> escapedPercents = new HashSet<>();
     if (message.metadata() != null
         && message.metadata().get("javaPropertiesEscapedPercents") instanceof List<?> offsets) {

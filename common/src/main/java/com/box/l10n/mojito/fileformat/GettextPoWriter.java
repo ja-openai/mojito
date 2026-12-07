@@ -320,14 +320,7 @@ final class GettextPoWriter {
   }
 
   static String restore(LocalizationMessage message, String value, Integer pluralIndex) {
-    Map<String, List<LocalizationPlaceholder>> placeholders = new HashMap<>();
-    if (message.placeholders() != null) {
-      for (LocalizationPlaceholder placeholder : message.placeholders()) {
-        placeholders
-            .computeIfAbsent(placeholder.name(), unused -> new ArrayList<>())
-            .add(placeholder);
-      }
-    }
+    Map<String, List<LocalizationPlaceholder>> placeholders = message.placeholdersByName();
     Map<String, Object> metadata = message.metadata() == null ? Map.of() : message.metadata();
     Object percentMetadata =
         pluralIndex == null
