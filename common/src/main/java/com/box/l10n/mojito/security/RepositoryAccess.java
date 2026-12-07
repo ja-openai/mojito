@@ -1,9 +1,11 @@
 package com.box.l10n.mojito.security;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.Serializable;
 import java.util.Set;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record RepositoryAccess(
     boolean accessToAll,
     Set<Long> allowList,

@@ -150,9 +150,12 @@ grant. A newly assigned role starts with no repository access.
 
 The allow list in the example is stored as `{"accessToAll":false,"allowList":[12,34]}` in
 `user.repository_access`. The deny list is stored as
-`{"accessToAll":false,"allowList":[],"denyList":[12,34]}`. An older server that ignores
-`denyList` reads this as an empty grant. The `all` option stores
+`{"accessToAll":false,"allowList":[],"denyList":[12,34]}`. The `all` option stores
 `{"accessToAll":true,"allowList":[]}`. Updates apply on the next JWT request.
+
+Mojito ignores unknown fields when reading a repository grant. In a rolling upgrade, update
+servers that reject unknown fields before writing grants with new fields. A server that
+ignores `denyList` reads the deny-list example as an empty grant.
 
 Use JWT authentication with the configured signing issuer and application audience. The service
 token must have `type=app`, a `common_name`, and empty human subject, email and preferred username.

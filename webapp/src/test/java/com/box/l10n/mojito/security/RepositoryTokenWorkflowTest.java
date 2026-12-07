@@ -27,6 +27,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -53,6 +54,7 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
   @Autowired UserClient userClient;
   @Autowired UserService userService;
   @Autowired UserRepository userRepository;
+  @Autowired JdbcTemplate jdbcTemplate;
   @Autowired RepositoryService repositoryService;
   @Autowired AssetRepository assetRepository;
   @Autowired LocaleService localeService;
@@ -128,6 +130,22 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
 
   String output(long taskId) {
     return "/api/pollableTasks/" + taskId + "/output";
+  }
+
+  @Test
+  public void storedGrantWithAnUnknownFieldStillEnforcesItsDenyList() throws Exception {
+    String grant =
+        """
+        {"accessToAll":false,"allowList":[],"denyList":[%d],"description":"Example grant"}
+        """
+            .formatted(denied.getId());
+    jdbcTemplate.update(
+        "update user set repository_access = ? where username = ?", grant, clientId);
+
+    forbidden(get("/api/repositories").param("name", denied.getName()));
+    assertThat(
+            ok(get("/api/repositories").param("name", allowed.getName())).get(0).get("id").asLong())
+        .isEqualTo(allowed.getId());
   }
 
   @Test
