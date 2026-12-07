@@ -124,7 +124,9 @@ describe('AdminGenerationSettingsPage', () => {
     renderPage();
     await waitForLoaded();
 
-    await user.click(screen.getByRole('button', { name: 'Clear selection' }));
+    await user.click(localeButton());
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await user.click(localeButton());
     expect(updateGenerationExcludedLocales).not.toHaveBeenCalled();
     expect(saveButton()).toBeEnabled();
     await user.click(saveButton());
@@ -141,7 +143,9 @@ describe('AdminGenerationSettingsPage', () => {
     const user = userEvent.setup();
     renderPage();
     await waitForLoaded();
-    await user.click(screen.getByRole('button', { name: 'Clear selection' }));
+    await user.click(localeButton());
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await user.click(localeButton());
     await user.click(screen.getByRole('button', { name: 'Discard changes' }));
 
     expect(saveButton()).toBeDisabled();

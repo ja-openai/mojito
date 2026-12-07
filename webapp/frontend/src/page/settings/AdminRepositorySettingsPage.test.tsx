@@ -160,13 +160,18 @@ async function chooseRepository(name: string | RegExp = 'First repository') {
   await userEvent.click(screen.getByRole('button', { name }));
 }
 
-async function openGlobalSection(name: string) {
-  await userEvent.click(screen.getByText(name));
-  const section = within(await screen.findByRole('region', { name }));
-  await waitFor(() =>
-    expect(section.getByRole('button', { name: 'Clear selection' })).toBeEnabled(),
-  );
-  return section;
+async function openGlobalLocalePicker(sectionName: string, pickerName: string) {
+  await userEvent.click(screen.getByText(sectionName));
+  const section = within(await screen.findByRole('region', { name: sectionName }));
+  const picker = section.getByRole('button', { name: pickerName });
+  await waitFor(() => expect(picker).toBeEnabled());
+  return picker;
+}
+
+async function clearGlobalLocales(picker: HTMLElement) {
+  await userEvent.click(picker);
+  await userEvent.click(within(screen.getByRole('menu')).getByRole('button', { name: 'Clear' }));
+  await userEvent.click(picker);
 }
 
 async function loadedPage() {
@@ -244,15 +249,22 @@ describe('AdminRepositorySettingsPage', () => {
       screen.getByRole('link', { name: 'Edit global AI translation settings' }),
     ).toHaveAttribute('href', '/settings/system/ai-translate');
 
-    const translation = await openGlobalSection('Global translation locales');
-    const generation = await openGlobalSection('Global generation exclusions');
+    const translation = await openGlobalLocalePicker(
+      'Global translation locales',
+      'Translation locales',
+    );
+    const generation = await openGlobalLocalePicker(
+      'Global generation exclusions',
+      'Excluded locales',
+    );
     const save = screen.getByRole('button', { name: 'Save global repository settings' });
     expect(save).toHaveTextContent(/^Save$/);
     expect(save).toBeDisabled();
     expect(screen.getAllByRole('button', { name: /^Save/ })).toEqual([save]);
-    await userEvent.click(translation.getByRole('button', { name: 'Clear selection' }));
-    await userEvent.click(generation.getByRole('button', { name: 'Clear selection' }));
-    expect(translation.getByRole('button', { name: 'Apply to repositories…' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Clear selection' })).not.toBeInTheDocument();
+    await clearGlobalLocales(translation);
+    await clearGlobalLocales(generation);
+    expect(screen.getByRole('button', { name: 'Apply to repositories…' })).toBeDisabled();
     await userEvent.click(screen.getByText('Global translation locales'));
     await chooseRepository();
     await chooseRepository('Second repository');
@@ -282,25 +294,29 @@ describe('AdminRepositorySettingsPage', () => {
 
   it('discards edits across both sections and saves just the changed global list', async () => {
     renderPage();
-    const translation = await openGlobalSection('Global translation locales');
-    const generation = await openGlobalSection('Global generation exclusions');
-    const clearTranslation = translation.getByRole('button', { name: 'Clear selection' });
-    const clearGeneration = generation.getByRole('button', { name: 'Clear selection' });
+    const translation = await openGlobalLocalePicker(
+      'Global translation locales',
+      'Translation locales',
+    );
+    const generation = await openGlobalLocalePicker(
+      'Global generation exclusions',
+      'Excluded locales',
+    );
     const discard = screen.getByRole('button', {
       name: 'Discard changes to global repository settings',
     });
     const save = screen.getByRole('button', { name: 'Save global repository settings' });
     expect(discard).toHaveTextContent(/^Discard$/);
-    await userEvent.click(clearTranslation);
-    await userEvent.click(clearGeneration);
+    await clearGlobalLocales(translation);
+    await clearGlobalLocales(generation);
     await userEvent.click(discard);
-    expect(clearTranslation).toBeEnabled();
-    expect(clearGeneration).toBeEnabled();
+    expect(translation).toHaveTextContent('French');
+    expect(generation).toHaveTextContent('Japanese');
     expect(save).toBeDisabled();
     expect(updateGlobalRepositoryLocaleSettings).not.toHaveBeenCalled();
 
-    await userEvent.click(clearGeneration);
-    await userEvent.click(translation.getByRole('button', { name: 'Apply to repositories…' }));
+    await clearGlobalLocales(generation);
+    await userEvent.click(screen.getByRole('button', { name: 'Apply to repositories…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Apply global translation locales' });
     expect(dialog).toHaveTextContent('Saved global locales: fr');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));

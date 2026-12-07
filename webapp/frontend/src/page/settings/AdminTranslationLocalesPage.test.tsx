@@ -161,7 +161,9 @@ describe('AdminTranslationLocalesPage', () => {
       globalLocaleTags: ['en', 'fr'],
     });
     await waitForLoaded();
-    await user.click(screen.getByRole('button', { name: 'Clear selection' }));
+    await user.click(localeButton());
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await user.click(localeButton());
     expect(applyButton()).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Discard changes' }));
     await user.click(applyButton());
