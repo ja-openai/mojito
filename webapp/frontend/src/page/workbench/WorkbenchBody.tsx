@@ -983,6 +983,7 @@ export function WorkbenchBody({
                               <span className="workbench-page__status-empty">—</span>
                             ) : (
                               <PillDropdown
+                                align="right"
                                 value={row.status}
                                 options={statusOptions.map((status) => ({
                                   value: status,

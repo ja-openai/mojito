@@ -177,6 +177,18 @@ describe('WorkbenchBody', () => {
     vi.restoreAllMocks();
   });
 
+  it('aligns the status menu with the right edge of the row’s status button', () => {
+    renderWorkbenchBody({ editingRowId: null });
+    const button = screen.getByRole('button', { name: editingRow.status });
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(window.innerWidth - 140, 100, 100, 28),
+    );
+
+    fireEvent.click(button);
+
+    expect(screen.getByRole('menu')).toHaveStyle({ left: 'auto', right: '40px' });
+  });
+
   it('uses the assisted protected editor for the active translation row', async () => {
     const { container } = renderWorkbenchBody();
 
