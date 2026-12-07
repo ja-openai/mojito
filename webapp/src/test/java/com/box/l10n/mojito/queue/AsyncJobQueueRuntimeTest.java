@@ -442,7 +442,6 @@ public class AsyncJobQueueRuntimeTest {
     AsyncJobId asyncJobId =
         inMemoryAsyncJobStore.enqueue("assetlocalize", "{\"id\":1}", Instant.now().minusSeconds(1));
     AtomicInteger attempts = new AtomicInteger();
-    CountDownLatch firstAttemptStarted = new CountDownLatch(1);
     AsyncJobQueueProperties.QueueSettings queueSettings = queueSettings(1, 1_000, 1, 1, 25, 0);
     queueSettings.setMaxAttempts(3);
 
@@ -454,7 +453,6 @@ public class AsyncJobQueueRuntimeTest {
                 asyncJobRecord -> {
                   int attempt = attempts.incrementAndGet();
                   if (attempt == 1) {
-                    firstAttemptStarted.countDown();
                     Thread.sleep(100);
                     return AsyncJobHandlerResult.done("{\"stale\":true}");
                   }
@@ -463,9 +461,9 @@ public class AsyncJobQueueRuntimeTest {
             mock(TaskScheduler.class),
             executor);
 
+    CountDownLatch staleAttempt = observeTaskCompletion();
     asyncJobQueueRuntime.pollOnce();
-
-    assertThat(firstAttemptStarted.await(2, TimeUnit.SECONDS)).isTrue();
+    assertThat(staleAttempt.await(3, TimeUnit.SECONDS)).isTrue();
     waitForTransitionFailure("done", 1);
     AsyncJobRecord expiredRunningJob = inMemoryAsyncJobStore.getByIds(List.of(asyncJobId)).get(0);
     assertThat(expiredRunningJob.status()).isEqualTo(AsyncJobStatus.RUNNING);
@@ -479,10 +477,12 @@ public class AsyncJobQueueRuntimeTest {
                 .counter())
         .isNull();
 
+    // Only the first claim is meant to expire.
+    queueSettings.setLeaseDurationMs(10_000);
+    CountDownLatch reclaimedAttempt = observeTaskCompletion();
     asyncJobQueueRuntime.pollOnce();
-
-    waitForAtomicValue(attempts, 2);
-    waitForStatusCount(inMemoryAsyncJobStore, "assetlocalize", AsyncJobStatus.DONE, 1);
+    assertThat(reclaimedAttempt.await(3, TimeUnit.SECONDS)).isTrue();
+    assertThat(attempts.get()).isEqualTo(2);
     AsyncJobRecord completedJob = inMemoryAsyncJobStore.getByIds(List.of(asyncJobId)).get(0);
     assertThat(completedJob.status()).isEqualTo(AsyncJobStatus.DONE);
     assertThat(completedJob.attemptCount()).isEqualTo(2);
@@ -512,7 +512,6 @@ public class AsyncJobQueueRuntimeTest {
     AsyncJobId asyncJobId =
         inMemoryAsyncJobStore.enqueue("assetlocalize", "{\"id\":1}", Instant.now().minusSeconds(1));
     AtomicInteger handlerInvocations = new AtomicInteger();
-    CountDownLatch firstAttemptStarted = new CountDownLatch(1);
     AsyncJobQueueProperties.QueueSettings queueSettings = queueSettings(1, 1_000, 1, 1, 25, 0);
     queueSettings.setMaxAttempts(1);
 
@@ -523,21 +522,21 @@ public class AsyncJobQueueRuntimeTest {
             handler(
                 asyncJobRecord -> {
                   handlerInvocations.incrementAndGet();
-                  firstAttemptStarted.countDown();
                   Thread.sleep(100);
                   return AsyncJobHandlerResult.done("{\"stale\":true}");
                 }),
             mock(TaskScheduler.class),
             executor);
 
+    CountDownLatch staleAttempt = observeTaskCompletion();
     asyncJobQueueRuntime.pollOnce();
-
-    assertThat(firstAttemptStarted.await(2, TimeUnit.SECONDS)).isTrue();
+    assertThat(staleAttempt.await(3, TimeUnit.SECONDS)).isTrue();
     waitForTransitionFailure("done", 1);
 
+    queueSettings.setLeaseDurationMs(10_000);
+    CountDownLatch reclaimedAttempt = observeTaskCompletion();
     asyncJobQueueRuntime.pollOnce();
-
-    waitForStatusCount(inMemoryAsyncJobStore, "assetlocalize", AsyncJobStatus.FAILED, 1);
+    assertThat(reclaimedAttempt.await(3, TimeUnit.SECONDS)).isTrue();
     AsyncJobRecord failedJob = inMemoryAsyncJobStore.getByIds(List.of(asyncJobId)).get(0);
     assertThat(handlerInvocations.get()).isEqualTo(1);
     assertThat(failedJob.status()).isEqualTo(AsyncJobStatus.FAILED);
