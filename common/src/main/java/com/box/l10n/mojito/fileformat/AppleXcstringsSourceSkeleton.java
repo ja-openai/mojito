@@ -1603,19 +1603,15 @@ final class AppleXcstringsSourceSkeleton {
       if (message.variants() == null || message.metadata() == null) {
         continue;
       }
-      JsonNode plural =
+      JsonNode variations =
           JSON.valueToTree(message.metadata().get("appleLocalizationSources"))
               .path(locale)
-              .path("variations")
-              .path("plural");
+              .path("variations");
+      JsonNode plural = variations.path("plural");
       if (plural.isObject()) {
         plural.fieldNames().forEachRemaining(result::add);
       }
-      JsonNode devices =
-          JSON.valueToTree(message.metadata().get("appleLocalizationSources"))
-              .path(locale)
-              .path("variations")
-              .path("device");
+      JsonNode devices = variations.path("device");
       if (devices.isObject()) {
         devices
             .elements()
