@@ -31,6 +31,7 @@ import { REPOSITORIES_QUERY_KEY } from '../../hooks/useRepositories';
 import { REVIEW_PROJECT_DETAIL_QUERY_KEY } from '../../hooks/useReviewProjectDetail';
 import { UserContext } from '../../hooks/useUser';
 import { userPreferencesQueryKey } from '../../hooks/useUserPreferences';
+import { findEnabledManualReviewButton } from '../../test/manualReviewButton';
 import { installProseMirrorDomMock } from '../../test/proseMirrorDom';
 import {
   type ReviewProjectMutationControls,
@@ -2368,7 +2369,7 @@ one {{Você tem {$count} arquivo.}}
           },
         },
       });
-      if (automaticDisabled) fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+      if (automaticDisabled) fireEvent.click(await findEnabledManualReviewButton());
       await waitFor(() => expect(requestAiReviewMock).toHaveBeenCalledTimes(1));
       const oldSignal = (requestAiReviewMock.mock.calls[0][1] as { signal: AbortSignal }).signal;
       expect(requestAiReviewMock.mock.calls[0][0]).toMatchObject({
@@ -2379,7 +2380,7 @@ one {{Você tem {$count} arquivo.}}
       expect(oldSignal.aborted).toBe(true);
       if (automaticDisabled) {
         expect(requestAiReviewMock).toHaveBeenCalledTimes(1);
-        fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+        fireEvent.click(await findEnabledManualReviewButton());
       }
       await screen.findByText('No issues found.');
       expect(requestAiReviewMock.mock.calls[1][0]).toMatchObject({
@@ -2458,8 +2459,7 @@ one {{Você tem {$count} arquivo.}}
       });
       await Promise.resolve();
     });
-    const review = await screen.findByRole('button', { name: 'Review' });
-    expect(review).toBeEnabled();
+    const review = await findEnabledManualReviewButton();
     expect(screen.getByRole('button', { name: 'Review speed: Balanced' })).toHaveAttribute(
       'aria-disabled',
       'false',
@@ -2558,8 +2558,7 @@ one {{Você tem {$count} arquivo.}}
   it('changes style with automatic review off without starting a review, then uses it for one-off Review', async () => {
     fetchUserPreferencesMock.mockResolvedValue({ ...preferences, aiReviewAutomaticDisabled: true });
     renderReviewProjectPageView();
-    const reviewButton = await screen.findByRole('button', { name: 'Review' });
-    await waitFor(() => expect(reviewButton).toBeEnabled());
+    const reviewButton = await findEnabledManualReviewButton();
     fireEvent.click(reviewButton);
     await screen.findByText('No issues found.');
     expect(requestAiReviewMock.mock.calls[0][0]).toMatchObject({
@@ -2583,7 +2582,7 @@ one {{Você tem {$count} arquivo.}}
     expect(screen.getByRole('checkbox', { name: 'Automatic review' })).not.toBeChecked();
     expect(screen.queryByText('No issues found.')).not.toBeInTheDocument();
     expect(requestAiReviewMock).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.click(await findEnabledManualReviewButton());
     await screen.findByText('No issues found.');
     expect(requestAiReviewMock.mock.calls[1][0]).toMatchObject({
       presetId: 'balanced',
@@ -3221,7 +3220,7 @@ one {{Você tem {$count} arquivo.}}
     fireEvent.click(screen.getByRole('button', { name: 'Review speed: Balanced' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Automatic review' }));
     await waitFor(() => expect(oldSignal.aborted).toBe(true));
-    expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled();
+    await findEnabledManualReviewButton();
     fireEvent.change(
       screen.getByPlaceholderText('Chat with AI: rephrase, adjust the tone, or ask a question…'),
       {
@@ -3519,7 +3518,7 @@ describe('Agent proposal review in Review Projects', () => {
         { ...user, role },
       );
 
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled());
+      await findEnabledManualReviewButton();
       const report = within(screen.getByRole('region', { name: 'Reported issue' }));
       expect(report.getByText('The target is still in English.')).toBeVisible();
       expect(report.getByRole('heading', { name: 'Original at review' })).toBeVisible();
@@ -3686,7 +3685,7 @@ describe('Agent proposal review in Review Projects', () => {
     expect(container.querySelector('.ai-chat-review__thread')).not.toHaveTextContent(
       'The target is still in English.',
     );
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled());
+    await findEnabledManualReviewButton();
     expect(screen.getByRole('button', { name: 'Use suggestion' })).toBeEnabled();
     expect(screen.getByRole('button', { name: /^Accept$/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /^Reset$/ })).toBeDisabled();
@@ -3762,8 +3761,7 @@ describe('Agent proposal review in Review Projects', () => {
     const { container } = renderAgentReview();
     expect(requestAiReviewMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Use suggestion' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.click(await findEnabledManualReviewButton());
     await waitFor(() => expect(requestAiReviewMock).toHaveBeenCalledTimes(1));
     expect(requestAiReviewMock.mock.calls[0][0]).toMatchObject({
       requestType: 'manual',

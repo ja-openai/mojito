@@ -11,6 +11,7 @@ import type * as ReviewFeedbackApi from '../../api/review-feedback';
 import type * as TextUnitsApi from '../../api/text-units';
 import type { ApiUserPreferences } from '../../api/userPreferences';
 import { userPreferencesQueryKey } from '../../hooks/useUserPreferences';
+import { findEnabledManualReviewButton } from '../../test/manualReviewButton';
 import { installProseMirrorDomMock } from '../../test/proseMirrorDom';
 import { buildWorkbenchDetailHash } from '../workbench/workbench-detail-link';
 import type { WorkbenchReturnState } from '../workbench/workbench-types';
@@ -1187,7 +1188,7 @@ describe('TextUnitDetailPage', () => {
     await waitFor(() => expect(editor).toHaveValue('Pagar {price} agora'));
     fireEvent.change(editor, { target: { value: 'Pagar {price} hoje' } });
     expect(requestAiReviewMock).not.toHaveBeenCalled();
-    const reviewButton = screen.getByRole('button', { name: 'Review' });
+    const reviewButton = await findEnabledManualReviewButton();
     expect(reviewButton.closest('form')).toContainElement(
       screen.getByPlaceholderText('Chat with AI: rephrase, adjust the tone, or ask a question…'),
     );
@@ -1300,8 +1301,7 @@ describe('TextUnitDetailPage', () => {
       ...preferences,
       aiReviewAutomaticDisabled: true,
     });
-    const reviewButton = await screen.findByRole('button', { name: 'Review' });
-    await waitFor(() => expect(reviewButton).toBeEnabled());
+    const reviewButton = await findEnabledManualReviewButton();
     fireEvent.click(reviewButton);
     await screen.findByText('No issues found.');
     expect(requestAiReviewMock.mock.calls[0][0]).toMatchObject({
@@ -1325,7 +1325,7 @@ describe('TextUnitDetailPage', () => {
     expect(screen.getByRole('checkbox', { name: 'Automatic review' })).not.toBeChecked();
     expect(screen.queryByText('No issues found.')).not.toBeInTheDocument();
     expect(requestAiReviewMock).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.click(await findEnabledManualReviewButton());
     await screen.findByText('No issues found.');
     expect(requestAiReviewMock.mock.calls[1][0]).toMatchObject({
       presetId: 'balanced',
@@ -1536,7 +1536,8 @@ describe('TextUnitDetailPage', () => {
       ...preferences,
       aiReviewAutomaticDisabled: true,
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+    const reviewButton = await findEnabledManualReviewButton();
+    fireEvent.click(reviewButton);
     await waitFor(() => expect(requestAiReviewMock).toHaveBeenCalledTimes(1));
     const oldSignal = (requestAiReviewMock.mock.calls[0][1] as { signal: AbortSignal }).signal;
     fireEvent.click(screen.getByRole('button', { name: 'Review speed: Balanced' }));
@@ -1561,7 +1562,7 @@ describe('TextUnitDetailPage', () => {
     expect(screen.queryByText('Old preset answer')).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Automatic review' })).not.toBeChecked();
     expect(requestAiReviewMock).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.click(await findEnabledManualReviewButton());
     await screen.findByText('No issues found.');
     expect(requestAiReviewMock).toHaveBeenCalledTimes(2);
     expect(requestAiReviewMock.mock.calls[1][0]).toMatchObject({
