@@ -43,7 +43,9 @@ final class JavaPropertiesSourceSkeleton {
       }
       int start =
           valueStart == logical.length()
-              ? line.end() == source.length() && oddTrailingSlash(logical, 0, logical.length())
+              ? line.end() == source.length()
+                      && JavaPropertiesParser.hasOddTrailingBackslashes(
+                          logical, 0, logical.length())
                   ? line.positions().get(logical.length() - 1)
                   : line.end()
               : line.positions().get(valueStart);
@@ -204,11 +206,9 @@ final class JavaPropertiesSourceSkeleton {
         logical.append(source.charAt(index));
         positions.add(index);
       }
-      int slashes = 0;
-      for (int index = logical.length() - 1; index >= 0 && logical.charAt(index) == '\\'; index--) {
-        slashes++;
-      }
-      continuing = end < source.length() && slashes % 2 == 1;
+      continuing =
+          end < source.length()
+              && JavaPropertiesParser.hasOddTrailingBackslashes(logical, 0, logical.length());
       if (continuing) {
         logical.setLength(logical.length() - 1);
         positions.remove(positions.size() - 1);
@@ -232,11 +232,7 @@ final class JavaPropertiesSourceSkeleton {
       if (source.charAt(index) != '\n' && source.charAt(index) != '\r') {
         continue;
       }
-      int slash = index - 1;
-      while (slash >= segment && source.charAt(slash) == '\\') {
-        slash--;
-      }
-      if ((index - slash - 1) % 2 == 0) {
+      if (!JavaPropertiesParser.hasOddTrailingBackslashes(source, segment, index)) {
         continue;
       }
       int delimiterStart = index - 1;
@@ -268,21 +264,14 @@ final class JavaPropertiesSourceSkeleton {
       while (next < translated.length() && whitespace(translated.charAt(next))) {
         next++;
       }
-      while (next < translated.length() && oddTrailingSlash(translated, position, next)) {
+      while (next < translated.length()
+          && JavaPropertiesParser.hasOddTrailingBackslashes(translated, position, next)) {
         next = translated.offsetByCodePoints(next, 1);
       }
       result.append(translated, position, next).append(continuation.source());
       position = next;
     }
     return result.append(translated, position, translated.length()).toString();
-  }
-
-  private static boolean oddTrailingSlash(String value, int start, int end) {
-    int count = 0;
-    while (--end >= start && value.charAt(end) == '\\') {
-      count++;
-    }
-    return count % 2 == 1;
   }
 
   private static String latin1(String value) {

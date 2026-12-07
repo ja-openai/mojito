@@ -86,6 +86,14 @@ final class JavaPropertiesParser {
     return valueStart;
   }
 
+  static boolean hasOddTrailingBackslashes(CharSequence value, int start, int end) {
+    int count = 0;
+    while (--end >= start && value.charAt(end) == '\\') {
+      count++;
+    }
+    return count % 2 == 1;
+  }
+
   private static List<String> logicalLines(String source) {
     List<String> result = new ArrayList<>();
     StringBuilder current = new StringBuilder();
@@ -108,11 +116,8 @@ final class JavaPropertiesParser {
       } else {
         current.append(natural);
       }
-      int slashes = 0;
-      for (int index = current.length() - 1; index >= 0 && current.charAt(index) == '\\'; index--) {
-        slashes++;
-      }
-      continuing = line + 1 < physical.size() && slashes % 2 == 1;
+      continuing =
+          line + 1 < physical.size() && hasOddTrailingBackslashes(current, 0, current.length());
       if (continuing) {
         current.setLength(current.length() - 1);
         continued = true;
