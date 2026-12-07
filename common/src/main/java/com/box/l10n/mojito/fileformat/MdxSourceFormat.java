@@ -34,6 +34,16 @@ final class MdxSourceFormat {
   static LocalizationSourceSkeleton extract(byte[] original) {
     SourceSkeletonEncoding encoding = SourceSkeletonEncoding.detect(original);
     MdxDocument document = MdxDocument.parse(original);
+    return new LocalizationSourceSkeleton(
+        1,
+        LocalizationFileFormat.MDX.id(),
+        encoding.name(),
+        document.source(),
+        slots(document, encoding));
+  }
+
+  private static List<LocalizationSourceSkeleton.LocalizationSourceSlot> slots(
+      MdxDocument document, SourceSkeletonEncoding encoding) {
     List<LocalizationSourceSkeleton.LocalizationSourceSlot> slots = new ArrayList<>();
     for (MdxDocument.Segment segment : document.segments()) {
       slots.add(
@@ -43,8 +53,7 @@ final class MdxSourceFormat {
               encoding.offset(document.source(), segment.start()),
               encoding.offset(document.source(), segment.end())));
     }
-    return new LocalizationSourceSkeleton(
-        1, LocalizationFileFormat.MDX.id(), encoding.name(), document.source(), slots);
+    return slots;
   }
 
   static byte[] render(LocalizationSourceSkeleton skeleton, Map<String, String> translations) {
@@ -54,11 +63,14 @@ final class MdxSourceFormat {
     }
     SourceSkeletonEncoding encoding = SourceSkeletonEncoding.named(skeleton.encoding());
     byte[] original = encoding.encode(skeleton.source());
-    if (!extract(original).slots().equals(skeleton.slots())) {
+    SourceSkeletonEncoding detectedEncoding = SourceSkeletonEncoding.detect(original);
+    MdxDocument document = MdxDocument.parse(original);
+    if (!slots(document, detectedEncoding).equals(skeleton.slots())) {
       throw invalidSkeleton("MDX source slots do not own their original text blocks");
     }
+    List<MdxDocument.Block> expected = document.blocks();
     Map<String, MdxDocument.Block> blocks = new LinkedHashMap<>();
-    for (MdxDocument.Block block : MdxDocument.parse(original).blocks()) {
+    for (MdxDocument.Block block : expected) {
       if (block.translatable()) {
         blocks.put(block.id(), block);
       }
@@ -88,7 +100,6 @@ final class MdxSourceFormat {
     }
     output.write(original, copied, original.length - copied);
     byte[] localized = output.toByteArray();
-    List<MdxDocument.Block> expected = MdxDocument.parse(original).blocks();
     List<MdxDocument.Block> actual = MdxDocument.parse(localized).blocks();
     if (actual.size() != expected.size()) {
       throw invalidSkeleton("Translation changes MDX document structure");
