@@ -206,6 +206,7 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
   useEffect(() => {
     navigationVersionRef.current += 1;
     nextAfterSaveRef.current = null;
+    setSourceChangeTextUnitId(null);
   }, [editorOwner, embedded?.navigationKey]);
 
   const [aiInput, setAiInput] = useState('');
@@ -1749,7 +1750,7 @@ export function TextUnitDetailPage({ embedded }: { embedded?: EmbeddedEditor } =
   return (
     <>
       {page}
-      {sourceChangeTextUnitId !== null && currentUser.role === 'ROLE_ADMIN' && (
+      {sourceChangeTextUnitId === tmTextUnitId && currentUser.role === 'ROLE_ADMIN' && (
         <SourceChangeBundleDialog
           key={`${currentUser.username}:${sourceChangeTextUnitId}`}
           tmTextUnitId={sourceChangeTextUnitId}

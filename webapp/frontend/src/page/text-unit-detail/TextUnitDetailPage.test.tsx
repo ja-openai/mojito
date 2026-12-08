@@ -2,7 +2,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, StrictMode } from 'react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Route,
+  RouterProvider,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as AiReviewApi from '../../api/ai-review';
@@ -18,6 +25,7 @@ import type { WorkbenchReturnState } from '../workbench/workbench-types';
 import { TextUnitDetailPage } from './TextUnitDetailPage';
 
 const searchTextUnitsMock = vi.hoisted(() => vi.fn());
+const fetchSourceTextUnitMock = vi.hoisted(() => vi.fn());
 const fetchTextUnitHistoryMock = vi.hoisted(() => vi.fn());
 const fetchAiTranslateTextUnitAttemptsMock = vi.hoisted(() => vi.fn());
 const fetchGitBlameWithUsagesMock = vi.hoisted(() => vi.fn());
@@ -65,6 +73,7 @@ vi.mock('../../api/text-units', async (importActual) => {
     fetchGitBlameWithUsages: fetchGitBlameWithUsagesMock,
     fetchTextUnitHistory: fetchTextUnitHistoryMock,
     searchTextUnits: searchTextUnitsMock,
+    fetchSourceTextUnit: fetchSourceTextUnitMock,
     saveTextUnit: saveTextUnitMock,
     checkTextUnitIntegrity: checkTextUnitIntegrityMock,
   };
@@ -308,6 +317,46 @@ describe('TextUnitDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Prepare source change' })).toBeEnabled();
     fireEvent.change(editor, { target: { value: 'Novo valor {price}' } });
     expect(screen.getByRole('button', { name: 'Prepare source change' })).toBeDisabled();
+  });
+
+  it('closes source change preparation when navigating to another unit and back', async () => {
+    currentUserRole.role = 'ROLE_ADMIN';
+    editorPreference.enabled = false;
+    fetchSourceTextUnitMock.mockImplementation((id: number) =>
+      Promise.resolve({
+        tmTextUnitId: id,
+        name: `item.${id}`,
+        source: `Source ${id}`,
+        targetLocale: 'en',
+        assetId: 1,
+        assetPath: 'items.json',
+        repositoryName: 'web',
+        used: true,
+      }),
+    );
+    const router = createMemoryRouter(
+      [{ path: '/text-units/:tmTextUnitId', element: <TextUnitDetailPage /> }],
+      { initialEntries: ['/text-units/3'] },
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByDisplayValue('Source 3');
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare source change' }));
+    expect(await screen.findByRole('textbox', { name: 'Replacement source' })).toHaveValue(
+      'Source 3',
+    );
+
+    await act(() => router.navigate('/text-units/4'));
+    await screen.findByDisplayValue('Source 4');
+    expect(screen.queryByRole('dialog', { name: 'Prepare source change' })).not.toBeInTheDocument();
+
+    await act(() => router.navigate(-1));
+    await screen.findByDisplayValue('Source 3');
+    expect(screen.queryByRole('dialog', { name: 'Prepare source change' })).not.toBeInTheDocument();
   });
 
   it('edits compactly, keeps drafts through details and Escape, and focuses without scrolling', async () => {
