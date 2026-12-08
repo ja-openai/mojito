@@ -1129,8 +1129,16 @@ final class AppleXcstringsSourceSkeleton {
     if (!source.isTextual()) {
       throw invalid("INVALID_SKELETON", "Missing target-owned Xcode substitution root");
     }
+    String restored =
+        restoreSubstitutionMarkers(
+            translated, source.asText(), message, "Xcode target substitution");
+    return AppleXcstringsWriter.restore(restored, message);
+  }
+
+  private static String restoreSubstitutionMarkers(
+      String translated, String original, LocalizationMessage message, String markerDescription) {
     Map<String, ArrayDeque<String>> owned = new HashMap<>();
-    Matcher nativeMarkers = SUBSTITUTION.matcher(source.asText());
+    Matcher nativeMarkers = SUBSTITUTION.matcher(original);
     while (nativeMarkers.find()) {
       owned
           .computeIfAbsent(nativeMarkers.group(1), ignored -> new ArrayDeque<>())
@@ -1143,16 +1151,16 @@ final class AppleXcstringsSourceSkeleton {
       if (sourceSubstitutions(message).containsKey(selector)) {
         ArrayDeque<String> markers = owned.get(selector);
         if (markers == null || markers.isEmpty()) {
-          throw invalid("INVALID_SKELETON_SUBSTITUTION", "Duplicated Xcode target substitution");
+          throw invalid("INVALID_SKELETON_SUBSTITUTION", "Duplicated " + markerDescription);
         }
         arguments.appendReplacement(restored, Matcher.quoteReplacement(markers.removeFirst()));
       }
     }
     arguments.appendTail(restored);
     if (owned.values().stream().anyMatch(markers -> !markers.isEmpty())) {
-      throw invalid("INVALID_SKELETON_SUBSTITUTION", "Missing Xcode target substitution");
+      throw invalid("INVALID_SKELETON_SUBSTITUTION", "Missing " + markerDescription);
     }
-    return AppleXcstringsWriter.restore(restored.toString(), message);
+    return restored.toString();
   }
 
   private static String restoreTargetSubstitutionCategory(
@@ -1797,32 +1805,10 @@ final class AppleXcstringsSourceSkeleton {
       source = source.path("variations").path("device").path(device);
     }
     String original = source.path("stringUnit").path("value").asText();
-    Map<String, ArrayDeque<String>> owned = new HashMap<>();
-    Matcher nativeMarkers = SUBSTITUTION.matcher(original);
-    while (nativeMarkers.find()) {
-      owned
-          .computeIfAbsent(nativeMarkers.group(1), ignored -> new ArrayDeque<>())
-          .add(nativeMarkers.group());
-    }
-
-    Matcher arguments = ARGUMENT.matcher(translated);
-    StringBuffer restored = new StringBuffer();
-    while (arguments.find()) {
-      String selector = arguments.group(1);
-      if (sourceSubstitutions(message).containsKey(selector)) {
-        ArrayDeque<String> markers = owned.get(selector);
-        if (markers == null || markers.isEmpty()) {
-          throw invalid("INVALID_SKELETON_SUBSTITUTION", "Duplicated Xcode substitution marker");
-        }
-        arguments.appendReplacement(restored, Matcher.quoteReplacement(markers.removeFirst()));
-      }
-    }
-    arguments.appendTail(restored);
-    if (owned.values().stream().anyMatch(markers -> !markers.isEmpty())) {
-      throw invalid("INVALID_SKELETON_SUBSTITUTION", "Missing Xcode substitution marker");
-    }
+    String restored =
+        restoreSubstitutionMarkers(translated, original, message, "Xcode substitution marker");
     if (deviceOverride == null) {
-      return AppleXcstringsWriter.restore(restored.toString(), message);
+      return AppleXcstringsWriter.restore(restored, message);
     }
     List<LocalizationPlaceholder> placeholders = PlaceholderNormalizer.placeholders();
     AppleXcstringsParser.normalizeSource(
@@ -1838,7 +1824,7 @@ final class AppleXcstringsSourceSkeleton {
     }
     LocalizationMessage scoped =
         LocalizationMessage.of(normalized, null, null, placeholders, metadata);
-    return AppleXcstringsWriter.restore(restored.toString(), scoped);
+    return AppleXcstringsWriter.restore(restored, scoped);
   }
 
   private static final class JsonMemberScanner {
