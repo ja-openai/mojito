@@ -132,7 +132,10 @@ public class SimpleFileEditorCommand extends Command {
         .forEach(
             inputPath -> {
               consoleWriter.a(" - Indent: ").fg(Ansi.Color.MAGENTA).a(inputPath.toString()).print();
-              String jsonStr = Files.lines(inputPath).collect(Collectors.joining());
+              String jsonStr;
+              try (Stream<String> lines = Files.lines(inputPath)) {
+                jsonStr = lines.collect(Collectors.joining());
+              }
               String modifiedContent = JsonIndenter.indent(jsonStr);
               writeOutputFile(inputPath, modifiedContent);
             });
@@ -152,10 +155,11 @@ public class SimpleFileEditorCommand extends Command {
                   .fg(Ansi.Color.MAGENTA)
                   .a(inputPath.toString())
                   .print();
-              String modifiedContent =
-                  Files.lines(inputPath)
-                      .filter(line -> !line.startsWith("#:"))
-                      .collect(Collectors.joining("\n"));
+              String modifiedContent;
+              try (Stream<String> lines = Files.lines(inputPath)) {
+                modifiedContent =
+                    lines.filter(line -> !line.startsWith("#:")).collect(Collectors.joining("\n"));
+              }
               writeOutputFile(inputPath, modifiedContent);
             });
   }
