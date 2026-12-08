@@ -29,71 +29,15 @@ public interface AiTranslateTextUnitAttemptRepository
       Long pollableTaskId, Collection<String> requestGroupIds);
 
   @Query(
-      """
-      select new com.box.l10n.mojito.service.oaitranslate.AiTranslateTextUnitAttemptLineageRow(
-        attempt.id,
-        attempt.createdDate,
-        attempt.lastModifiedDate,
-        tmTextUnit.id,
-        tmTextUnit.name,
-        tmTextUnitVariant.id,
-        locale.bcp47Tag,
-        repository.id,
-        repository.name,
-        pollableTask.id,
-        aiTranslateRun.id,
-        attempt.requestGroupId,
-        attempt.translateType,
-        attempt.model,
-        attempt.status,
-        attempt.completionId,
-        attempt.requestPayloadBlobName,
-        attempt.responsePayloadBlobName,
-        attempt.errorMessage
-      )
-      from AiTranslateTextUnitAttempt attempt
-      join attempt.tmTextUnit tmTextUnit
-      join tmTextUnit.asset asset
-      join asset.repository repository
-      join attempt.locale locale
-      join attempt.pollableTask pollableTask
-      left join attempt.aiTranslateRun aiTranslateRun
-      left join attempt.tmTextUnitVariant tmTextUnitVariant
+      AiTranslateTextUnitAttemptLineageRow.SELECT_FROM
+          + """
       order by attempt.createdDate desc, attempt.id desc
       """)
   List<AiTranslateTextUnitAttemptLineageRow> findRecentLineageRows(Pageable pageable);
 
   @Query(
-      """
-      select new com.box.l10n.mojito.service.oaitranslate.AiTranslateTextUnitAttemptLineageRow(
-        attempt.id,
-        attempt.createdDate,
-        attempt.lastModifiedDate,
-        tmTextUnit.id,
-        tmTextUnit.name,
-        tmTextUnitVariant.id,
-        locale.bcp47Tag,
-        repository.id,
-        repository.name,
-        pollableTask.id,
-        aiTranslateRun.id,
-        attempt.requestGroupId,
-        attempt.translateType,
-        attempt.model,
-        attempt.status,
-        attempt.completionId,
-        attempt.requestPayloadBlobName,
-        attempt.responsePayloadBlobName,
-        attempt.errorMessage
-      )
-      from AiTranslateTextUnitAttempt attempt
-      join attempt.tmTextUnit tmTextUnit
-      join tmTextUnit.asset asset
-      join asset.repository repository
-      join attempt.locale locale
-      join attempt.pollableTask pollableTask
-      left join attempt.aiTranslateRun aiTranslateRun
-      left join attempt.tmTextUnitVariant tmTextUnitVariant
+      AiTranslateTextUnitAttemptLineageRow.SELECT_FROM
+          + """
       where repository.id in :repositoryIds
       order by attempt.createdDate desc, attempt.id desc
       """)
@@ -101,36 +45,8 @@ public interface AiTranslateTextUnitAttemptRepository
       @Param("repositoryIds") List<Long> repositoryIds, Pageable pageable);
 
   @Query(
-      """
-      select new com.box.l10n.mojito.service.oaitranslate.AiTranslateTextUnitAttemptLineageRow(
-        attempt.id,
-        attempt.createdDate,
-        attempt.lastModifiedDate,
-        tmTextUnit.id,
-        tmTextUnit.name,
-        tmTextUnitVariant.id,
-        locale.bcp47Tag,
-        repository.id,
-        repository.name,
-        pollableTask.id,
-        aiTranslateRun.id,
-        attempt.requestGroupId,
-        attempt.translateType,
-        attempt.model,
-        attempt.status,
-        attempt.completionId,
-        attempt.requestPayloadBlobName,
-        attempt.responsePayloadBlobName,
-        attempt.errorMessage
-      )
-      from AiTranslateTextUnitAttempt attempt
-      join attempt.tmTextUnit tmTextUnit
-      join tmTextUnit.asset asset
-      join asset.repository repository
-      join attempt.locale locale
-      join attempt.pollableTask pollableTask
-      left join attempt.aiTranslateRun aiTranslateRun
-      left join attempt.tmTextUnitVariant tmTextUnitVariant
+      AiTranslateTextUnitAttemptLineageRow.SELECT_FROM
+          + """
       where pollableTask.id in :pollableTaskIds
       order by attempt.createdDate desc, attempt.id desc
       """)
