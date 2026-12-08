@@ -168,11 +168,8 @@ final class HtmlSourceFormat {
       cursor = placeholder.end();
     }
     parts.add(escapeText(translation.substring(cursor)));
-    for (int index = 0; index < entry.tags().size(); index++) {
-      String expected = "<br id='p" + (index + 1) + "'/>";
-      if (!translation.contains(expected)) {
-        throw invalidMarkup("HTML translation removed an owned inline image code");
-      }
+    if (seen.size() != entry.tags().size()) {
+      throw invalidMarkup("HTML translation removed an owned inline image code");
     }
     return String.join("", parts);
   }
