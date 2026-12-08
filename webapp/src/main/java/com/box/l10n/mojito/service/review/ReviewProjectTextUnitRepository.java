@@ -53,60 +53,8 @@ public interface ReviewProjectTextUnitRepository
   Optional<ReviewProjectTextUnit> findGuardedCorrectionIdentityForUpdateById(@Param("id") Long id);
 
   @Query(
-      """
-      select new com.box.l10n.mojito.service.review.ReviewProjectTextUnitDetail(
-        rptu.id,
-        ttu.id,
-        ttu.name,
-        ttu.content,
-        ttu.comment,
-        ttu.createdDate,
-        ttu.wordCount,
-        asset.path,
-        repo.id,
-        repo.name,
-        ttuv.id,
-        ttuv.content,
-        ttuv.status,
-        ttuv.includedInLocalizedFile,
-        ttuv.comment,
-        currentTtuv.id,
-        currentTtuv.content,
-        currentTtuv.status,
-        currentTtuv.includedInLocalizedFile,
-        currentTtuv.comment,
-        decisionTtuv.id,
-        decisionTtuv.content,
-        decisionTtuv.status,
-        decisionTtuv.includedInLocalizedFile,
-        decisionTtuv.comment,
-        rptud.reviewedVariant.id,
-        rptud.notes,
-        rptud.decisionState,
-        rptud.lastModifiedDate,
-        decisionModifiedBy.username,
-        termIndexCandidate.id,
-        targetGlossary.id,
-        targetGlossary.name,
-        rptud.id,
-        rptud.version
-      )
-      from ReviewProjectTextUnit rptu
-      join rptu.reviewProject rp
-      join rptu.tmTextUnit ttu
-      join ttu.asset asset
-      join asset.repository repo
-      left join rptu.termIndexCandidate termIndexCandidate
-      left join rptu.targetGlossary targetGlossary
-      left join rptu.tmTextUnitVariant ttuv
-      left join TMTextUnitCurrentVariant ttucv
-        on ttucv.tmTextUnit = ttu
-       and ttucv.locale = rp.locale
-      left join ttucv.tmTextUnitVariant currentTtuv
-      left join ReviewProjectTextUnitDecision rptud
-        on rptud.reviewProjectTextUnit = rptu
-      left join rptud.lastModifiedByUser decisionModifiedBy
-      left join rptud.decisionVariant decisionTtuv
+      ReviewProjectTextUnitDetail.SELECT_FROM
+          + """
       where rp.id = :reviewProjectId
       order by rptu.id
       """)
@@ -114,60 +62,8 @@ public interface ReviewProjectTextUnitRepository
       @Param("reviewProjectId") Long reviewProjectId);
 
   @Query(
-      """
-      select new com.box.l10n.mojito.service.review.ReviewProjectTextUnitDetail(
-        rptu.id,
-        ttu.id,
-        ttu.name,
-        ttu.content,
-        ttu.comment,
-        ttu.createdDate,
-        ttu.wordCount,
-        asset.path,
-        repo.id,
-        repo.name,
-        ttuv.id,
-        ttuv.content,
-        ttuv.status,
-        ttuv.includedInLocalizedFile,
-        ttuv.comment,
-        currentTtuv.id,
-        currentTtuv.content,
-        currentTtuv.status,
-        currentTtuv.includedInLocalizedFile,
-        currentTtuv.comment,
-        decisionTtuv.id,
-        decisionTtuv.content,
-        decisionTtuv.status,
-        decisionTtuv.includedInLocalizedFile,
-        decisionTtuv.comment,
-        rptud.reviewedVariant.id,
-        rptud.notes,
-        rptud.decisionState,
-        rptud.lastModifiedDate,
-        decisionModifiedBy.username,
-        termIndexCandidate.id,
-        targetGlossary.id,
-        targetGlossary.name,
-        rptud.id,
-        rptud.version
-      )
-      from ReviewProjectTextUnit rptu
-      join rptu.reviewProject rp
-      join rptu.tmTextUnit ttu
-      join ttu.asset asset
-      join asset.repository repo
-      left join rptu.termIndexCandidate termIndexCandidate
-      left join rptu.targetGlossary targetGlossary
-      left join rptu.tmTextUnitVariant ttuv
-      left join TMTextUnitCurrentVariant ttucv
-        on ttucv.tmTextUnit = ttu
-       and ttucv.locale = rp.locale
-      left join ttucv.tmTextUnitVariant currentTtuv
-      left join ReviewProjectTextUnitDecision rptud
-        on rptud.reviewProjectTextUnit = rptu
-      left join rptud.lastModifiedByUser decisionModifiedBy
-      left join rptud.decisionVariant decisionTtuv
+      ReviewProjectTextUnitDetail.SELECT_FROM
+          + """
       where rptu.id = :reviewProjectTextUnitId
       """)
   Optional<ReviewProjectTextUnitDetail> findDetailByReviewProjectTextUnitId(
