@@ -107,7 +107,7 @@ class BabelIntegrationTest(unittest.TestCase):
                     self.assertEqual([], actual.errors)
                     checked += 1
 
-        self.assertEqual(47, checked)
+        self.assertEqual(48, checked)
 
     @unittest.skipIf(not BABEL_AVAILABLE, "Babel is not installed")
     def test_babel_registry_preserves_source_values_across_function_chains(
