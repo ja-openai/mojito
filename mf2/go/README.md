@@ -43,6 +43,46 @@ go test -run '^$' -bench BenchmarkFormatSharedFixtures -benchtime 100000x -count
 go test -run '^$' -bench BenchmarkParseSharedFixtures -benchtime 100000x -count=1
 ```
 
+## Packed resource bundles
+
+`OpenPackedCatalog` opens an immutable [MF2001 bundle](../conformance/packed/README.md).
+It also reads legacy RB001 files. The header identifies the version regardless of extension.
+Unix uses a read-only memory mapping. Other platforms read the file into a byte
+slice. Use `catalog.Source(locale, id)` to retrieve the exact source without parsing.
+
+```go
+catalog, err := mf2.OpenPackedCatalog("catalog.mf2rb")
+if err != nil {
+    return err
+}
+defer catalog.Close()
+runtime, err := mf2.NewCatalogRuntime(catalog, 256)
+if err != nil {
+    return err
+}
+result, err := runtime.Format("fr", "greeting", map[string]any{"name": "Ada"}, mf2.Options{})
+if err != nil {
+    return err
+}
+fmt.Println(result.Value) // Bonjour Ada !
+```
+
+`Source`, `Message`, `Format` and `FormatToParts` use exact locale and ID matches.
+`ErrMessageNotFound` allows the caller to try another locale. An empty string
+is a hit. Formatting uses the matched locale and preserves the other options.
+Lookup and parse errors are returned separately from formatting diagnostics.
+
+Each `NewCatalogRuntime(catalog)` owns a separate LRU of up to 1,024 parsed
+messages by default. Pass zero to disable caching. Multiple runtimes can share
+one catalog. Concurrent calls within a runtime reuse models for identical byte
+ranges and supply fresh arguments on each render. `runtime.Message(locale, id)`
+returns a caller-owned model that can be modified safely.
+
+Publish a new file for updates and close the previous snapshot once its callers
+finish. Closing a catalog makes all later lookups return `os.ErrClosed`, including
+hits in any attached runtime. Modifying or truncating a mapped file can crash
+the process.
+
 ## Runtime bounds and model ownership
 
 Portable numeric fraction options accept integers from 0 through 1000. A minimum

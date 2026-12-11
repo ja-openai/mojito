@@ -19,6 +19,8 @@ The crate mirrors the intended production boundary:
 - `parser`: source-to-model parser for the supported MF2 slice
 - `model`: official Unicode MF2 Interchange Data Model structs
 - `formatter`: parser-free model formatter and selector matching
+- `PackedCatalog`: exact source lookup over borrowed bytes
+- `CatalogRuntime`: lazy parsing, optional caching, and formatting
 - `diagnostic`: stable parser diagnostic type and codes
 
 Generated CLDR plural rules and string-only locale lookup helpers are formatter
@@ -91,7 +93,40 @@ let arguments = mojito_mf2::Arguments::new()
 let result = mojito_mf2::format_message_with_options(&model, &arguments, &options)?;
 ```
 
-Supported now:
+### Packed resource bundles
+
+Pass a slice of your application's read-only memory map to `PackedCatalog::open`.
+The reader borrows this immutable snapshot and the key and locale strings in it.
+Keep the mapping alive and never overwrite the mapped file. Open a new snapshot
+when translations change.
+
+```rust
+use mojito_mf2::{CatalogRuntime, PackedCatalog};
+
+let catalog = PackedCatalog::open(&mapping[..])?;
+let pattern = catalog.source("fr", "greeting")?;
+let runtime = CatalogRuntime::new(&catalog);
+let result = runtime.format("fr", "greeting", [("name", "Jean")])?;
+```
+
+`source`, `format` and `format_to_parts` return `Ok(None)` for an exact miss.
+The caller decides fallback. For custom functions or recovery handlers, use
+`format_with_options(id, arguments, &options)` or `format_to_parts_with_options`.
+The options locale selects the message and its formatting rules.
+
+The [packed bundle reader](../../conformance/packed/README.md) recognizes
+`.mf2rb` files with the eight-byte header `MF2001\0\0` and legacy `.i18n` files
+with `RB001\0\0\0`. Other headers are rejected. The reader checks the index at
+open and the selected payload on demand.
+
+Each runtime has an independent LRU
+of up to 1,024 successfully parsed models keyed by byte range. Two runtimes can
+borrow one reader with different capacities. Pass
+`CatalogRuntime::with_capacity(&catalog, 0)` to disable caching. A call to
+`runtime.message(locale, id)` returns a shared `Arc<MessageModel>` that stays
+valid after eviction. Arguments and formatting options apply to each call.
+
+### Supported now
 
 - literal text
 - escaped `\{`, `\}`, and `\\`

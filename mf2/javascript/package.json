@@ -34,6 +34,11 @@
       "import": "./src/parser.js",
       "default": "./src/parser.js"
     },
+    "./packed": {
+      "types": "./src/packed.d.ts",
+      "import": "./src/packed.js",
+      "default": "./src/packed.js"
+    },
     "./portable": {
       "types": "./src/portable_functions.d.ts",
       "import": "./src/portable_functions.js",

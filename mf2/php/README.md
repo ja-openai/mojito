@@ -16,12 +16,41 @@ but Composer autoloading is the package boundary for consumers.
 The stable public API uses package functions and PHP class names that match the
 other runtimes: `parse_to_model`, `format_message`,
 `format_message_to_parts`, `FunctionRegistry::defaults()`,
-`FunctionRegistry::portable()`, and `MF2Error`.
+`FunctionRegistry::portable()`, `PackedCatalog`, `CatalogRuntime`, and `MF2Error`.
 `format_message` returns `value`, `errors`, `ok`, and `hasErrors`;
 `format_message_to_parts` returns `parts`, `errors`, `ok`, and `hasErrors`.
 Formatting uses Unicode MF2 visible fallback values by default. The options
 array accepts `onMissingArgument` and `onFormatError` callables to replace local
 recoverable values.
+
+## Packed resource bundles
+
+`PackedCatalog::open` reads the index of a seekable [MF2001 bundle](../conformance/packed/README.md)
+and reads sources on demand. It also accepts legacy RB001 files.
+`source` looks up the exact locale and ID. Keep
+the file immutable and open a new catalog for each release.
+
+```php
+use Mojito\MessageFormat2\CatalogRuntime;
+use Mojito\MessageFormat2\PackedCatalog;
+
+$catalog = PackedCatalog::open('catalog.mf2rb');
+try {
+    $source = $catalog->source('en', 'greeting');
+    $runtime = new CatalogRuntime($catalog, cacheCapacity: 256);
+    $result = $runtime->format('en', 'greeting', ['name' => 'Ada']);
+    $parts = $runtime->formatToParts('en', 'greeting', ['name' => 'Ada']);
+} finally {
+    $catalog->close();
+}
+```
+
+Each runtime owns a separate LRU of up to 1,024 parsed models by default. Set
+`cacheCapacity: 0` to skip caching. `message` returns the parsed model. Missing
+entries return `null`. Invalid MF2 raises `MF2Error` when parsed. Closing the
+catalog ends access through all its runtimes.
+
+## Function registries
 
 `FunctionRegistry::defaults()` is the normal PHP app registry and currently
 matches `FunctionRegistry::portable()`: dependency-free handlers for `:string`,

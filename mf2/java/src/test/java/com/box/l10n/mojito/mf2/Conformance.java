@@ -15,6 +15,7 @@ public final class Conformance {
 
     static int run(String[] args) throws Exception {
         RuntimeRegressionTests.run();
+        PackedCatalogTests.run();
         Path fixtureDir = args.length > 0
                 ? Path.of(args[0])
                 : Path.of("../conformance/fixtures/source-to-model");

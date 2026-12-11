@@ -22,6 +22,7 @@ from .model import (
     MF2Variant,
     MF2VariantKey,
 )
+from .packed import CatalogRuntime, PackedCatalog
 from .parser import MF2ParseDiagnostic, ParseResult, parse_to_model
 
 __all__ = [
@@ -29,6 +30,7 @@ __all__ = [
     "FunctionMatch",
     "FunctionRegistry",
     "FunctionSource",
+    "CatalogRuntime",
     "FormatResult",
     "PartsResult",
     "MF2RecoveryContext",
@@ -45,6 +47,7 @@ __all__ = [
     "MF2ParseDiagnostic",
     "MF2Pattern",
     "MF2PatternPart",
+    "PackedCatalog",
     "ParseResult",
     "MF2Variant",
     "MF2VariantKey",

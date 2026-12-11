@@ -16,6 +16,9 @@ do {
     try runRuntimeRegressionChecks()
     try runBenchmarkRegressionChecks()
     let fixtureDirectory = try resolveFixtureDirectory(arguments: arguments)
+    try runPackedCatalogChecks(
+        fixtureDirectory.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("packed"))
     var checkedSourceCases = 0
     var checkedCases = 0
     var checkedPartsCases = 0

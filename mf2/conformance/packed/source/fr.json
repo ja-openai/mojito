@@ -1,0 +1,6 @@
+{
+  "greeting": "Bonjour {$name} !",
+  "save": "Enregistrer",
+  "count": ".input {$n :number}\n.match $n\none {{one}}\n* {{other}}",
+  "共有": "𐐷 café 😀"
+}

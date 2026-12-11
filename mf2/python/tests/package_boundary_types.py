@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import assert_type
 
 from mojito_mf2 import (
+    CatalogRuntime,
     FormatResult,
     FunctionCall,
     FunctionRegistry,
@@ -11,6 +12,7 @@ from mojito_mf2 import (
     MF2FunctionAnnotation,
     MF2MessageModel,
     MF2RecoveryContext,
+    PackedCatalog,
     PartsResult,
     format_message,
     format_message_to_parts,
@@ -32,6 +34,14 @@ assert_type(formatted.value, str)
 parts_result = format_message_to_parts(parsed.model, arguments)
 assert_type(parts_result, PartsResult)
 assert_type(parts_result.parts, list[MF2FormattedPart])
+
+
+def check_catalog(catalog: PackedCatalog) -> None:
+    assert_type(catalog.source("en", "welcome"), str | None)
+    runtime = CatalogRuntime(catalog, cache_capacity=0)
+    assert_type(runtime.message("en", "welcome"), MF2MessageModel | None)
+    assert_type(runtime.format("en", "welcome", arguments), FormatResult | None)
+    assert_type(runtime.format_to_parts("en", "welcome", arguments), PartsResult | None)
 
 
 def recover(context: MF2RecoveryContext) -> str | None:

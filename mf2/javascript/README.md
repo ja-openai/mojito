@@ -40,6 +40,7 @@ Browser-sensitive consumers can use explicit subpath imports:
 
 - `@mojito-mf2/core/parser`: parser only
 - `@mojito-mf2/core/formatter`: formatter only, no parser import
+- `@mojito-mf2/core/packed`: immutable resource bundle reader and MF2 runtime
 - `@mojito-mf2/core/portable`: dependency-free portable registry factory
 - `@mojito-mf2/core/intl`: `Intl`-backed registry factory for locale-pretty
   number, percent, integer, currency, date, time, datetime, and relative time
@@ -128,6 +129,34 @@ Edit the caller's catalog between format calls to change behavior; do not mutate
 callback metadata. Numeric/source-option caches use weak, per-call ownership and
 exclude variable-dependent histories. See `../spec/runtime-limits.md` for limits,
 direction handling and the remaining application-level budgets.
+
+## Packed resource bundles
+
+```js
+import { CatalogRuntime, openPackedCatalog } from "@mojito-mf2/core/packed";
+
+const response = await fetch("/catalog.mf2rb");
+const catalog = openPackedCatalog(new Uint8Array(await response.arrayBuffer()));
+const source = catalog.source("en", "greeting"); // "Hello {$name}!"
+const runtime = new CatalogRuntime(catalog);
+runtime.format("en", "greeting", { name: "Ada" })?.value; // "Hello Ada!"
+```
+
+`openPackedCatalog(bytes)` and `new PackedCatalog(bytes)` both open a read-only
+[MF2001](../conformance/packed/README.md) reader. It also accepts legacy
+`RB001` catalogs and rejects unknown versions. The reader borrows the supplied
+`Uint8Array` or Node `Buffer` directly and decodes only the indexes at open.
+Keep the bytes immutable and open a new catalog for each update.
+
+The reader's `source` returns the original pattern. Each `CatalogRuntime` parses
+messages on demand. `message` returns the frozen model. `format` and `formatToParts`
+use the requested locale and accept arguments and formatting options per call.
+All four methods return `undefined` for a missing locale or ID. Parsing an
+invalid pattern throws `MF2Error`.
+
+Reuse a runtime to cache up to 1,024 parsed messages by payload range. Runtimes
+sharing a reader have independent LRUs. Pass the capacity as the second argument
+to `new CatalogRuntime(catalog, capacity)`. Zero disables caching.
 
 ## React integration
 

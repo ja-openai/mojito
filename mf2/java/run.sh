@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
+caller_dir="$PWD"
 cd "$(dirname "$0")"
 
 build() {
@@ -21,6 +22,12 @@ fi
 command="${1:-conformance}"
 tool_classpath="target/test-classes:target/classes"
 case "$command" in
+  pack)
+    classpath="$PWD/target/test-classes:$PWD/target/classes"
+    cd "$caller_dir"
+    shift
+    java -cp "$classpath" com.box.l10n.mojito.mf2.PackCatalog "$@"
+    ;;
   official-bridge)
     java -cp "$tool_classpath" com.box.l10n.mojito.mf2.OfficialBridge
     ;;

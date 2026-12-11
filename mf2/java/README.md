@@ -119,6 +119,57 @@ sh run.sh datetime-demo
 sh run.sh bench ../conformance/fixtures/source-to-model 100000 10000
 ```
 
+## Packed resource bundles
+
+Use the [Java writer](src/main/java/com/box/l10n/mojito/mf2/Mf2CatalogPacker.java)
+once per locale for independent downloads. The same layout supports several
+locales in one file if you pass a larger map.
+
+```java
+Path file = Path.of("fr-v1.mf2rb");
+Mf2CatalogPacker.write(file, Map.of("fr", Map.of("welcome", "Bonjour {$name} !")));
+```
+
+Open [Mf2PackedCatalog](src/main/java/com/box/l10n/mojito/mf2/Mf2PackedCatalog.java)
+once for source lookup. Reuse an [Mf2CatalogRuntime](src/main/java/com/box/l10n/mojito/mf2/Mf2CatalogRuntime.java)
+across requests for formatting.
+
+```java
+var catalog = Mf2PackedCatalog.open(file);
+String source = catalog.source("fr", "welcome");
+var runtime = new Mf2CatalogRuntime(catalog);
+var result = runtime.format("fr", "welcome", Map.of("name", "Jean"));
+if (result != null) {
+    System.out.println(result.value()); // Bonjour Jean !
+}
+```
+
+- `catalog.source(locale, id)` returns the original text. `runtime.message(locale, id)` returns the
+  immutable parsed model. `format` and `formatToParts` use fresh arguments per call.
+  The overloads taking `(id, arguments, options)` use `options.locale()` for both
+  lookup and formatting.
+- All four return `null` on an exact miss. Applications choose any fallback locale.
+  Empty translations are present. Invalid MF2 raises `Mf2Exception` on first use.
+  Formatting diagnostics remain on the result.
+- The reader maps an immutable [MF2001](../conformance/packed/README.md) file
+  read-only. Each runtime has an independent LRU of 1,024 parsed models. Use
+  `new Mf2CatalogRuntime(catalog, capacity)` to adjust the limit. Zero disables caching.
+  Hits avoid UTF-8 decoding and parsing. Concurrent misses may parse in parallel.
+- Publish a fresh file and swap the runtime after validation. Keep the
+  old file intact for active readers. The JVM reclaims unused mappings.
+
+To pack JSON from the repository root, use an input directory containing files like
+`en.json` and `fr.json`. Values may be strings or objects with a string
+`defaultMessage`. The local command uses the Java tooling classpath. The runtime
+does not require a JSON library.
+
+```sh
+sh mf2/java/run.sh pack path/to/locales messages-v1.mf2rb
+```
+
+The writer requires a new destination. It preserves the supplied text, so validate
+the MF2 patterns before publishing. It does not convert other message syntaxes.
+
 ## Runtime bounds and model ownership
 
 Portable numeric fraction options accept integers from 0 through 1000. A minimum

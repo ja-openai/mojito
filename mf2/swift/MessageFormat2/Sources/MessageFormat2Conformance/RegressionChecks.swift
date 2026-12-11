@@ -233,3 +233,95 @@ private func checkThrows<T>(_ value: @autoclosure () throws -> T, verify: ((Erro
     }
     throw RegressionFailure.failed("Expected an error")
 }
+
+func runPackedCatalogChecks(_ directory: URL) throws {
+    let url = directory.appendingPathComponent("catalog.mf2rb")
+    let legacy = try MF2PackedCatalog(contentsOf: directory.appendingPathComponent("catalog.i18n"))
+    try checkEqual(try legacy.source(locale: "fr", id: "save"), "Enregistrer")
+
+    let catalog = try MF2PackedCatalog(contentsOf: url)
+    let runtime = try MF2CatalogRuntime(catalog, cacheCapacity: 2)
+    let other = try MF2CatalogRuntime(catalog)
+    try checkEqual(try catalog.source(locale: "fr", id: "共有"), "𐐷 café 😀")
+    try checkEqual(try catalog.source(locale: "en", id: "café"), "☕")
+    try checkEqual(try catalog.source(locale: "en", id: "cafe\u{301}"), nil)
+    try checkEqual(try catalog.source(locale: "en", id: "empty"), "")
+    try checkEqual(try catalog.source(locale: "EN", id: "plain"), nil)
+    try checkEqual(try runtime.format(locale: "fr", id: "plain"), nil)
+    try checkEqual(try runtime.formatToParts(locale: "en", id: "missing"), nil)
+    try checkEqual(try catalog.source(locale: "en", id: "bad"), "Hello {")
+    try checkThrows(try runtime.format(locale: "en", id: "bad"))
+    try check(try !runtime.isCached(locale: "en", id: "bad"))
+
+    // The alias shares a range with greeting. An empty cell may have the same offset.
+    try checkEqual(try runtime.format(locale: "en", id: "empty")?.value, "")
+    try checkEqual(
+        try runtime.format(locale: "en", id: "greeting", arguments: ["name": .string("Ada")])?.value,
+        "Hello Ada!")
+    try check(try runtime.isCached(locale: "en", id: "same"))
+    try check(try !other.isCached(locale: "en", id: "same"))
+    try checkEqual(try other.format(locale: "en", id: "same", onMissingArgument: { _ in "guest" })?.value,
+                   "Hello guest!")
+    try checkEqual(try runtime.format(locale: "en", id: "empty")?.value, "")
+    try checkEqual(try runtime.format(locale: "fr", id: "save")?.value, "Enregistrer")
+    try check(try !runtime.isCached(locale: "en", id: "same"))
+    try check(try other.isCached(locale: "en", id: "greeting"))
+    try check(try runtime.isCached(locale: "en", id: "empty"))
+    try checkEqual(
+        try runtime.formatToParts(locale: "en", id: "same", arguments: ["name": .string("Li")])?.parts,
+        [.text("Hello "), .expression("Li", attributes: [:]), .text("!")])
+    try checkEqual(
+        try runtime.format(locale: "en", id: "greeting", onMissingArgument: { _ in "friend" })?.value,
+        "Hello friend!")
+    try checkEqual(try runtime.format(locale: "en", id: "count", arguments: ["n": .number("0")])?.value, "other")
+    try check(try runtime.isCached(locale: "fr", id: "count"))
+    try checkEqual(try runtime.format(locale: "fr", id: "count", arguments: ["n": .number("0")])?.value, "one")
+
+    let uncached = try MF2CatalogRuntime(catalog, cacheCapacity: 0)
+    try checkEqual(try uncached.format(locale: "en", id: "plain")?.value, "Save")
+    try check(try !uncached.isCached(locale: "en", id: "plain"))
+    try checkThrows(try MF2CatalogRuntime(catalog, cacheCapacity: -1))
+
+    let bytes = try Data(contentsOf: url)
+    try check(bytes.starts(with: "MF2001\0\0".utf8))
+    for unsupported in ["MF2002\0\0", "MF2001\0X", "RB001\0\0X"] {
+        var invalid = bytes
+        invalid.replaceSubrange(0..<8, with: unsupported.utf8)
+        try checkThrows(try MF2PackedCatalog(data: invalid))
+    }
+    try checkThrows(try MF2PackedCatalog(data: bytes.prefix(19)))
+    var updated = bytes
+    updated.replaceSubrange(try require(bytes.range(of: Data("Save".utf8))), with: "Keep".utf8)
+    let next = try MF2CatalogRuntime(MF2PackedCatalog(data: updated), cacheCapacity: 1)
+    try checkEqual(try runtime.message(locale: "en", id: "plain"), parseToModel("Save").model)
+    try checkEqual(try next.format(locale: "en", id: "plain")?.value, "Keep")
+    try checkEqual(try runtime.format(locale: "en", id: "plain")?.value, "Save")
+
+    var corrupt = bytes
+    corrupt[0] = 0
+    try checkThrows(try MF2PackedCatalog(data: corrupt))
+    corrupt = bytes
+    corrupt[15] = 0xff // impossible key count
+    try checkThrows(try MF2PackedCatalog(data: corrupt))
+    corrupt = bytes
+    let name = try require(corrupt.range(of: Data("same".utf8)))
+    corrupt.replaceSubrange(name, with: "save".utf8)
+    try checkThrows(try MF2PackedCatalog(data: corrupt))
+    corrupt[name.lowerBound] = 0xff
+    try checkThrows(try MF2PackedCatalog(data: corrupt))
+
+    let payload = try require(bytes.range(of: Data("Hello {".utf8)))
+    let index = 12 + bytes.withUnsafeBytes {
+        Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self)))
+    }
+    try checkThrows(try MF2PackedCatalog(data: bytes.prefix(index)))
+    corrupt = bytes
+    corrupt[payload.lowerBound] = 0xff
+    let invalid = try MF2PackedCatalog(data: corrupt)
+    try checkEqual(try invalid.source(locale: "en", id: "plain"), "Save")
+    try checkThrows(try invalid.source(locale: "en", id: "bad"))
+    corrupt = bytes
+    corrupt[index + 7] = 0xff // the first cell extends past the payload
+    let overrun = try MF2PackedCatalog(data: corrupt)
+    try checkThrows(try overrun.source(locale: "en", id: "bad"))
+}

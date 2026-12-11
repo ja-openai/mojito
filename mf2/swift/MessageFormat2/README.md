@@ -23,6 +23,7 @@ checks, benchmarks, and demos, but they are not client-facing products.
 - `Model.swift`: official Unicode MF2 Interchange Data Model types
 - `Parser.swift`: source-to-model parser and diagnostics for the supported slice
 - `Formatter.swift`: parser-free formatting and selector matching
+- `PackedCatalog.swift`: memory-mapped MF2 source and bounded model cache
 - `FoundationFunctions.swift`: opt-in Foundation-backed platform registry
 - `Errors.swift`: public formatter errors
 
@@ -91,6 +92,31 @@ swift run MessageFormat2FoundationDemo
 swift run -c release MessageFormat2Conformance --bench ../../conformance/fixtures/source-to-model
 swift run -c release MessageFormat2Conformance --bench-parse ../../conformance/fixtures/source-to-model
 ```
+
+### Packed resource bundles
+
+Open a local [MF2 resource bundle](../../conformance/packed/README.md) once.
+The reader accepts `.mf2rb` files with the `MF2001` header and legacy `RB001`
+files. It checks the header regardless of the file extension. Use the reader
+to look up original sources and create a runtime for formatting.
+
+```swift
+let catalog = try MF2PackedCatalog(contentsOf: url)
+let source = try catalog.source(locale: "fr", id: "greeting")
+let runtime = try MF2CatalogRuntime(catalog, cacheCapacity: 256)
+let text = try runtime.format(locale: "fr", id: "greeting", arguments: ["name": .string("Jean")])?.value
+```
+
+`source`, `message`, `format` and `formatToParts` return `nil` on exact misses.
+Choose fallback locales in the caller. Multiple runtimes can share the same
+file mapping. Each runtime keeps an independent LRU of up to 1,024 parsed
+messages by default. Set `cacheCapacity` to zero to disable caching. Identical
+source ranges can reuse a model across locales, with fresh arguments and
+formatting options per call.
+
+Malformed file data throws on open or lookup. A malformed MF2 source is still
+readable and throws when parsed or formatted. Publish a new file and open a new
+instance for updates. Never modify a mapped file in place.
 
 ### Exact numbers and model interchange
 

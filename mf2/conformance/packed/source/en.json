@@ -1,0 +1,9 @@
+{
+  "greeting": "Hello {$name}!",
+  "same": "Hello {$name}!",
+  "empty": "",
+  "plain": "Save",
+  "count": ".input {$n :number}\n.match $n\none {{one}}\n* {{other}}",
+  "bad": "Hello {",
+  "café": "☕"
+}

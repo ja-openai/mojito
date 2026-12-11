@@ -50,6 +50,31 @@ formatting.
 Local conformance, demo, and benchmark entry points stay under
 `src/test/kotlin` so they do not ship in the production jar.
 
+## Packed resource bundles
+
+Open an immutable [MF2001 catalog](../conformance/packed/README.md) once.
+The reader also accepts legacy `RB001` files. It checks all eight signature
+bytes, including the two trailing zeros for `MF2001` or three for `RB001`.
+Source lookup matches the exact locale and ID and returns `null` on a miss.
+Publish updates as a new file and open a new mapping.
+
+```kotlin
+val catalog = Mf2PackedCatalog.open(Path.of("catalog.mf2rb"))
+val source = catalog.source("fr", "greeting")
+val runtime = Mf2CatalogRuntime(catalog, cacheCapacity = 256)
+val result = runtime.format("fr", "greeting", mapOf("name" to "Jean"))
+```
+
+Each runtime owns a separate LRU of up to 1,024 parsed models by default. Set
+`cacheCapacity = 0` to disable reuse. Identical payload ranges share a model
+within a runtime. `message`, `format` and `formatToParts` return `null` for a
+missing entry and throw `Mf2Error` for invalid MF2 syntax. Arguments, locale
+and formatting options apply per call. Both the catalog and runtime support
+concurrent lookups. Never overwrite a mapped file. The JVM can reclaim the old
+mapping once all its readers and runtimes are unreachable.
+
+## Local checks
+
 No global `kotlinc` install is required. `run.sh` uses Maven and
 `kotlin-maven-plugin` to download the Kotlin compiler and standard library into
 the Maven cache.

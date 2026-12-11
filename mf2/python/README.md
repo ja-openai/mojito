@@ -31,6 +31,7 @@ the stable package contract.
 The package root exposes the stable app-facing API only:
 
 - `parse_to_model`
+- `PackedCatalog`, `CatalogRuntime`
 - `format_message`
 - `format_message_to_parts`
 - `FunctionRegistry`, `FunctionCall`, `FunctionMatch`
@@ -98,6 +99,30 @@ Babel exposes one combined datetime style, so `:datetime` currently requires
 `dateStyle` and `timeStyle` to match when both are provided. Fixture-only
 handlers for Unicode official tests and demos live under `tools`, `tests`, or
 `examples`, not in the production formatter.
+
+## Packed resource bundles
+
+`PackedCatalog` maps an [MF2001 bundle](../conformance/packed/README.md) read-only.
+It also accepts legacy RB001 files.
+Use `source` for exact lookup of the original MF2 text. Create a `CatalogRuntime`
+to parse and format messages. Keep the mapped file unchanged and open a new
+catalog for each release.
+
+```python
+from mojito_mf2 import CatalogRuntime, PackedCatalog
+
+with PackedCatalog.open("catalog.mf2rb") as catalog:
+    source = catalog.source("en", "greeting")
+    runtime = CatalogRuntime(catalog, cache_capacity=256)
+    result = runtime.format("en", "greeting", {"name": "Ada"})
+    parts = runtime.format_to_parts("en", "greeting", {"name": "Ada"})
+```
+
+Each runtime has an independent LRU of up to 1,024 parsed models by default.
+Set `cache_capacity=0` to disable it. Equal ranges share a parsed model within
+that runtime. `message` returns a detached copy for inspection. Lookup and
+formatting return `None` for missing entries. Malformed MF2 raises `MF2Error`
+when parsed. Closing the catalog ends access through all its runtimes.
 
 ## Security and resource boundaries
 

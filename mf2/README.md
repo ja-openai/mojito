@@ -43,6 +43,12 @@ MF2 source
 The official data model is the cross-language shape. Language-specific ASTs are
 allowed to differ.
 
+For lazy parsing, the [Java packer and reader](java/README.md#packed-resource-bundles)
+and all seven other runtime readers share the [MF2001 resource bundle format](conformance/packed/README.md).
+The file stores UTF-8 source text. A reader handles exact lookup. Attach a runtime
+to parse and format messages with fresh arguments and the selected locale.
+Each runtime controls its own optional cache of parsed models.
+
 For React and trusted application MDX, start with the
 [catalog workflow](tooling/README.md) and [React integration](react/README.md).
 Explicit messages retain stable IDs, typed arguments and application-owned rich

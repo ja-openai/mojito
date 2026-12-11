@@ -8,6 +8,7 @@ mod formatter;
 mod locale_direction_data;
 mod locale_key;
 mod model;
+mod packed_catalog;
 mod parser;
 
 pub use cldr_plural_rules::cardinal_categories as cardinal_plural_categories;
@@ -22,6 +23,7 @@ pub use model::{
     AttributeValue, Declaration, Expression, ExpressionArg, FunctionRef, Markup, MessageModel,
     Pattern, PatternPart, VariableRef, Variant, VariantKey,
 };
+pub use packed_catalog::{CatalogRuntime, PackedCatalog};
 pub use parser::{parse_to_model, ParseResult};
 
 pub type Mf2ParseResult = ParseResult;

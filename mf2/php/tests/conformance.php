@@ -14,7 +14,9 @@ use Mojito\MessageFormat2\IntlFunctions;
 require_once __DIR__ . '/../src/bootstrap.php';
 
 require_once __DIR__ . '/runtime_regressions.php';
+require_once __DIR__ . '/packed_catalog.php';
 runtime_regressions();
+packed_catalog_regressions();
 assert_public_api_boundary();
 
 $formatCases = 0;
@@ -187,9 +189,11 @@ function assert_public_api_boundary(): void
     ));
     sort($classes);
     assert_json_equal('public PHP classes', [
+        'Mojito\\MessageFormat2\\CatalogRuntime',
         'Mojito\\MessageFormat2\\FunctionRegistry',
         'Mojito\\MessageFormat2\\IntlFunctions',
         'Mojito\\MessageFormat2\\MF2Error',
+        'Mojito\\MessageFormat2\\PackedCatalog',
     ], $classes);
 
     assert_same('Intl registry formatter', true, IntlFunctions::registry()->hasFormatter(['name' => 'currency']));

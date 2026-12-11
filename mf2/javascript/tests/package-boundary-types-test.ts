@@ -5,6 +5,7 @@ import {
   formatMessageToParts,
   parseToModel,
   type MF2FormatResult,
+  type MF2Message,
   type MF2FormatOptions,
   type MF2PatternMessage,
   type MF2Part,
@@ -15,6 +16,7 @@ import {
 } from "@mojito-mf2/core";
 import { formatMessage as formatMessageFromFormatter } from "@mojito-mf2/core/formatter";
 import { createIntlFunctionRegistry } from "@mojito-mf2/core/intl";
+import { CatalogRuntime, openPackedCatalog, PackedCatalog } from "@mojito-mf2/core/packed";
 import { parseToModel as parseToModelFromParser } from "@mojito-mf2/core/parser";
 import { createPortableFunctionRegistry } from "@mojito-mf2/core/portable";
 
@@ -32,6 +34,21 @@ const options: MF2FormatOptions = {
 const portableRegistry: FunctionRegistry = FunctionRegistry.portable();
 const portableRegistryFromSubpath: FunctionRegistry = createPortableFunctionRegistry(FunctionRegistry);
 const intlRegistry: FunctionRegistry = createIntlFunctionRegistry(FunctionRegistry);
+
+function useCatalog(bytes: Uint8Array) {
+  const catalog: PackedCatalog = openPackedCatalog(bytes);
+  const runtime = new CatalogRuntime(catalog, 128);
+  const message: MF2Message | undefined = runtime.message("en", "greeting");
+  const source: string | undefined = catalog.source("en", "greeting");
+  const text: MF2FormatResult | undefined = runtime.format("en", "greeting", { name: "Ada" });
+  const parts: MF2PartsResult | undefined = runtime.formatToParts("en", "price", {}, { functions: intlRegistry });
+  new CatalogRuntime(new PackedCatalog(bytes), 0);
+  // @ts-expect-error Readers do not take a cache capacity.
+  openPackedCatalog(bytes, 128);
+  // @ts-expect-error Readers do not expose formatting.
+  catalog.format("en", "greeting");
+  return { source, message, text, parts };
+}
 
 const parsed = parseToModel("Hello {$name}");
 const parsedFromSubpath = parseToModelFromParser("Hello {$name}");

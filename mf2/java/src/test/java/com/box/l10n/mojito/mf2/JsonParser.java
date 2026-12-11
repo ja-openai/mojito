@@ -58,6 +58,7 @@ final class JsonParser {
             String key = parseString();
             skipWhitespace();
             expect(':');
+            if (object.containsKey(key)) throw error("Duplicate JSON key: " + key);
             object.put(key, parseValue());
             skipWhitespace();
         } while (consume(','));
@@ -89,6 +90,7 @@ final class JsonParser {
                 return output.toString();
             }
             if (ch != '\\') {
+                if (ch < 0x20) throw error("Unescaped control character.");
                 output.append(ch);
                 continue;
             }
