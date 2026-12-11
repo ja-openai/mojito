@@ -9,6 +9,20 @@ from mojito_mf2 import FunctionRegistry, MF2Error, format_message, format_messag
 
 
 class ReviewRegressionsTest(unittest.TestCase):
+    def test_direction_reused_across_formats_by_full_locale(self):
+        from mojito_mf2 import _locale_direction as direction
+
+        model = parse_to_model("{1 :number}").model
+        direction._cached_locale_direction.cache_clear()
+        self.addCleanup(direction._cached_locale_direction.cache_clear)
+        with patch.object(direction, "canonical_locale_key", wraps=direction.canonical_locale_key) as resolve:
+            for _ in range(2):
+                for locale, expected in (("az-IR", "\u20681\u2069"), ("az-Latn-IR", "1"), ("und", "\u20681\u2069")):
+                    result = format_message(model, locale=locale, bidi_isolation="default")
+                    self.assertEqual(expected, result.value)
+            self.assertEqual(3, resolve.call_count)
+        self.assertEqual("1", format_message(model, locale="az-IR", bidi_isolation="none").value)
+
     def test_callback_annotations_cannot_mutate_catalog_or_cached_source(self):
         source = ".input {$n :number maximumFractionDigits=0}\n.local $warm = {$n :number}\n.local $mutate = {$n :mutate}\n{{{$n :number}}}"
         model = parse_to_model(source).model

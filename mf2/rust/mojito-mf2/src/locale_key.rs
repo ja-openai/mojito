@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 pub(crate) fn canonical_locale_key(locale: &str) -> String {
     locale_parts(locale).join("-")
 }
@@ -88,7 +91,9 @@ fn structural_parent(locale: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{canonical_locale_key, locale_lookup_chain};
+    use super::{
+        canonical_locale_key, locale_is_ltr, locale_lookup_chain, DIRECTIONS, MAX_DIRECTIONS,
+    };
     use serde::Deserialize;
     use std::fs;
     use std::path::Path;
@@ -128,9 +133,52 @@ mod tests {
             assert_eq!(locale_lookup_chain(&item.source), item.expected);
         }
     }
+
+    #[test]
+    fn directions_keep_full_tags_and_bound_retained_input() {
+        assert_eq!(locale_is_ltr("az-IR"), Some(false));
+        assert_eq!(locale_is_ltr("az-Latn-IR"), Some(true));
+        assert_eq!(locale_is_ltr("und"), None);
+        let long_tag = format!("az-IR-x{}", "-abcd".repeat(30));
+        assert_eq!(locale_is_ltr(&long_tag), Some(false));
+        DIRECTIONS.with_borrow(|cache| {
+            assert_eq!(cache.get("und"), Some(&None));
+            assert!(!cache.contains_key(&long_tag));
+        });
+        for n in 0..=MAX_DIRECTIONS {
+            assert_eq!(locale_is_ltr(&format!("en-x-{n}")), Some(true));
+        }
+        DIRECTIONS.with_borrow(|cache| assert!(cache.len() <= MAX_DIRECTIONS));
+        assert_eq!(locale_is_ltr("az-IR"), Some(false));
+    }
+}
+
+const MAX_DIRECTIONS: usize = 128;
+const MAX_LOCALE_BYTES: usize = 128;
+
+thread_local! {
+    // Use the original tag so hits skip canonicalization and need no shared lock.
+    static DIRECTIONS: RefCell<HashMap<String, Option<bool>>> = RefCell::new(HashMap::new());
 }
 
 pub(crate) fn locale_is_ltr(locale: &str) -> Option<bool> {
+    if locale.len() > MAX_LOCALE_BYTES {
+        return resolve_direction(locale);
+    }
+    DIRECTIONS.with_borrow_mut(|cache| {
+        if let Some(&direction) = cache.get(locale) {
+            return direction;
+        }
+        let direction = resolve_direction(locale);
+        if cache.len() == MAX_DIRECTIONS {
+            cache.clear();
+        }
+        cache.insert(locale.to_owned(), direction);
+        direction
+    })
+}
+
+fn resolve_direction(locale: &str) -> Option<bool> {
     use crate::locale_direction_data::*;
     fn direction(key: &str, ltr: &str, rtl: &str) -> Option<bool> {
         let token = format!(" {key} ");

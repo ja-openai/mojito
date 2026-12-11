@@ -20,7 +20,7 @@ Differences are reported separately and never counted as passes. The older
 `unicode-tests` runners and aggregate baseline files remain smoke checks; their
 counts do not establish complete string, error or parts coverage.
 
-The shared corpus contains **80 models, 877 output cases, 12 parts cases,
+The shared corpus contains **80 models, 879 output cases, 12 parts cases,
 7 fallback cases, 1 fallback-parts case, 28 invalid-source cases,
 33 format-error cases and 10 locale-key cases**. `check_adapters.py` also runs
 all 48 reference-derived selection/provenance cases through real platform

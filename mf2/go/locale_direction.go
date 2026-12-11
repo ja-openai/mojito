@@ -3,6 +3,7 @@ package mf2
 import (
 	"regexp"
 	"strings"
+	"sync"
 )
 
 var directionLanguage = regexp.MustCompile(`^[a-z]{2,8}$`)
@@ -10,7 +11,40 @@ var directionSubtag = regexp.MustCompile(`^[A-Za-z0-9]{2,8}$`)
 var directionScript = regexp.MustCompile(`^[A-Za-z]{4}$`)
 var directionRegion = regexp.MustCompile(`^([A-Za-z]{2}|[0-9]{3})$`)
 
+const maxDirectionLocales = 128
+const maxDirectionTagBytes = 128
+
+var localeDirections = struct {
+	sync.RWMutex
+	byTag map[string]bool
+}{byTag: make(map[string]bool)}
+
 func localeIsLtr(locale string) bool {
+	if len(locale) > maxDirectionTagBytes {
+		return resolveLocaleIsLtr(locale)
+	}
+	localeDirections.RLock()
+	ltr, ok := localeDirections.byTag[locale]
+	localeDirections.RUnlock()
+	if ok {
+		return ltr
+	}
+
+	localeDirections.Lock()
+	defer localeDirections.Unlock()
+	if ltr, ok := localeDirections.byTag[locale]; ok {
+		return ltr
+	}
+	if len(localeDirections.byTag) == maxDirectionLocales {
+		clear(localeDirections.byTag)
+	}
+	ltr = resolveLocaleIsLtr(locale)
+	// A short locale may be a substring of a much larger input.
+	localeDirections.byTag[strings.Clone(locale)] = ltr
+	return ltr
+}
+
+func resolveLocaleIsLtr(locale string) bool {
 	subtags := strings.Split(strings.ReplaceAll(locale, "_", "-"), "-")
 	language := strings.ToLower(subtags[0])
 	if !directionLanguage.MatchString(language) {

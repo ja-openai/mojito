@@ -4,6 +4,15 @@ namespace Mojito\MessageFormat2\Internal;
 
 function locale_is_ltr(string $locale): bool
 {
+    static $directions = [];
+    if (strlen($locale) > 128) return resolve_locale_direction($locale);
+    if (isset($directions[$locale])) return $directions[$locale];
+    if (count($directions) >= 128) $directions = [];
+    return $directions[$locale] = resolve_locale_direction($locale);
+}
+
+function resolve_locale_direction(string $locale): bool
+{
     $subtags = explode('-', str_replace('_', '-', $locale));
     $language = strtolower(array_shift($subtags));
     if (!preg_match('/^[a-z]{2,8}$/D', $language)) return false;

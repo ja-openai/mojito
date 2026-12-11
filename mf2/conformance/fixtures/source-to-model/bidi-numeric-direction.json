@@ -91,6 +91,17 @@
       "arguments": {},
       "bidiIsolation": "default",
       "expected": "Count \u20681\u2069 / \u20681\u2069"
+    },
+    {
+      "locale": "az-IR",
+      "arguments": {},
+      "expected": "Count 1 / 1"
+    },
+    {
+      "locale": "az-IR",
+      "arguments": {},
+      "bidiIsolation": "default",
+      "expected": "Count \u20681\u2069 / \u20681\u2069"
     }
   ],
   "partsCases": [

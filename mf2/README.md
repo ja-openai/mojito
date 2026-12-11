@@ -230,6 +230,12 @@ common product strings cheap. Small compiled fast paths are acceptable when they
 are isolated from the generic model semantics and measured with both speed and
 memory smoke tests.
 
+Formatters create a fresh context for each call. The locale direction helper
+reuses the result of the pinned CLDR lookup for up to 128 distinct locale tags.
+The key includes the full input tag so script and region overrides stay intact.
+Long tags bypass the cache. Each call still decides how to isolate expressions
+using its own arguments and bidi settings.
+
 Current guidance:
 
 - Prevalidate or compile once where the host language can keep a message object.

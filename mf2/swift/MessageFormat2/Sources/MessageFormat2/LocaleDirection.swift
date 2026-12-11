@@ -1,3 +1,5 @@
+import Foundation
+
 private enum DirectionSets {
     static let ltrScripts = Set(LocaleDirectionData.LTR_SCRIPTS.split(separator: " ").map(String.init))
     static let rtlScripts = Set(LocaleDirectionData.RTL_SCRIPTS.split(separator: " ").map(String.init))
@@ -7,7 +9,33 @@ private enum DirectionSets {
     static let rtlRegions = Set(LocaleDirectionData.RTL_REGION_OVERRIDES.split(separator: " ").map(String.init))
 }
 
+private final class DirectionCache: @unchecked Sendable {
+    static let shared = DirectionCache()
+    private let lock = NSLock()
+    private var entries: [String: Bool?] = [:]
+
+    func lookup(_ locale: String) -> Bool? {
+        // Swift String equality folds canonically equivalent Unicode spellings.
+        guard locale.utf8.count <= 128, locale.utf8.allSatisfy({ $0 < 128 }) else {
+            return resolveDirection(locale)
+        }
+        if let cached = lock.withLock({ entries[locale] }) { return cached }
+
+        let result = resolveDirection(locale)
+        lock.withLock {
+            if entries.count >= 128 { entries.removeAll(keepingCapacity: true) }
+            // updateValue stores unknown direction (nil) as a cache hit.
+            entries.updateValue(result, forKey: locale)
+        }
+        return result
+    }
+}
+
 func localeIsLTR(_ locale: String) -> Bool? {
+    DirectionCache.shared.lookup(locale)
+}
+
+private func resolveDirection(_ locale: String) -> Bool? {
     func direction(_ key: String, ltr: Set<String>, rtl: Set<String>) -> Bool? {
         if ltr.contains(key) { return true }
         if rtl.contains(key) { return false }

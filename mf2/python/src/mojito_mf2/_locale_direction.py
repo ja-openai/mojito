@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 from ._locale_key import canonical_locale_key
 from . import _locale_direction_data as data
 
@@ -10,6 +12,12 @@ _RTL_REGIONS = frozenset(data.RTL_REGION_OVERRIDES.split())
 
 
 def locale_is_ltr(locale: str) -> bool | None:
+    if type(locale) is not str or len(locale) > 128:
+        return _resolve_locale_direction(locale)
+    return _cached_locale_direction(locale)
+
+
+def _resolve_locale_direction(locale: str) -> bool | None:
     try:
         parts = canonical_locale_key(locale).split("-")
     except (ValueError, TypeError):
@@ -29,3 +37,6 @@ def locale_is_ltr(locale: str) -> bool | None:
     if language == "und":
         return None
     return True if language in _LTR_LANGUAGES else False if language in _RTL_LANGUAGES else None
+
+
+_cached_locale_direction = lru_cache(maxsize=128)(_resolve_locale_direction)

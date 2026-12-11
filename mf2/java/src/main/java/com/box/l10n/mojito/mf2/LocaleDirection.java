@@ -1,12 +1,29 @@
 package com.box.l10n.mojito.mf2;
 
 import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Direction lookup from the same pinned CLDR tables in every portable runtime. */
 final class LocaleDirection {
+    private static final int MAX_LOCALES = 128;
+    private static final ConcurrentHashMap<String, Boolean> DIRECTIONS = new ConcurrentHashMap<>();
+
     private LocaleDirection() {}
 
     static boolean isLtr(String locale) {
+        if (locale.length() > 128) return resolve(locale);
+        Boolean cached = DIRECTIONS.get(locale);
+        if (cached != null) return cached;
+
+        boolean ltr = resolve(locale);
+        synchronized (DIRECTIONS) {
+            if (DIRECTIONS.size() >= MAX_LOCALES) DIRECTIONS.clear();
+            DIRECTIONS.put(locale, ltr);
+        }
+        return ltr;
+    }
+
+    private static boolean resolve(String locale) {
         String[] subtags = locale.replace('_', '-').split("-", -1);
         String language = subtags[0].toLowerCase(Locale.ROOT);
         if (!language.matches("[a-z]{2,8}")) return false;
