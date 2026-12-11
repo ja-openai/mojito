@@ -148,6 +148,7 @@ public class AssetLocalizeFanoutInput implements PollableTaskInputSource {
     child.setFilterOptions(input.getFilterOptions());
     child.setInheritanceMode(input.getInheritanceMode());
     child.setStatus(input.getStatus());
+    child.setIncludeProgress(input.isIncludeProgress());
     child.setPullWithNoSource(input.isPullWithNoSource());
     child.setPullWithNoSourceBranches(input.getPullWithNoSourceBranches());
     return child;

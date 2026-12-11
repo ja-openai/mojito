@@ -41,6 +41,7 @@ import com.box.l10n.mojito.okapi.RawDocument;
 import com.box.l10n.mojito.okapi.Status;
 import com.box.l10n.mojito.okapi.TextUnitUtils;
 import com.box.l10n.mojito.okapi.TranslateStep;
+import com.box.l10n.mojito.okapi.TranslationProgress;
 import com.box.l10n.mojito.okapi.XLIFFWriter;
 import com.box.l10n.mojito.okapi.asset.AssetPathToFilterConfigMapper;
 import com.box.l10n.mojito.okapi.asset.UnsupportedAssetFilterTypeException;
@@ -1180,6 +1181,39 @@ public class TMService {
       List<String> pullWithNoSourceBranches)
       throws UnsupportedAssetFilterTypeException {
 
+    return generateLocalizedWithProgress(
+            asset,
+            content,
+            repositoryLocale,
+            outputBcp47tag,
+            filterConfigIdOverride,
+            filterOptions,
+            status,
+            inheritanceMode,
+            pullRunName,
+            pullWithNoSource,
+            pullWithNoSourceBranches,
+            false)
+        .content();
+  }
+
+  public record LocalizedResult(String content, TranslationProgress progress) {}
+
+  public LocalizedResult generateLocalizedWithProgress(
+      Asset asset,
+      String content,
+      RepositoryLocale repositoryLocale,
+      String outputBcp47tag,
+      FilterConfigIdOverride filterConfigIdOverride,
+      List<String> filterOptions,
+      Status status,
+      InheritanceMode inheritanceMode,
+      String pullRunName,
+      boolean pullWithNoSource,
+      List<String> pullWithNoSourceBranches,
+      boolean includeProgress)
+      throws UnsupportedAssetFilterTypeException {
+
     if (repositoryGenerationService
         .getEffectiveExcludedLocaleTags(asset.getRepository())
         .contains(repositoryLocale.getLocale().getBcp47Tag())) {
@@ -1194,18 +1228,32 @@ public class TMService {
               asset, content, filterConfigIdOverride, filterOptions, pullWithNoSourceBranches);
     }
 
+    StatusFilter statusFilter =
+        switch (status) {
+          case ACCEPTED -> StatusFilter.APPROVED_AND_NOT_REJECTED;
+          case ACCEPTED_OR_NEEDS_REVIEW -> StatusFilter.APPROVED_OR_NEEDS_REVIEW_AND_NOT_REJECTED;
+          case ALL -> StatusFilter.TRANSLATED_AND_NOT_REJECTED;
+        };
+    TranslatorWithInheritance translator =
+        new TranslatorWithInheritance(asset, repositoryLocale, inheritanceMode, statusFilter);
+    if (includeProgress) {
+      translator.trackProgress();
+    }
+
     if (LocalizationConverterSelection.isPortable(
         filterOptions, portableConverter, asset.getPath())) {
-      return generateLocalizedPortable(
-          asset,
-          contentToLocalize,
-          repositoryLocale,
-          outputBcp47tag,
-          filterConfigIdOverride,
-          filterOptions,
-          status,
-          inheritanceMode,
-          pullRunName);
+      String localized =
+          generateLocalizedPortable(
+              asset,
+              contentToLocalize,
+              repositoryLocale,
+              outputBcp47tag,
+              filterConfigIdOverride,
+              filterOptions,
+              translator,
+              inheritanceMode,
+              pullRunName);
+      return new LocalizedResult(localized, translator.getProgress());
     }
 
     String bcp47Tag;
@@ -1223,8 +1271,7 @@ public class TMService {
 
     boolean replaceUsedTmTextUnitVariantIds = pullRunName != null;
     TranslateStep translateStep =
-        new TranslateStep(
-            asset, repositoryLocale, inheritanceMode, status, replaceUsedTmTextUnitVariantIds);
+        new TranslateStep(translator, inheritanceMode, replaceUsedTmTextUnitVariantIds);
     String generateLocalizedBase =
         generateLocalizedBase(
             asset,
@@ -1247,7 +1294,7 @@ public class TMService {
           });
     }
 
-    return generateLocalizedBase;
+    return new LocalizedResult(generateLocalizedBase, translator.getProgress());
   }
 
   private String generateLocalizedPortable(
@@ -1257,7 +1304,7 @@ public class TMService {
       String outputBcp47tag,
       FilterConfigIdOverride filterConfigIdOverride,
       List<String> filterOptions,
-      Status status,
+      TranslatorWithInheritance translator,
       InheritanceMode inheritanceMode,
       String pullRunName) {
     LocalizationFileFormat format =
@@ -1266,14 +1313,6 @@ public class TMService {
     byte[] source = LocalizationFileConverters.encodeStringTransport(format, content);
     LocalizationCatalog catalog =
         LocalizationFileConverters.parseForMojito(format, source, options);
-    StatusFilter statusFilter =
-        switch (status) {
-          case ACCEPTED -> StatusFilter.APPROVED_AND_NOT_REJECTED;
-          case ACCEPTED_OR_NEEDS_REVIEW -> StatusFilter.APPROVED_OR_NEEDS_REVIEW_AND_NOT_REJECTED;
-          case ALL -> StatusFilter.TRANSLATED_AND_NOT_REJECTED;
-        };
-    TranslatorWithInheritance translator =
-        new TranslatorWithInheritance(asset, repositoryLocale, inheritanceMode, statusFilter);
     PoPluralRule gettextRule =
         format == LocalizationFileFormat.GETTEXT_PO
             ? PoPluralRule.fromBcp47Tag(repositoryLocale.getLocale().getBcp47Tag())

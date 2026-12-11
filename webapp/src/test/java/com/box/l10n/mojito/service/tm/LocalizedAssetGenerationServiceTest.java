@@ -262,7 +262,7 @@ public class LocalizedAssetGenerationServiceTest {
         .thenReturn(repositoryLocale);
     when(repositoryLocale.getLocale()).thenReturn(locale);
     when(locale.getBcp47Tag()).thenReturn("fr-FR");
-    when(tmService.generateLocalized(
+    when(tmService.generateLocalizedWithProgress(
             asset,
             "source",
             repositoryLocale,
@@ -273,13 +273,14 @@ public class LocalizedAssetGenerationServiceTest {
             InheritanceMode.REMOVE_UNTRANSLATED,
             "pull-run",
             false,
-            List.of()))
+            List.of(),
+            false))
         .thenAnswer(
             invocation -> {
               if (failure != null) {
                 throw failure;
               }
-              return "localized";
+              return new TMService.LocalizedResult("localized", null);
             });
     return input;
   }
@@ -292,7 +293,7 @@ public class LocalizedAssetGenerationServiceTest {
     assertThat(output.getContent()).isEqualTo("localized");
     assertThat(output.getBcp47Tag()).isEqualTo("fr-FR");
     verify(tmService)
-        .generateLocalized(
+        .generateLocalizedWithProgress(
             asset,
             "source",
             repositoryLocale,
@@ -303,7 +304,8 @@ public class LocalizedAssetGenerationServiceTest {
             InheritanceMode.REMOVE_UNTRANSLATED,
             "pull-run",
             false,
-            List.of());
+            List.of(),
+            false);
   }
 
   @Test
@@ -319,7 +321,7 @@ public class LocalizedAssetGenerationServiceTest {
         .thenReturn(repositoryLocale);
     when(repositoryLocale.getLocale()).thenReturn(locale);
     when(locale.getBcp47Tag()).thenReturn("fr-FR");
-    when(tmService.generateLocalized(
+    when(tmService.generateLocalizedWithProgress(
             asset,
             "source",
             repositoryLocale,
@@ -330,8 +332,9 @@ public class LocalizedAssetGenerationServiceTest {
             InheritanceMode.REMOVE_UNTRANSLATED,
             "pull-run",
             true,
-            Arrays.asList(null, "feature")))
-        .thenReturn("localized");
+            Arrays.asList(null, "feature"),
+            false))
+        .thenReturn(new TMService.LocalizedResult("localized", null));
 
     LocalizedAssetBody output = localizedAssetGenerationService.generate(input);
 

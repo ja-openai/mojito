@@ -1,7 +1,9 @@
 package com.box.l10n.mojito.rest.entity;
 
 import com.box.l10n.mojito.okapi.FilterConfigIdOverride;
+import com.box.l10n.mojito.okapi.TranslationProgress;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -67,6 +69,11 @@ public class LocalizedAssetBody {
   InheritanceMode inheritanceMode;
 
   Status status = Status.ALL;
+
+  @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+  boolean includeProgress;
+
+  TranslationProgress progress;
 
   boolean pullWithNoSource = false;
 
@@ -150,6 +157,22 @@ public class LocalizedAssetBody {
 
   public void setPullRunName(String pullRunName) {
     this.pullRunName = pullRunName;
+  }
+
+  public boolean isIncludeProgress() {
+    return includeProgress;
+  }
+
+  public void setIncludeProgress(boolean includeProgress) {
+    this.includeProgress = includeProgress;
+  }
+
+  public TranslationProgress getProgress() {
+    return progress;
+  }
+
+  public void setProgress(TranslationProgress progress) {
+    this.progress = progress;
   }
 
   public boolean isPullWithNoSource() {

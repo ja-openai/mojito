@@ -12,6 +12,7 @@ import static org.junit.Assert.fail;
 import com.box.l10n.mojito.okapi.FilterConfigIdOverride;
 import com.box.l10n.mojito.okapi.InheritanceMode;
 import com.box.l10n.mojito.okapi.Status;
+import com.box.l10n.mojito.okapi.TranslationProgress;
 import com.box.l10n.mojito.rest.asset.LocalizedAssetBody;
 import com.box.l10n.mojito.service.NormalizationUtils;
 import java.lang.reflect.Field;
@@ -501,6 +502,16 @@ public class AssetLocalizeAdmissionRequestTest {
   }
 
   @Test
+  public void rejectsProgressOutsideTheV1RequestContract() {
+    LocalizedAssetBody body = minimalBody();
+    body.setIncludeProgress(true);
+    assertRejected("includeProgress", () -> capture(body));
+    body.setIncludeProgress(false);
+    body.setProgress(new TranslationProgress(1, 1, 1, true));
+    assertRejected("response progress", () -> capture(body));
+  }
+
+  @Test
   public void rejectsEverySuppliedResponseBcp47TagIncludingEmpty() {
     for (String tag : List.of("", "fr", "fr-CA", " ", "\ud83d\ude00")) {
       LocalizedAssetBody body = minimalBody();
@@ -700,6 +711,8 @@ public class AssetLocalizeAdmissionRequestTest {
             "pullRunName",
             "inheritanceMode",
             "status",
+            "includeProgress",
+            "progress",
             "pullWithNoSource",
             "pullWithNoSourceBranches"),
         instanceFields);

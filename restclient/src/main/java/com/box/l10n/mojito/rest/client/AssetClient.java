@@ -111,9 +111,6 @@ public class AssetClient extends BaseClient {
         localeId,
         outputBcp47tag);
 
-    UriComponentsBuilder uriBuilder =
-        UriComponentsBuilder.fromPath(getBasePathForResource(assetId, "localized", localeId));
-
     LocalizedAssetBody localizedAssetBody = new LocalizedAssetBody();
     localizedAssetBody.setAssetId(assetId);
     localizedAssetBody.setLocaleId(localeId);
@@ -127,8 +124,14 @@ public class AssetClient extends BaseClient {
     localizedAssetBody.setPullWithNoSource(pullWithNoSource);
     localizedAssetBody.setPullWithNoSourceBranches(pullWithNoSourceBranches);
 
+    return getLocalizedAssetForContent(localizedAssetBody);
+  }
+
+  public LocalizedAssetBody getLocalizedAssetForContent(LocalizedAssetBody request) {
     return authenticatedRestTemplate.postForObject(
-        uriBuilder.toUriString(), localizedAssetBody, LocalizedAssetBody.class);
+        getBasePathForResource(request.getAssetId(), "localized", request.getLocaleId()),
+        request,
+        LocalizedAssetBody.class);
   }
 
   public PollableTask getLocalizedAssetForContentParallel(
@@ -169,9 +172,6 @@ public class AssetClient extends BaseClient {
       List<String> pullWithNoSourceBranches) {
     logger.debug("Getting localized assets with asset id = {}", assetId);
 
-    UriComponentsBuilder uriBuilder =
-        UriComponentsBuilder.fromPath(getBasePathForResource(assetId, "localized", "parallel"));
-
     List<LocaleInfo> localeInfos =
         locales.stream()
             .map(locale -> mapRepoLocaleToLocaleInfos(locale, localeIdToOutputTagsMap))
@@ -191,11 +191,14 @@ public class AssetClient extends BaseClient {
     multiLocalizedAssetBody.setPullWithNoSource(pullWithNoSource);
     multiLocalizedAssetBody.setPullWithNoSourceBranches(pullWithNoSourceBranches);
 
-    PollableTask pollableTask =
-        authenticatedRestTemplate.postForObject(
-            uriBuilder.toUriString(), multiLocalizedAssetBody, PollableTask.class);
+    return getLocalizedAssetForContentParallel(multiLocalizedAssetBody);
+  }
 
-    return pollableTask;
+  public PollableTask getLocalizedAssetForContentParallel(MultiLocalizedAssetBody request) {
+    return authenticatedRestTemplate.postForObject(
+        getBasePathForResource(request.getAssetId(), "localized", "parallel"),
+        request,
+        PollableTask.class);
   }
 
   private static List<LocaleInfo> mapRepoLocaleToLocaleInfos(
@@ -259,9 +262,6 @@ public class AssetClient extends BaseClient {
         localeId,
         outputBcp47tag);
 
-    UriComponentsBuilder uriBuilder =
-        UriComponentsBuilder.fromPath(getBasePathForResource(assetId, "localized"));
-
     LocalizedAssetBody localizedAssetBody = new LocalizedAssetBody();
     localizedAssetBody.setAssetId(assetId);
     localizedAssetBody.setLocaleId(localeId);
@@ -275,11 +275,12 @@ public class AssetClient extends BaseClient {
     localizedAssetBody.setPullWithNoSource(pullWithNoSource);
     localizedAssetBody.setPullWithNoSourceBranches(pullWithNoSourceBranches);
 
-    PollableTask pollableTask =
-        authenticatedRestTemplate.postForObject(
-            uriBuilder.toUriString(), localizedAssetBody, PollableTask.class);
+    return getLocalizedAssetForContentAsync(localizedAssetBody);
+  }
 
-    return pollableTask;
+  public PollableTask getLocalizedAssetForContentAsync(LocalizedAssetBody request) {
+    return authenticatedRestTemplate.postForObject(
+        getBasePathForResource(request.getAssetId(), "localized"), request, PollableTask.class);
   }
 
   /**

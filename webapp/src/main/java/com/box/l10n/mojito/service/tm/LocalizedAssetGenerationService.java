@@ -60,10 +60,10 @@ public class LocalizedAssetGenerationService {
     try {
       String normalizedContent = NormalizationUtils.normalize(localizedAssetBody.getContent());
 
-      String generatedLocalizedContent;
+      TMService.LocalizedResult result;
       try {
-        generatedLocalizedContent =
-            tmService.generateLocalized(
+        result =
+            tmService.generateLocalizedWithProgress(
                 asset,
                 normalizedContent,
                 repositoryLocale,
@@ -74,12 +74,14 @@ public class LocalizedAssetGenerationService {
                 localizedAssetBody.getInheritanceMode(),
                 localizedAssetBody.getPullRunName(),
                 localizedAssetBody.isPullWithNoSource(),
-                localizedAssetBody.getPullWithNoSourceBranches());
+                localizedAssetBody.getPullWithNoSourceBranches(),
+                localizedAssetBody.isIncludeProgress());
       } catch (UnsupportedAssetFilterTypeException e) {
         throw new OkapiException(e);
       }
 
-      localizedAssetBody.setContent(generatedLocalizedContent);
+      localizedAssetBody.setContent(result.content());
+      localizedAssetBody.setProgress(result.progress());
 
       if (localizedAssetBody.getOutputBcp47tag() != null) {
         localizedAssetBody.setBcp47Tag(localizedAssetBody.getOutputBcp47tag());

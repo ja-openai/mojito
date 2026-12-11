@@ -7,9 +7,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.box.l10n.mojito.entity.Repository;
+import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import com.box.l10n.mojito.rest.WSTestBase;
 import com.box.l10n.mojito.rest.client.AssetClient;
 import com.box.l10n.mojito.rest.client.UserClient;
+import com.box.l10n.mojito.rest.entity.LocalizedAssetBody;
 import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskService;
@@ -17,6 +19,8 @@ import com.box.l10n.mojito.service.repository.RepositoryService;
 import com.box.l10n.mojito.service.security.user.AuthorityRepository;
 import com.box.l10n.mojito.service.security.user.UserRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
+import com.box.l10n.mojito.service.tm.TMService;
+import com.box.l10n.mojito.service.tm.TMTextUnitRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.NullNode;
@@ -63,6 +67,8 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
   @Autowired LocaleService localeService;
   @Autowired PollableTaskService pollableTaskService;
   @Autowired AssetClient assetClient;
+  @Autowired TMService tmService;
+  @Autowired TMTextUnitRepository tmTextUnitRepository;
   @MockitoBean JwtDecoder jwtDecoder;
   final ObjectMapper json = new ObjectMapper();
   final String clientId = "sample-service-" + UUID.randomUUID();
@@ -164,6 +170,104 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
     ok(get("/api/repositories").param("name", allowed.getName()));
     forbidden(get("/api/repositories").param("name", denied.getName()));
     forbidden(get("/api/repositories").param("name", outside.getName()));
+  }
+
+  @Test
+  public void scopedPullProgressIsOptionalAndReflectsTheStatusFilter() throws Exception {
+    String source = "{\"title\":\"Hello\",\"action\":\"Continue\"}";
+    var options = List.of("mojito.converter=portable");
+    JsonNode uploaded =
+        ok(
+            body(
+                post("/api/assets"),
+                Map.of(
+                    "repositoryId",
+                    allowed.getId(),
+                    "path",
+                    "sample.json",
+                    "content",
+                    source,
+                    "filterOptions",
+                    options)));
+    completed(uploaded.at("/pollableTask/id").asLong());
+    long asset = uploaded.get("addedAssetId").asLong();
+    for (var unit : tmTextUnitRepository.findByAssetId(asset)) {
+      if ("Hello".equals(unit.getContent())) {
+        tmService.addTMTextUnitCurrentVariant(unit.getId(), french, "Bonjour", null);
+      } else {
+        tmService.addTMTextUnitCurrentVariant(
+            unit.getId(), french, "Continuer", null, TMTextUnitVariant.Status.REVIEW_NEEDED);
+      }
+    }
+
+    String localized = "/api/assets/" + asset + "/localized";
+    String direct = localized + "/" + french;
+    var request =
+        json.createObjectNode()
+            .put("content", source)
+            .put("inheritanceMode", "REMOVE_UNTRANSLATED")
+            .put("status", "ACCEPTED");
+    request.set("filterOptions", json.valueToTree(options));
+    JsonNode original = ok(body(post(direct), request));
+    assertThat(original.has("progress")).isFalse();
+    assertThat(original.has("includeProgress")).isFalse();
+
+    request.put("includeProgress", true);
+    JsonNode accepted = ok(body(post(direct), request));
+    assertThat(accepted.get("content")).isEqualTo(original.get("content"));
+    assertThat(json.readTree(accepted.get("content").asText()))
+        .isEqualTo(json.readTree("{\"title\":\"Bonjour\"}"));
+    assertThat(accepted.get("progress"))
+        .isEqualTo(
+            json.readTree("{\"total\":2,\"translated\":2,\"accepted\":1,\"complete\":false}"));
+
+    LocalizedAssetBody clientRequest = json.treeToValue(request, LocalizedAssetBody.class);
+    clientRequest.setAssetId(asset);
+    clientRequest.setLocaleId(french);
+    var clientResult = assetClient.getLocalizedAssetForContent(clientRequest);
+    assertThat(json.<JsonNode>valueToTree(clientResult.getProgress()))
+        .isEqualTo(accepted.get("progress"));
+
+    request.put("status", "ACCEPTED_OR_NEEDS_REVIEW");
+    JsonNode drafts = ok(body(post(direct), request));
+    assertThat(json.readTree(drafts.get("content").asText()).get("action").asText())
+        .isEqualTo("Continuer");
+    assertThat(drafts.get("progress"))
+        .isEqualTo(
+            json.readTree("{\"total\":2,\"translated\":2,\"accepted\":1,\"complete\":true}"));
+
+    var revised = request.deepCopy().put("content", "{\"title\":\"Welcome back\"}");
+    assertThat(ok(body(post(direct), revised)).get("progress"))
+        .isEqualTo(
+            json.readTree("{\"total\":1,\"translated\":0,\"accepted\":0,\"complete\":false}"));
+    assertThat(ok(body(post(direct), revised.put("content", "{}"))).get("progress"))
+        .isEqualTo(
+            json.readTree("{\"total\":0,\"translated\":0,\"accepted\":0,\"complete\":false}"));
+
+    long single = ok(body(post(localized), request.put("localeId", french))).get("id").asLong();
+    completed(single);
+    assertThat(ok(get(output(single))).get("progress")).isEqualTo(drafts.get("progress"));
+
+    long parent =
+        ok(body(
+                post(localized + "/parallel"),
+                Map.of(
+                    "sourceContent",
+                    source,
+                    "filterOptions",
+                    options,
+                    "localeInfos",
+                    List.of(Map.of("localeId", french)),
+                    "status",
+                    "ACCEPTED",
+                    "includeProgress",
+                    true)))
+            .get("id")
+            .asLong();
+    completed(parent);
+    long child = ok(get(output(parent))).at("/generateLocalizedAssetJobIds/fr-FR").asLong();
+    completed(child);
+    assertThat(ok(get(output(child))).get("progress")).isEqualTo(accepted.get("progress"));
   }
 
   @Test

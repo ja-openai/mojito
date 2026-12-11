@@ -2,6 +2,7 @@ package com.box.l10n.mojito.rest.entity;
 
 import com.box.l10n.mojito.okapi.FilterConfigIdOverride;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -52,6 +53,9 @@ public class MultiLocalizedAssetBody {
   LocalizedAssetBody.InheritanceMode inheritanceMode;
 
   LocalizedAssetBody.Status status = LocalizedAssetBody.Status.ALL;
+
+  @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+  boolean includeProgress;
 
   boolean pullWithNoSource = false;
 
@@ -130,6 +134,14 @@ public class MultiLocalizedAssetBody {
 
   public void setLocaleInfos(List<LocaleInfo> localeInfos) {
     this.localeInfos = localeInfos;
+  }
+
+  public boolean isIncludeProgress() {
+    return includeProgress;
+  }
+
+  public void setIncludeProgress(boolean includeProgress) {
+    this.includeProgress = includeProgress;
   }
 
   public boolean isPullWithNoSource() {

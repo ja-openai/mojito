@@ -246,10 +246,10 @@ public class AssetWS {
 
     String normalizedContent = NormalizationUtils.normalize(localizedAssetBody.getContent());
 
-    String generateLocalized;
+    TMService.LocalizedResult result;
     try {
-      generateLocalized =
-          tmService.generateLocalized(
+      result =
+          tmService.generateLocalizedWithProgress(
               asset,
               normalizedContent,
               repositoryLocale,
@@ -260,7 +260,8 @@ public class AssetWS {
               localizedAssetBody.getInheritanceMode(),
               localizedAssetBody.getPullRunName(),
               localizedAssetBody.isPullWithNoSource(),
-              localizedAssetBody.getPullWithNoSourceBranches());
+              localizedAssetBody.getPullWithNoSourceBranches(),
+              localizedAssetBody.isIncludeProgress());
     } catch (IllegalArgumentException | UnsupportedAssetFilterTypeException e) {
       if (isPullWithNoSourceRequested(localizedAssetBody)) {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
@@ -268,7 +269,8 @@ public class AssetWS {
       throw e;
     }
 
-    localizedAssetBody.setContent(generateLocalized);
+    localizedAssetBody.setContent(result.content());
+    localizedAssetBody.setProgress(result.progress());
 
     if (localizedAssetBody.getOutputBcp47tag() != null) {
       localizedAssetBody.setBcp47Tag(localizedAssetBody.getOutputBcp47tag());
@@ -308,6 +310,7 @@ public class AssetWS {
                     Tags.of("repositoryId", repositoryId))
                 .increment());
 
+    localizedAssetBody.setProgress(null);
     QuartzJobInfo<LocalizedAssetBody, LocalizedAssetBody> quartzJobInfo =
         QuartzJobInfo.newBuilder(GenerateLocalizedAssetJob.class)
             .withInlineInput(false)
@@ -486,6 +489,7 @@ public class AssetWS {
             asset, normalizedContent, localizedAssetBody.getFilterConfigIdOverride());
 
     localizedAssetBody.setContent(generateLocalized);
+    localizedAssetBody.setProgress(null);
 
     return localizedAssetBody;
   }

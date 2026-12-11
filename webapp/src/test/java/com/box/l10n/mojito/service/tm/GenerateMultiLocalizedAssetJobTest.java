@@ -90,6 +90,7 @@ public class GenerateMultiLocalizedAssetJobTest {
 
   @Test
   public void legacyParentKeepsQuartzAndMapsAllChildren() throws Exception {
+    input.setIncludeProgress(true);
     assertThat(job.call(input).getGenerateLocalizedAssetJobIds())
         .containsEntry("locale-3", 3L)
         .containsEntry("alias", 4L);
@@ -100,6 +101,7 @@ public class GenerateMultiLocalizedAssetJobTest {
       assertThat(info.getScheduler()).isEqualTo("parentScheduler");
       LocalizedAssetBody child = (LocalizedAssetBody) info.getInput();
       assertThat(child.getContent()).isEqualTo("source");
+      assertThat(child.isIncludeProgress()).isTrue();
       assertThat(child.isPullWithNoSource()).isTrue();
       assertThat(child.getPullWithNoSourceBranches()).containsExactly("branch");
     }

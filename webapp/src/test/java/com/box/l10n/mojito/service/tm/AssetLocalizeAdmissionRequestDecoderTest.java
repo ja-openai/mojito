@@ -177,6 +177,8 @@ public class AssetLocalizeAdmissionRequestDecoderTest {
     for (String field :
         List.of(
             "bcp47Tag",
+            "progress",
+            "includeProgress",
             "bcp47tag",
             "outputBcp47Tag",
             "unknown",
@@ -429,7 +431,7 @@ public class AssetLocalizeAdmissionRequestDecoderTest {
   @Test
   public void coverageGuardRequiresReviewOfNewDtoFields() {
     Set<String> covered = new HashSet<>(FIELD_VALUES.keySet());
-    covered.add("bcp47Tag");
+    covered.addAll(Set.of("bcp47Tag", "progress", "includeProgress"));
     assertEquals(
         "Review decoding rules for every new DTO field",
         covered,

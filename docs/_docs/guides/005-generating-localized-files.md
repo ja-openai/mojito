@@ -55,6 +55,43 @@ bye = Goodbye.  Have a nice day!
 ```
 
 
+### Check translation progress with the API
+
+Send the exact source revision you plan to publish. For example, to pull a JSON asset and
+check whether every string is accepted, send this body to `POST /api/assets/42/localized/7`.
+
+```json
+{
+  "content": "{\"title\":\"Welcome\",\"action\":\"Continue\"}",
+  "filterOptions": ["mojito.converter=portable"],
+  "status": "ACCEPTED",
+  "includeProgress": true
+}
+```
+
+The response includes `progress` alongside the localized `content`. Omitting `includeProgress`
+keeps the existing response unchanged. For asynchronous pulls, read the job output. For
+parallel pulls, read each locale's child job output.
+
+```json
+{
+  "progress": { "total": 2, "translated": 2, "accepted": 1, "complete": false }
+}
+```
+
+Here both strings have translations and one still needs review. Use `ACCEPTED` for assets
+that require acceptance. Use `ACCEPTED_OR_NEEDS_REVIEW` to allow drafts, which makes
+`complete` true in this example. Acceptance records a workflow status and does not identify
+who approved a translation.
+
+- `total` counts distinct translatable units in the supplied content, including for MDX.
+- `translated` counts accepted translations and drafts awaiting review. `accepted` counts
+  only accepted translations. Both exclude rejected translations and parent or source
+  fallbacks. For a percentage, divide the relevant count by a nonzero `total` and multiply by 100.
+- `complete` requires at least one unit and full coverage in the requested locale. With
+  `ACCEPTED` every unit must be accepted. Otherwise every unit must be translated. The default
+  `ALL` can return text marked as needing translation, which still counts as unfinished.
+
 ### Withholding a locale from generation
 
 Administrators can open **Repository settings → Global generation exclusions**, choose excluded

@@ -41,6 +41,14 @@ public class AssetLocalizeFanoutInputTest {
   }
 
   @Test
+  public void childrenInheritTheProgressRequest() throws Exception {
+    var manifest = inputs.read(retainedManifest("\"fr\""));
+    assertThat(AssetLocalizeFanoutInput.child(manifest, 0).isIncludeProgress()).isFalse();
+    manifest.input().setIncludeProgress(true);
+    assertThat(AssetLocalizeFanoutInput.child(manifest, 0).isIncludeProgress()).isTrue();
+  }
+
+  @Test
   public void retainedManifestPreservesValidUnicodeOutputTag() throws Exception {
     AssetLocalizeFanoutInput.Reference reference =
         retainedManifest("\"custom-\\u65e5\\u672c-\\ud83d\\ude80\"");

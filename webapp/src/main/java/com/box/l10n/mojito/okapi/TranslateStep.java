@@ -1,13 +1,10 @@
 package com.box.l10n.mojito.okapi;
 
-import com.box.l10n.mojito.entity.Asset;
-import com.box.l10n.mojito.entity.RepositoryLocale;
 import com.box.l10n.mojito.okapi.filters.RemoveUntranslatedStategyAnnotation;
 import com.box.l10n.mojito.okapi.filters.RemoveUntranslatedStrategy;
 import com.box.l10n.mojito.okapi.steps.AbstractMd5ComputationStep;
 import com.box.l10n.mojito.okapi.steps.OutputDocumentPostProcessingAnnotation;
 import com.box.l10n.mojito.service.tm.TranslatorWithInheritance;
-import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,11 +28,8 @@ public class TranslateStep extends AbstractMd5ComputationStep {
 
   static Logger logger = LoggerFactory.getLogger(TranslateStep.class);
 
-  Asset asset;
-  RepositoryLocale repositoryLocale;
   TranslatorWithInheritance translatorWithInheritance;
   LocaleId targetLocale;
-  Status status;
   InheritanceMode inheritanceMode;
   RawDocument rawDocument;
   boolean saveUsedTmTextUnitVariantIds = false;
@@ -46,50 +40,13 @@ public class TranslateStep extends AbstractMd5ComputationStep {
    */
   List<Long> usedTmTextUnitVariantIds = new ArrayList<>();
 
-  /**
-   * Creates the {@link TranslateStep} for a given asset.
-   *
-   * @param asset {@link Asset} that will be used to lookup translations
-   * @param repositoryLocale used to fetch translations. It can be different from the locale used in
-   *     the Okapi pipeline ({@link #targetLocale}) in case the file needs to be generated for a tag
-   *     that is different from the locale used for translation.
-   * @param inheritanceMode
-   * @param status
-   * @param saveUsedTmTextUnitVariantIds
-   */
   public TranslateStep(
-      Asset asset,
-      RepositoryLocale repositoryLocale,
+      TranslatorWithInheritance translatorWithInheritance,
       InheritanceMode inheritanceMode,
-      Status status,
       boolean saveUsedTmTextUnitVariantIds) {
-    this.asset = asset;
+    this.translatorWithInheritance = translatorWithInheritance;
     this.inheritanceMode = inheritanceMode;
-    this.repositoryLocale = repositoryLocale;
     this.saveUsedTmTextUnitVariantIds = saveUsedTmTextUnitVariantIds;
-
-    StatusFilter statusFilter = getStatusFilter(status);
-
-    this.translatorWithInheritance =
-        new TranslatorWithInheritance(asset, repositoryLocale, inheritanceMode, statusFilter);
-  }
-
-  private StatusFilter getStatusFilter(Status status) {
-    StatusFilter statusFilter = StatusFilter.TRANSLATED_AND_NOT_REJECTED;
-
-    switch (status) {
-      case ALL:
-        statusFilter = StatusFilter.TRANSLATED_AND_NOT_REJECTED;
-        break;
-      case ACCEPTED:
-        statusFilter = StatusFilter.APPROVED_AND_NOT_REJECTED;
-        break;
-      case ACCEPTED_OR_NEEDS_REVIEW:
-        statusFilter = StatusFilter.APPROVED_OR_NEEDS_REVIEW_AND_NOT_REJECTED;
-        break;
-    }
-
-    return statusFilter;
   }
 
   @SuppressWarnings("deprecation")

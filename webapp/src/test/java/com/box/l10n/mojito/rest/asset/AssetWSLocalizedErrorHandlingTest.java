@@ -121,7 +121,7 @@ public class AssetWSLocalizedErrorHandlingTest {
   private void failGeneration(LocalizedAssetBody body, Exception failure) throws Exception {
     doThrow(failure)
         .when(tmService)
-        .generateLocalized(
+        .generateLocalizedWithProgress(
             asset,
             "source",
             repositoryLocale,
@@ -132,6 +132,7 @@ public class AssetWSLocalizedErrorHandlingTest {
             body.getInheritanceMode(),
             body.getPullRunName(),
             body.isPullWithNoSource(),
-            body.getPullWithNoSourceBranches());
+            body.getPullWithNoSourceBranches(),
+            body.isIncludeProgress());
   }
 }

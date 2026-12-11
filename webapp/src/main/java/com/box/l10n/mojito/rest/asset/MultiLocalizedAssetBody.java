@@ -3,6 +3,7 @@ package com.box.l10n.mojito.rest.asset;
 import com.box.l10n.mojito.okapi.FilterConfigIdOverride;
 import com.box.l10n.mojito.okapi.InheritanceMode;
 import com.box.l10n.mojito.okapi.Status;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -43,6 +44,9 @@ public class MultiLocalizedAssetBody {
   InheritanceMode inheritanceMode = InheritanceMode.USE_PARENT;
 
   Status status = Status.ALL;
+
+  @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+  boolean includeProgress;
 
   boolean pullWithNoSource = false;
 
@@ -129,6 +133,14 @@ public class MultiLocalizedAssetBody {
 
   public void setSchedulerName(String schedulerName) {
     this.schedulerName = schedulerName;
+  }
+
+  public boolean isIncludeProgress() {
+    return includeProgress;
+  }
+
+  public void setIncludeProgress(boolean includeProgress) {
+    this.includeProgress = includeProgress;
   }
 
   public boolean isPullWithNoSource() {

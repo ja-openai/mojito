@@ -78,6 +78,9 @@ public final class AssetLocalizeAdmissionRequest {
     if (body.getBcp47Tag() != null) {
       throw new IllegalArgumentException("bcp47Tag is a response-only field");
     }
+    if (body.isIncludeProgress() || body.getProgress() != null) {
+      throw new IllegalArgumentException("Progress is not supported by v1 admission");
+    }
     if (body.getInheritanceMode() == null || body.getStatus() == null) {
       throw new IllegalArgumentException("inheritanceMode and status are required");
     }

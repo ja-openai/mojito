@@ -26,6 +26,7 @@ import com.box.l10n.mojito.okapi.ImportTranslationsFromLocalizedAssetStep.Status
 import com.box.l10n.mojito.okapi.InheritanceMode;
 import com.box.l10n.mojito.okapi.Status;
 import com.box.l10n.mojito.okapi.TextUnitUtils;
+import com.box.l10n.mojito.okapi.TranslationProgress;
 import com.box.l10n.mojito.okapi.XliffState;
 import com.box.l10n.mojito.okapi.asset.UnsupportedAssetFilterTypeException;
 import com.box.l10n.mojito.okapi.filters.AndroidXMLEncoder;
@@ -692,6 +693,53 @@ public class TMServiceTest extends ServiceTestBase {
   }
 
   @Test
+  public void mdxProgressExcludesFallbacks() throws Exception {
+    createTestData();
+    var french = repositoryService.addRepositoryLocale(repository, "fr-BE", "fr-FR", true);
+    var page = assetService.createAsset(repository.getId(), "page.mdx", false);
+    var title = tmService.addTMTextUnit(tmId, page.getId(), "title", "Welcome", null);
+    String source = "{/* mojito-id: title */}\n# Welcome\n";
+
+    var missing = pullMdx(page, source, french);
+    assertEquals(source, missing.content());
+    assertEquals(new TranslationProgress(1, 0, 0, false), missing.progress());
+
+    tmService.addCurrentTMTextUnitVariant(
+        title.getId(), french.getParentLocale().getLocale().getId(), "Bienvenue");
+    tmService.addTMTextUnitCurrentVariant(
+        title.getId(),
+        french.getLocale().getId(),
+        "Bonjour",
+        null,
+        TMTextUnitVariant.Status.REVIEW_NEEDED);
+    var draft = pullMdx(page, source, french);
+    assertEquals(source.replace("Welcome", "Bienvenue"), draft.content());
+    assertEquals(new TranslationProgress(1, 1, 0, false), draft.progress());
+
+    tmService.addCurrentTMTextUnitVariant(title.getId(), french.getLocale().getId(), "Bonjour");
+    var approved = pullMdx(page, source, french);
+    assertEquals(source.replace("Welcome", "Bonjour"), approved.content());
+    assertEquals(new TranslationProgress(1, 1, 1, true), approved.progress());
+  }
+
+  private TMService.LocalizedResult pullMdx(Asset page, String source, RepositoryLocale locale)
+      throws UnsupportedAssetFilterTypeException {
+    return tmService.generateLocalizedWithProgress(
+        page,
+        source,
+        locale,
+        null,
+        null,
+        List.of(),
+        Status.ACCEPTED,
+        InheritanceMode.USE_PARENT,
+        null,
+        false,
+        List.of(),
+        true);
+  }
+
+  @Test
   public void testGenerateLocalizedXLIFF()
       throws RepositoryNameAlreadyUsedException, UnsupportedAssetFilterTypeException {
 
@@ -748,6 +796,23 @@ public class TMServiceTest extends ServiceTestBase {
             Status.ALL,
             InheritanceMode.USE_PARENT,
             null);
+
+    var withProgress =
+        tmService.generateLocalizedWithProgress(
+            asset,
+            sourceXLIFF,
+            repositoryLocale,
+            null,
+            null,
+            null,
+            Status.ALL,
+            InheritanceMode.USE_PARENT,
+            null,
+            false,
+            List.of(),
+            true);
+    assertEquals(localizedAsset, withProgress.content());
+    assertEquals(new TranslationProgress(3, 1, 1, false), withProgress.progress());
 
     String expectedLocalizedXLIFF =
         getExpectedLocalizedXLIFFContent(
@@ -1028,8 +1093,8 @@ public class TMServiceTest extends ServiceTestBase {
 
     String sourceXLIFF =
         getSourceXLIFFContent(Lists.newArrayList(tmTextUnit1, tmTextUnit2, tmTextUnit3));
-    String localizedAsset =
-        tmService.generateLocalized(
+    var result =
+        tmService.generateLocalizedWithProgress(
             asset,
             sourceXLIFF,
             repositoryLocale,
@@ -1038,7 +1103,11 @@ public class TMServiceTest extends ServiceTestBase {
             null,
             Status.ALL,
             InheritanceMode.REMOVE_UNTRANSLATED,
-            null);
+            null,
+            false,
+            List.of(),
+            true);
+    assertEquals(new TranslationProgress(3, 2, 1, false), result.progress());
 
     String expectedLocalizedXLIFF =
         getExpectedLocalizedXLIFFContent(
@@ -1048,7 +1117,7 @@ public class TMServiceTest extends ServiceTestBase {
             newTmTextUnitWithVariant(tmTextUnit3, variant3));
     assertEquals(
         removeLeadingAndTrailingSpacesOnEveryLine(expectedLocalizedXLIFF),
-        removeLeadingAndTrailingSpacesOnEveryLine(localizedAsset));
+        removeLeadingAndTrailingSpacesOnEveryLine(result.content()));
   }
 
   @Test

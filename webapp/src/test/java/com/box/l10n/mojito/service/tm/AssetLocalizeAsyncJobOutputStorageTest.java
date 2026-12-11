@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.box.l10n.mojito.entity.PollableTask;
 import com.box.l10n.mojito.json.ObjectMapper;
+import com.box.l10n.mojito.okapi.TranslationProgress;
 import com.box.l10n.mojito.queue.AsyncJobHandlerResult;
 import com.box.l10n.mojito.queue.AsyncJobId;
 import com.box.l10n.mojito.queue.AsyncJobRecord;
@@ -166,8 +167,10 @@ public class AssetLocalizeAsyncJobOutputStorageTest {
 
   @Test
   public void durablePointerAllowsPublicationAfterWorkerRestart() {
-    AssetLocalizeAsyncJobPayload winner =
-        outputStorage.saveAttemptOutput(42L, new LocalizedAssetBody("fr", "winning translation"));
+    LocalizedAssetBody output = new LocalizedAssetBody("fr", "winning translation");
+    output.setIncludeProgress(true);
+    output.setProgress(new TranslationProgress(2, 2, 1, false));
+    AssetLocalizeAsyncJobPayload winner = outputStorage.saveAttemptOutput(42L, output);
     outputStorage.saveAttemptOutput(42L, new LocalizedAssetBody("fr", "stale translation"));
     verifyNoInteractions(pollableTaskBlobStorage);
 
@@ -180,6 +183,7 @@ public class AssetLocalizeAsyncJobOutputStorageTest {
     var outputCaptor = org.mockito.ArgumentCaptor.forClass(LocalizedAssetBody.class);
     verify(pollableTaskBlobStorage).saveOutput(eq(42L), outputCaptor.capture());
     assertThat(outputCaptor.getValue().getContent()).isEqualTo("winning translation");
+    assertThat(outputCaptor.getValue().getProgress()).isEqualTo(output.getProgress());
   }
 
   @Test

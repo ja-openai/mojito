@@ -3,13 +3,18 @@ package com.box.l10n.mojito.service.tm;
 import com.box.l10n.mojito.entity.Asset;
 import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.RepositoryLocale;
+import com.box.l10n.mojito.entity.TMTextUnitVariant;
 import com.box.l10n.mojito.okapi.InheritanceMode;
+import com.box.l10n.mojito.okapi.TranslationProgress;
 import com.box.l10n.mojito.service.tm.search.StatusFilter;
 import com.box.l10n.mojito.service.tm.search.TextUnitDTO;
 import com.box.l10n.mojito.service.tm.textunitdtocache.TextUnitDTOsCacheService;
 import com.box.l10n.mojito.service.tm.textunitdtocache.UpdateType;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,7 +39,49 @@ public class TranslatorWithInheritance {
   /** Cache that contains the translations required to translate the asset. */
   Map<Long, Map<String, TextUnitDTO>> localeToTextUnitDTOsForLocaleMap = new HashMap<>();
 
-  private StatusFilter statusFilter;
+  private final StatusFilter statusFilter;
+  private Progress progress;
+
+  void trackProgress() {
+    progress = new Progress(textUnitDTOsCacheService.statusPredicate(statusFilter));
+  }
+
+  TranslationProgress getProgress() {
+    return progress == null
+        ? null
+        : progress.snapshot(statusFilter == StatusFilter.APPROVED_AND_NOT_REJECTED);
+  }
+
+  // Count the requested units only. The asset cache can include other branches and revisions.
+  private static final class Progress {
+    private final Set<String> units = new HashSet<>();
+    private final Predicate<TextUnitDTO> eligible;
+    private int translated;
+    private int accepted;
+
+    Progress(Predicate<TextUnitDTO> eligible) {
+      this.eligible = eligible;
+    }
+
+    TextUnitDTO select(String md5, TextUnitDTO exact) {
+      if (units.add(md5) && exact != null) {
+        if (exact.getStatus() == TMTextUnitVariant.Status.APPROVED) {
+          accepted++;
+          translated++;
+        } else if (exact.getStatus() == TMTextUnitVariant.Status.REVIEW_NEEDED) {
+          translated++;
+        }
+      }
+      return exact != null && eligible.test(exact) ? exact : null;
+    }
+
+    TranslationProgress snapshot(boolean acceptedOnly) {
+      // ALL can export variants marked TRANSLATION_NEEDED. They are still unfinished.
+      int ready = acceptedOnly ? accepted : translated;
+      return new TranslationProgress(
+          units.size(), translated, accepted, !units.isEmpty() && ready == units.size());
+    }
+  }
 
   public TranslatorWithInheritance(
       Asset asset, RepositoryLocale repositoryLocale, InheritanceMode inheritanceMode) {
@@ -79,6 +126,9 @@ public class TranslatorWithInheritance {
         md5);
     TextUnitDTO textUnitDTO = getTextUnitDTO(md5, repositoryLocale.getLocale().getId());
 
+    if (progress != null) {
+      textUnitDTO = progress.select(md5, textUnitDTO);
+    }
     if (textUnitDTO != null) {
       logger.debug("Found textUnitDTO for target locale");
     } else if (InheritanceMode.USE_PARENT.equals(inheritanceMode)) {
@@ -183,7 +233,12 @@ public class TranslatorWithInheritance {
    *     a given locale
    */
   private Map<String, TextUnitDTO> getTextUnitDTOsForLocaleByMD5(Long localeId) {
+    // Retain drafts in the same snapshot as the exported variants, even on accepted-only pulls.
+    StatusFilter filter =
+        progress != null && localeId.equals(repositoryLocale.getLocale().getId())
+            ? StatusFilter.TRANSLATED_AND_NOT_REJECTED
+            : statusFilter;
     return textUnitDTOsCacheService.getTextUnitDTOsForAssetAndLocaleByMD5(
-        asset.getId(), localeId, statusFilter, false, UpdateType.ALWAYS);
+        asset.getId(), localeId, filter, false, UpdateType.ALWAYS);
   }
 }
