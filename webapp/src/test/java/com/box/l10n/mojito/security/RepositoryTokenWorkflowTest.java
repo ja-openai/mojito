@@ -14,10 +14,12 @@ import com.box.l10n.mojito.service.asset.AssetRepository;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.pollableTask.PollableTaskService;
 import com.box.l10n.mojito.service.repository.RepositoryService;
+import com.box.l10n.mojito.service.security.user.AuthorityRepository;
 import com.box.l10n.mojito.service.security.user.UserRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.NullNode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +56,7 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
   @Autowired UserClient userClient;
   @Autowired UserService userService;
   @Autowired UserRepository userRepository;
+  @Autowired AuthorityRepository authorityRepository;
   @Autowired JdbcTemplate jdbcTemplate;
   @Autowired RepositoryService repositoryService;
   @Autowired AssetRepository assetRepository;
@@ -146,6 +149,21 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
     assertThat(
             ok(get("/api/repositories").param("name", allowed.getName())).get(0).get("id").asLong())
         .isEqualTo(allowed.getId());
+  }
+
+  @Test
+  public void mixedStoredGrantCannotBroadenAnAllowList() throws Exception {
+    var outside = repositoryService.createRepository("outside-" + UUID.randomUUID());
+    String grant =
+        """
+        {"accessToAll":true,"allowList":[%d,%d],"denyList":[%d]}
+        """
+            .formatted(allowed.getId(), denied.getId(), denied.getId());
+    jdbcTemplate.update(
+        "update user set repository_access = ? where username = ?", grant, clientId);
+    ok(get("/api/repositories").param("name", allowed.getName()));
+    forbidden(get("/api/repositories").param("name", denied.getName()));
+    forbidden(get("/api/repositories").param("name", outside.getName()));
   }
 
   @Test
@@ -368,9 +386,170 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
   }
 
   @Test
+  public void nullGrantDeniesRepositoriesAndKeepsTheScopedIdentityReserved() throws Exception {
+    long id = userRepository.findByUsername(clientId).getId();
+    grant(clientId, null);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from user where id = ? and repository_access is null",
+                Long.class,
+                id))
+        .isEqualTo(1L);
+    forbidden(get("/api/repositories").param("name", allowed.getName()));
+    forbidden(push(allowed));
+    forbidden(get("/api/users/admin"));
+    assertThat(userRepository.findSessionAuthorities(id)).isEmpty();
+    mvc.perform(
+            body(patch("/api/users/" + id), Map.of("username", "renamed-" + UUID.randomUUID()))
+                .header("x-forwarded-user", "admin"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(delete("/api/users/" + id).header("x-forwarded-user", "admin"))
+        .andExpect(status().isOk());
+    assertThat(userRepository.findByUsername(clientId).getEnabled()).isFalse();
+    mvc.perform(
+            body(
+                    patch("/api/users/" + id),
+                    Map.of(
+                        "authorities",
+                        List.of(Map.of("authority", Role.ROLE_ADMIN)),
+                        "enabled",
+                        true))
+                .header("x-forwarded-user", "admin"))
+        .andExpect(status().isBadRequest());
+    assertServiceUnauthorized();
+  }
+
+  @Test
+  public void clearingScopeRestoresAdminOnTheNextServiceRequest() throws Exception {
+    long id = userRepository.findByUsername(clientId).getId();
+    forbidden(get("/api/users/admin"));
+    mvc.perform(
+            body(patch("/api/users/" + id), Map.of("givenName", "Alex"))
+                .header("x-forwarded-user", "admin"))
+        .andExpect(status().isOk());
+    ok(get("/api/repositories").param("name", allowed.getName()));
+    forbidden(get("/api/repositories").param("name", denied.getName()));
+    mvc.perform(clearScope(id, Role.ROLE_ADMIN).header("x-forwarded-user", "admin"))
+        .andExpect(status().isOk());
+    assertRestoredAdmin(id);
+
+    mvc.perform(
+            body(patch("/api/users/" + id), Map.of("enabled", false))
+                .header("x-forwarded-user", "admin"))
+        .andExpect(status().isOk());
+    assertServiceUnauthorized();
+  }
+
+  @Test
+  public void sameServiceJwtUsesTheStoredRoleEvenWithAForwardedUsername() throws Exception {
+    long id = userRepository.findByUsername(clientId).getId();
+    mvc.perform(clearScope(id, Role.ROLE_USER).header("x-forwarded-user", "admin"))
+        .andExpect(status().isOk());
+    var profile = ok(get("/api/users/me").header("x-forwarded-user", "admin"));
+    assertThat(profile.path("username").asText()).isEqualTo(clientId);
+    assertThat(profile.path("role").asText()).isEqualTo(Role.ROLE_USER.name());
+    forbidden(get("/api/users/admin").header("x-forwarded-user", "admin"));
+    assertThat(userRepository.findByUsername(TOKEN)).isNull();
+  }
+
+  @Test
+  public void invalidServiceCredentialsCannotFallBackAfterRollback() throws Exception {
+    long id = userRepository.findByUsername(clientId).getId();
+    mvc.perform(clearScope(id, Role.ROLE_ADMIN).header("x-forwarded-user", "admin"))
+        .andExpect(status().isOk());
+    String unknown = "unknown-" + UUID.randomUUID();
+    for (Jwt jwt :
+        List.of(
+            serviceJwt().issuer("https://other.example.com").build(),
+            serviceJwt().audience(List.of("other-app")).build(),
+            serviceJwt().claim("type", "other").build(),
+            serviceJwt().subject("interactive-user").build(),
+            serviceJwt().claim("email", "reader@example.com").build(),
+            serviceJwt().claim("preferred_username", "reader").build(),
+            serviceJwt().claim("common_name", unknown).build())) {
+      when(jwtDecoder.decode(TOKEN)).thenReturn(jwt);
+      assertServiceUnauthorized();
+      mvc.perform(
+              get("/api/users/me")
+                  .header("Authorization", "Bearer " + TOKEN)
+                  .header("x-forwarded-user", "admin"))
+          .andExpect(status().isUnauthorized());
+    }
+    assertThat(userRepository.findByUsername(unknown)).isNull();
+  }
+
+  @Test
+  public void jwtWithoutAUsernameCannotCreateAnAccountFromTheToken() throws Exception {
+    when(jwtDecoder.decode(TOKEN)).thenReturn(serviceJwt().claim("common_name", "").build());
+    assertServiceUnauthorized();
+    assertThat(userRepository.findByUsername(TOKEN)).isNull();
+  }
+
+  @Test
+  public void clearingAnOldGrantRepairsAnAlreadyRestoredAdmin() throws Exception {
+    long id = setLegacyRoleWithGrant(Role.ROLE_ADMIN);
+    assertServiceUnauthorized();
+    mvc.perform(clearScope(id, Role.ROLE_ADMIN).header("x-forwarded-user", "admin"))
+        .andExpect(status().isOk());
+    assertRestoredAdmin(id);
+  }
+
+  @Test
+  public void managerCannotClearAnOrdinaryUsersOldGrant() throws Exception {
+    long id = setLegacyRoleWithGrant(Role.ROLE_USER);
+    String manager = "manager-" + UUID.randomUUID();
+    userService.createUserWithRole(manager, "unused", Role.ROLE_PM);
+    mvc.perform(clearScope(id, Role.ROLE_USER).header("x-forwarded-user", manager))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            body(patch("/api/users/" + id), Map.of("enabled", false))
+                .header("x-forwarded-user", manager))
+        .andExpect(status().isForbidden());
+    mvc.perform(delete("/api/users/" + id).header("x-forwarded-user", manager))
+        .andExpect(status().isForbidden());
+    var unchanged = userRepository.findByUsername(clientId);
+    assertThat(unchanged.getRepositoryAccess()).isNotNull();
+    assertThat(unchanged.getEnabled()).isTrue();
+    assertServiceUnauthorized();
+  }
+
+  private long setLegacyRoleWithGrant(Role role) {
+    var user = userRepository.findByUsername(clientId);
+    var authority = user.getAuthorities().iterator().next();
+    authority.setAuthority(role.name());
+    authorityRepository.save(authority);
+    return user.getId();
+  }
+
+  private MockHttpServletRequestBuilder clearScope(long id, Role role) throws Exception {
+    return body(
+        patch("/api/users/" + id),
+        Map.of(
+            "repositoryAccess",
+            NullNode.getInstance(),
+            "authorities",
+            List.of(Map.of("authority", role))));
+  }
+
+  private void assertRestoredAdmin(long id) throws Exception {
+    JsonNode profile = ok(get("/api/users/me"));
+    assertThat(profile.path("username").asText()).isEqualTo(clientId);
+    assertThat(profile.path("role").asText()).isEqualTo(Role.ROLE_ADMIN.name());
+    ok(get("/api/users/admin"));
+    var restored = userRepository.findByUsername(clientId);
+    assertThat(restored.getId()).isEqualTo(id);
+    assertThat(restored.getRepositoryAccess()).isNull();
+  }
+
+  private void assertServiceUnauthorized() throws Exception {
+    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + TOKEN))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
   public void convertingAnAccountRejectsItsExistingInteractiveSession() throws Exception {
     String name = "legacy-" + UUID.randomUUID();
-    var user = userService.createUserWithRole(name, "unused", Role.ROLE_USER);
+    var user = userService.createUserWithRole(name, "unused", Role.ROLE_ADMIN);
     var principal = new UserDetailsImpl(user);
     var session = new MockHttpSession();
     var authentication =
@@ -389,6 +568,9 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
         null,
         new RepositoryAccess(false, Set.of(allowed.getId())));
     mvc.perform(get("/api/users/session").session(session)).andExpect(status().isForbidden());
+    mvc.perform(clearScope(user.getId(), Role.ROLE_USER).header("x-forwarded-user", "admin"))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/users/admin").session(session)).andExpect(status().isForbidden());
   }
 
   @Test
@@ -422,7 +604,21 @@ public class RepositoryTokenWorkflowTest extends WSTestBase {
     ok(get("/api/repositories").param("name", allowed.getName()));
     forbidden(get("/api/repositories").param("name", denied.getName()));
     mvc.perform(delete(path).header("x-forwarded-user", "admin")).andExpect(status().isOk());
-    assertThat(userRepository.findByUsername(clientId).getEnabled()).isFalse();
+    mvc.perform(clearScope(userId, Role.ROLE_ADMIN).header("x-forwarded-user", "admin"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(
+            body(
+                    patch(path),
+                    Map.of(
+                        "enabled", true,
+                        "repositoryAccess", NullNode.getInstance(),
+                        "authorities", List.of(Map.of("authority", Role.ROLE_ADMIN))))
+                .header("x-forwarded-user", "admin"))
+        .andExpect(status().isBadRequest());
+    var retired = userRepository.findByUsername(clientId);
+    assertThat(retired.getId()).isEqualTo(userId);
+    assertThat(retired.getEnabled()).isFalse();
+    assertThat(retired.getRepositoryAccess()).isNotNull();
     mvc.perform(
             get("/api/repositories")
                 .param("name", allowed.getName())

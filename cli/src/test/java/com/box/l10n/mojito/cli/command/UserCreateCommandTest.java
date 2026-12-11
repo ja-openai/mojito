@@ -2,6 +2,7 @@ package com.box.l10n.mojito.cli.command;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -43,6 +44,7 @@ public class UserCreateCommandTest extends CLITestBase {
 
     User user = userRepository.findByUsername(username);
     assertEquals(commonName, user.getCommonName());
+    assertNull(user.getRepositoryAccess());
     assertTrue(
         user.getAuthorities().iterator().next().getAuthority().contains(Role.ROLE_USER.toString()));
   }
@@ -60,29 +62,42 @@ public class UserCreateCommandTest extends CLITestBase {
   }
 
   @Test
-  public void createsRepositoryPushPullServiceAccount() throws Exception {
-    String username = testIdWatcher.getEntityName("service");
-    getL10nJCommander()
-        .run(
-            "user-create",
-            "--username",
-            username,
-            "--role",
-            "USER_PUSH_PULL_BY_REPO",
-            "--repository-access",
-            "all",
-            Param.SURNAME_LONG,
-            "Catalog",
-            Param.GIVEN_NAME_LONG,
-            "Test",
-            Param.COMMON_NAME_LONG,
-            "Test Catalog",
-            "--generate-password");
-    User user = userRepository.findByUsername(username);
+  public void createsRepositoryPushPullServiceAccount() {
+    User user = createServiceAccount("service", "--repository-access-allow-all=true");
     assertEquals(new RepositoryAccess(true, Set.of()), user.getRepositoryAccess());
     assertEquals(
         Role.ROLE_USER_PUSH_PULL_BY_REPO.name(),
         user.getAuthorities().iterator().next().getAuthority());
+  }
+
+  @Test
+  public void serviceAccountWithoutAGrantUsesNull() {
+    assertNull(createServiceAccount("default").getRepositoryAccess());
+    assertNull(createServiceAccount("reset", "--repository-access=null").getRepositoryAccess());
+  }
+
+  private User createServiceAccount(String name, String... options) {
+    String username = testIdWatcher.getEntityName(name);
+    var args =
+        new ArrayList<>(
+            List.of(
+                "user-create",
+                "--username",
+                username,
+                "--role",
+                "USER_PUSH_PULL_BY_REPO",
+                Param.SURNAME_LONG,
+                "Catalog",
+                Param.GIVEN_NAME_LONG,
+                "Test",
+                Param.COMMON_NAME_LONG,
+                "Test Catalog",
+                "--generate-password"));
+    args.addAll(List.of(options));
+    var command = getL10nJCommander();
+    command.run(args.toArray(String[]::new));
+    assertEquals(0, command.getExitCode());
+    return userRepository.findByUsername(username);
   }
 
   @Test

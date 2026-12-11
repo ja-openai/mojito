@@ -9,9 +9,9 @@ import com.box.l10n.mojito.rest.entity.Role;
 import com.box.l10n.mojito.rest.entity.User;
 import com.box.l10n.mojito.rest.entity.UserLocale;
 import com.box.l10n.mojito.security.RepositoryAccess;
-import com.google.common.collect.Sets;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -145,9 +145,7 @@ public class UserClient extends BaseClient {
     userToCreate.setCanTranslateAllLocales(canTranslateAllLocales);
 
     if (role != null) {
-      Authority authority = new Authority();
-      authority.setAuthority(role.toString());
-      userToCreate.setAuthorities(Sets.newHashSet(authority));
+      userToCreate.setAuthorities(authoritiesForRole(role));
     }
 
     if (localeTags != null) {
@@ -178,6 +176,12 @@ public class UserClient extends BaseClient {
     UserLocale userLocale = new UserLocale();
     userLocale.setLocale(locale);
     return userLocale;
+  }
+
+  private Set<Authority> authoritiesForRole(Role role) {
+    Authority authority = new Authority();
+    authority.setAuthority(role.name());
+    return Set.of(authority);
   }
 
   /**
@@ -215,9 +219,10 @@ public class UserClient extends BaseClient {
       String givenName,
       String commonName)
       throws ResourceNotFoundException {
-    updateUserByUsername(username, password, role, surname, givenName, commonName, null);
+    updateUser(username, password, role, surname, givenName, commonName, null);
   }
 
+  /** Explicit null resets the grant. The overload without a grant preserves it. */
   public void updateUserByUsername(
       String username,
       String password,
@@ -227,28 +232,62 @@ public class UserClient extends BaseClient {
       String commonName,
       RepositoryAccess repositoryAccess)
       throws ResourceNotFoundException {
+    updateUser(
+        username,
+        password,
+        role,
+        surname,
+        givenName,
+        commonName,
+        new RepositoryAccessUpdate(repositoryAccess));
+  }
+
+  private void updateUser(
+      String username,
+      String password,
+      Role role,
+      String surname,
+      String givenName,
+      String commonName,
+      RepositoryAccessUpdate repositoryAccess)
+      throws ResourceNotFoundException {
     logger.debug("Updating user by username = [{}]", username);
 
-    List<User> users = getUsers(username);
-    if (users.isEmpty()) {
-      throw new ResourceNotFoundException("User with username [" + username + "] is not found");
-    } else {
-      User user = users.get(0);
-      user.setRepositoryAccess(repositoryAccess);
-      user.setPassword(password);
-      user.setSurname(surname);
-      user.setGivenName(givenName);
-      user.setCommonName(commonName);
-
-      Set<Authority> authorities = new HashSet<>();
-      if (role != null) {
-        Authority authority = new Authority();
-        authority.setAuthority(role.toString());
-        authorities.add(authority);
-      }
-      user.setAuthorities(authorities);
-
-      authenticatedRestTemplate.patch(getBasePathForResource(user.getId()), user);
+    if (repositoryAccess != null && !StringUtils.hasText(username)) {
+      throw new IllegalArgumentException("Changing repository access requires a username");
     }
+    List<User> users = getUsers(username);
+    if (users.isEmpty()
+        || (repositoryAccess != null
+            && (users.size() != 1 || !username.equals(users.getFirst().getUsername())))) {
+      throw new ResourceNotFoundException("User with username [" + username + "] is not found");
+    }
+    User user = users.getFirst();
+    // Older servers replace omitted locale settings on ordinary updates.
+    var patch =
+        new UserPatch(
+            password,
+            role == null ? null : authoritiesForRole(role),
+            surname,
+            givenName,
+            commonName,
+            repositoryAccess,
+            repositoryAccess != null ? null : user.getUserLocales(),
+            repositoryAccess != null ? null : user.getCanTranslateAllLocales());
+    authenticatedRestTemplate.patch(getBasePathForResource(user.getId()), patch);
   }
+
+  // A present wrapper writes its value, including JSON null. An absent wrapper omits the field.
+  private record RepositoryAccessUpdate(@JsonValue RepositoryAccess value) {}
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  private record UserPatch(
+      String password,
+      Set<Authority> authorities,
+      String surname,
+      String givenName,
+      String commonName,
+      RepositoryAccessUpdate repositoryAccess,
+      Set<UserLocale> userLocales,
+      Boolean canTranslateAllLocales) {}
 }

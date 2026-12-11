@@ -10,7 +10,9 @@ import com.box.l10n.mojito.entity.Locale;
 import com.box.l10n.mojito.entity.security.user.Authority;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.entity.security.user.UserLocale;
+import com.box.l10n.mojito.json.ObjectMapper;
 import com.box.l10n.mojito.security.RepositoryAccess;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.security.Role;
 import com.box.l10n.mojito.service.repository.RepositoryRepository;
 import com.box.l10n.mojito.service.security.user.UserPreferencesService;
@@ -47,6 +49,8 @@ public class UserWS {
   static Logger logger = getLogger(UserWS.class);
 
   @Autowired UserRepository userRepository;
+
+  @Autowired ObjectMapper objectMapper;
 
   @Autowired RepositoryRepository repositoryRepository;
 
@@ -135,7 +139,10 @@ public class UserWS {
       role = Role.valueOf(authority.getAuthority());
     }
 
-    requireGrantEditor(user.getRepositoryAccess(), role);
+    if (user.getRepositoryAccess() != null) {
+      requireGrantAdmin();
+      validateGrant(user.getRepositoryAccess(), role);
+    }
     User createdUser =
         userService.createUserWithRole(
             user.getUsername(),
@@ -175,83 +182,140 @@ public class UserWS {
     userService.deleteUser(user);
   }
 
-  /**
-   * Updates {@link User}
-   *
-   * @param userId
-   * @param user
-   * @return
-   */
+  // Unlike the entity, a patch has no defaults for locale access or account status.
+  public record UserUpdate(
+      String username,
+      String password,
+      String givenName,
+      String surname,
+      String commonName,
+      Boolean enabled,
+      Boolean canTranslateAllLocales,
+      List<UserLocale> userLocales,
+      List<Authority> authorities,
+      JsonNode repositoryAccess) {
+
+    Role requestedRole() {
+      if (authorities == null || authorities.isEmpty()) return null;
+      if (authorities.size() != 1
+          || authorities.getFirst() == null
+          || authorities.getFirst().getAuthority() == null) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Specify one role");
+      }
+      try {
+        return Role.valueOf(authorities.getFirst().getAuthority());
+      } catch (IllegalArgumentException e) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown role");
+      }
+    }
+  }
+
   @RequestMapping(value = "/api/users/{userId}", method = RequestMethod.PATCH)
   @Transactional
-  public void updateUserByUserId(@PathVariable Long userId, @RequestBody User user)
+  public void updateUserByUserId(@PathVariable Long userId, @RequestBody UserUpdate patch)
       throws UserWithIdNotFoundException {
     logger.info("Updating user [{}]", userId);
-    User userToUpdate = userRepository.findById(userId).orElse(null);
+    User user =
+        userRepository.findById(userId).orElseThrow(() -> new UserWithIdNotFoundException(userId));
+    Role role = patch.requestedRole();
 
-    if (userToUpdate == null) {
-      throw new UserWithIdNotFoundException(userId);
-    }
-
-    if (user.getUsername() != null) {
-      String trimmedUsername = user.getUsername().trim();
+    if (patch.username() != null) {
+      String trimmedUsername = patch.username().trim();
       if (trimmedUsername.isEmpty()) {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Username is required");
       }
-      if (!trimmedUsername.equals(userToUpdate.getUsername())) {
-        if (userToUpdate.getRepositoryAccess() != null) {
+      if (!trimmedUsername.equals(user.getUsername())) {
+        if (RepositoryTokenAccess.isRepositoryAccount(user)) {
           throw new ResponseStatusException(
               HttpStatus.BAD_REQUEST, "A registered service token username cannot be renamed");
         }
         User existingUser = userRepository.findByUsername(trimmedUsername);
-        if (existingUser != null && !existingUser.getId().equals(userToUpdate.getId())) {
+        if (existingUser != null && !existingUser.getId().equals(user.getId())) {
           throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already exists");
         }
-        userToUpdate.setUsername(trimmedUsername);
+        user.setUsername(trimmedUsername);
       }
     }
 
-    if (user.getEnabled() != null) {
-      userToUpdate.setEnabled(user.getEnabled());
+    updateRepositoryAccess(user, patch, role);
+    if (patch.enabled() != null) {
+      user.setEnabled(patch.enabled());
     }
 
-    Role role = null;
-    if (user.getAuthorities() != null && !user.getAuthorities().isEmpty()) {
-      Authority authority = user.getAuthorities().iterator().next();
-      role = Role.valueOf(authority.getAuthority());
-    }
-
-    if (user.getRepositoryAccess() != null) {
-      Role effectiveRole =
-          role != null
-              ? role
-              : Role.valueOf(userToUpdate.getAuthorities().iterator().next().getAuthority());
-      requireGrantEditor(user.getRepositoryAccess(), effectiveRole);
-      userToUpdate.setRepositoryAccess(user.getRepositoryAccess());
-    }
     userService.saveUserWithRole(
-        userToUpdate,
-        user.getPassword(),
+        user,
+        patch.password(),
         role,
-        user.getGivenName(),
-        user.getSurname(),
-        user.getCommonName(),
-        user.getUserLocales().stream()
-            .map(UserLocale::getLocale)
-            .map(Locale::getBcp47Tag)
-            .collect(Collectors.toSet()),
-        user.getCanTranslateAllLocales(),
-        false);
+        patch.givenName(),
+        patch.surname(),
+        patch.commonName(),
+        patch.userLocales() == null
+            ? null
+            : patch.userLocales().stream()
+                .map(UserLocale::getLocale)
+                .map(Locale::getBcp47Tag)
+                .collect(Collectors.toSet()),
+        patch.canTranslateAllLocales() == null
+            ? user.getCanTranslateAllLocales()
+            : patch.canTranslateAllLocales(),
+        Boolean.TRUE.equals(user.getPartiallyCreated()));
   }
 
-  private void requireGrantEditor(RepositoryAccess grant, Role role) {
-    if (grant == null) return;
-    if (!userService.isCurrentUserAdmin()) {
-      throw new AccessDeniedException("Only administrators can assign repository access");
+  private void updateRepositoryAccess(User user, UserUpdate patch, Role role) {
+    // A missing property is Java null. An explicit JSON null resets the column.
+    JsonNode access = patch.repositoryAccess();
+    if (access == null) {
+      if (role != null
+          && role != Role.ROLE_USER_PUSH_PULL_BY_REPO
+          && RepositoryTokenAccess.isRepositoryAccount(user)
+          && user.getAuthorities().stream().noneMatch(a -> role.name().equals(a.getAuthority()))) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Set repositoryAccess to null when leaving repository scope");
+      }
+      return;
     }
+
+    requireGrantAdmin();
+    if (access.isNull()) {
+      if (!Boolean.TRUE.equals(user.getEnabled()) || Boolean.FALSE.equals(patch.enabled())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Cannot clear repository access for a disabled account");
+      }
+      user.setRepositoryAccess(null);
+      return;
+    }
+
+    if (!access.isObject()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Expected a repository grant or null");
+    }
+    RepositoryAccess grant;
+    try {
+      grant = objectMapper.convertValue(access, RepositoryAccess.class);
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid repository grant", e);
+    }
+    Role effectiveRole =
+        role != null ? role : Role.valueOf(user.getAuthorities().iterator().next().getAuthority());
+    validateGrant(grant, effectiveRole);
+    user.setRepositoryAccess(grant);
+  }
+
+  private void requireGrantAdmin() {
+    if (!userService.isCurrentUserAdmin()) {
+      throw new AccessDeniedException("Only administrators can change repository access");
+    }
+  }
+
+  private void validateGrant(RepositoryAccess grant, Role role) {
     if (role != Role.ROLE_USER_PUSH_PULL_BY_REPO) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Repository access requires USER_PUSH_PULL_BY_REPO");
+    }
+    if ((!grant.allowList().isEmpty() && !grant.denyList().isEmpty())
+        || (grant.accessToAll() && (!grant.allowList().isEmpty() || !grant.denyList().isEmpty()))) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Choose all repositories, an allow list, or a deny list");
     }
     var ids = grant.denyList().isEmpty() ? grant.allowList() : grant.denyList();
     if (!ids.isEmpty() && repositoryRepository.countByIdInAndDeletedFalse(ids) != ids.size()) {

@@ -387,7 +387,7 @@ public class WebSecurityConfig {
             csrf.ignoringRequestMatchers(
                 "/actuator/shutdown", "/actuator/loggers/**", "/api/rotation"));
 
-    // A session may predate conversion of this account to a JWT-only service user.
+    // A session may predate conversion to a JWT-only account or rollback to a lower role.
     http.authorizeHttpRequests(
         rules ->
             rules
@@ -401,10 +401,16 @@ public class WebSecurityConfig {
                         return false;
                       }
                       var authentication = SecurityContextHolder.getContext().getAuthentication();
-                      return authentication != null
-                          && authentication.getPrincipal() instanceof UserDetailsImpl principal
-                          && userRepository.existsByIdAndRepositoryAccessIsNotNull(
-                              principal.getUser().getId());
+                      if (authentication == null
+                          || !(authentication.getPrincipal()
+                              instanceof UserDetailsImpl principal)) {
+                        return false;
+                      }
+                      var roles =
+                          userRepository.findSessionAuthorities(principal.getUser().getId());
+                      return roles.isEmpty()
+                          || principal.getAuthorities().stream()
+                              .anyMatch(authority -> !roles.contains(authority.getAuthority()));
                     })
                 .denyAll());
 

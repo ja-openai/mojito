@@ -2,8 +2,9 @@ package com.box.l10n.mojito.cli.command;
 
 import com.beust.jcommander.Parameter;
 import com.beust.jcommander.Parameters;
+import com.beust.jcommander.ParametersDelegate;
 import com.box.l10n.mojito.cli.command.param.Param;
-import com.box.l10n.mojito.cli.command.param.RepositoryAccessConverter;
+import com.box.l10n.mojito.cli.command.param.RepositoryAccessOptions;
 import com.box.l10n.mojito.cli.console.Console;
 import com.box.l10n.mojito.cli.console.ConsoleWriter;
 import com.box.l10n.mojito.rest.client.UserClient;
@@ -54,11 +55,7 @@ public class UserCreateCommand extends Command {
       description = Param.ROLE_DESCRIPTION)
   String rolename;
 
-  @Parameter(
-      names = Param.REPOSITORY_ACCESS,
-      converter = RepositoryAccessConverter.class,
-      description = Param.REPOSITORY_ACCESS_DESCRIPTION)
-  RepositoryAccess repositoryAccess;
+  @ParametersDelegate RepositoryAccessOptions repositoryAccess = new RepositoryAccessOptions();
 
   @Parameter(
       names = {Param.SURNAME_LONG, Param.SURNAME_SHORT},
@@ -101,6 +98,7 @@ public class UserCreateCommand extends Command {
     consoleWriter.a("Create user: ").fg(Ansi.Color.CYAN).a(username).println();
 
     try {
+      RepositoryAccess grant = repositoryAccess.grant();
       String password;
       if (generatePassword) {
         password = generateSecurePassword();
@@ -131,7 +129,7 @@ public class UserCreateCommand extends Command {
               commonName,
               hasLocales ? locales : null,
               !hasLocales,
-              repositoryAccess);
+              grant);
       consoleWriter
           .newLine()
           .a("created --> user: ")

@@ -10,7 +10,7 @@ import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.entity.security.user.UserLocale;
 import com.box.l10n.mojito.rest.security.UserAdminSummary;
 import com.box.l10n.mojito.security.AuditorAwareImpl;
-import com.box.l10n.mojito.security.RepositoryAccess;
+import com.box.l10n.mojito.security.RepositoryTokenAccess;
 import com.box.l10n.mojito.security.Role;
 import com.box.l10n.mojito.service.locale.LocaleService;
 import com.box.l10n.mojito.service.team.TeamUserRepository;
@@ -99,6 +99,16 @@ public class UserService {
       case ROLE_TRANSLATOR, ROLE_USER, ROLE_USER_PUSH_PULL_BY_REPO ->
           throw new AccessDeniedException(
               "Access denied! Users and Translators are not allowed to to edit / create users");
+    }
+  }
+
+  private void checkPermissionsForUser(User user) {
+    // A legacy role change may have left the service credential bound to an ordinary role.
+    if (RepositoryTokenAccess.isRepositoryAccount(user)) {
+      checkPermissionsForRole(Role.ROLE_USER_PUSH_PULL_BY_REPO);
+    } else {
+      checkPermissionsForRole(
+          createRoleFromAuthority(user.getAuthorities().iterator().next().getAuthority()));
     }
   }
 
@@ -244,11 +254,8 @@ public class UserService {
       boolean canTranslateAllLocales,
       boolean partiallyCreated) {
 
-    // Only PMs and ADMINs can edit users and PMs can not edit ADMIN users (privilege escalation)
     if (!user.getAuthorities().isEmpty()) {
-      Role userRole =
-          createRoleFromAuthority(user.getAuthorities().iterator().next().getAuthority());
-      checkPermissionsForRole(userRole);
+      checkPermissionsForUser(user);
     }
     checkPermissionsForRole(role == null ? Role.ROLE_PM : role);
 
@@ -301,9 +308,6 @@ public class UserService {
       user.setUserLocales(newUserLocales);
     }
 
-    if (role == Role.ROLE_USER_PUSH_PULL_BY_REPO && user.getRepositoryAccess() == null) {
-      user.setRepositoryAccess(new RepositoryAccess(false, Set.of()));
-    }
     user.setCanTranslateAllLocales(canTranslateAllLocales);
     user.setPartiallyCreated(partiallyCreated);
 
@@ -422,12 +426,10 @@ public class UserService {
    */
   @Transactional
   public void deleteUser(User user) {
-    // Only PMs and ADMINs can delete users and PMs can not delete ADMIN users
-    Role userRole = createRoleFromAuthority(user.getAuthorities().iterator().next().getAuthority());
-    checkPermissionsForRole(userRole);
+    checkPermissionsForUser(user);
 
     // Keep the bound JWT name reserved so it cannot be provisioned again as an ordinary user.
-    if (user.getRepositoryAccess() != null) {
+    if (RepositoryTokenAccess.isRepositoryAccount(user)) {
       user.setEnabled(false);
       userRepository.save(user);
       return;

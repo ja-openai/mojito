@@ -18,10 +18,6 @@ public record RepositoryAccess(
   public RepositoryAccess {
     allowList = repositoryIds(allowList);
     denyList = repositoryIds(denyList);
-    if ((!allowList.isEmpty() && !denyList.isEmpty())
-        || (accessToAll && (!allowList.isEmpty() || !denyList.isEmpty()))) {
-      throw new IllegalArgumentException("Choose all repositories, an allow list, or a deny list");
-    }
   }
 
   private static Set<Long> repositoryIds(Set<Long> ids) {
@@ -33,7 +29,10 @@ public record RepositoryAccess(
   }
 
   public boolean allows(long repositoryId) {
-    if (!denyList.isEmpty()) return !denyList.contains(repositoryId);
-    return accessToAll || allowList.contains(repositoryId);
+    // Stored grants may combine rules. Denials win and an allow list always limits the scope.
+    if (denyList.contains(repositoryId)) return false;
+    if (!allowList.isEmpty()) return allowList.contains(repositoryId);
+    // A deny-only grant has always meant all other repositories, including future ones.
+    return accessToAll || !denyList.isEmpty();
   }
 }

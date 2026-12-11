@@ -136,30 +136,46 @@ l10n.security.stateless.type=MSAL   # or CLOUDFLARE
 ### Repository-scoped service tokens
 
 An administrator can assign `USER_PUSH_PULL_BY_REPO` to a dedicated account whose username
-matches the service JWT's `common_name`. Set its repository grant with `--repository-access` on
-`user-create` or `user-update`. For example, to authorize two existing repositories:
+matches the service JWT's `common_name`. Use one repository access option per `user-create`
+or `user-update` command. For example, to allow two existing repositories, run
 
 ```sh
-mojito user-update --username catalog-service --role USER_PUSH_PULL_BY_REPO --repository-access 12,34
+mojito user-update --username catalog-service --role USER_PUSH_PULL_BY_REPO --repository-access-allow=12,34
 ```
 
-Use `all` for every active repository, including future repositories. Use `all-except:12,34` to
-exclude those two repositories and include future repositories automatically. Use `none` to
-remove access. Each update replaces the whole grant. Omitting the option preserves the current
-grant. A newly assigned role starts with no repository access.
+| Option | Repositories available to a scoped account |
+| --- | --- |
+| `--repository-access-allow=12,34` | Only repositories 12 and 34 |
+| `--repository-access-deny=12,34` | All except 12 and 34, including future repositories |
+| `--repository-access-allow-all=true` | All current and future repositories |
+| `--repository-access-allow-all=false` | None, with an explicit empty grant |
+| `--repository-access null` | None, with the grant reset to SQL `NULL` |
 
-The allow list in the example is stored as `{"accessToAll":false,"allowList":[12,34]}` in
-`user.repository_access`. The deny list is stored as
-`{"accessToAll":false,"allowList":[],"denyList":[12,34]}`. The `all` option stores
-`{"accessToAll":true,"allowList":[]}`. Updates apply on the next JWT request.
+A new account defaults to SQL `NULL`. A scoped account with no grant keeps its role and
+reserved username. Each option replaces the entire grant. Omit the option on update to
+keep the current grant.
 
-Mojito ignores unknown fields when reading a repository grant. In a rolling upgrade, update
-servers that reject unknown fields before writing grants with new fields. A server that
-ignores `denyList` reads the deny-list example as an empty grant.
+For `PATCH /api/users/{userId}`, omit `repositoryAccess` to preserve it, send
+`{"repositoryAccess":null}` to reset it, or send a grant object to replace it. The allow
+list above is `{"repositoryAccess":{"accessToAll":false,"allowList":[12,34]}}`.
+The corresponding deny list is
+`{"repositoryAccess":{"accessToAll":false,"allowList":[],"denyList":[12,34]}}`.
+Changes take effect on the next service request.
+
+The CLI and API accept one mode per write. For existing stored grants with multiple rules,
+a nonempty allow list restricts access even when `accessToAll` is true. Denied IDs always
+lose access. For example, `{"accessToAll":true,"allowList":[4,5],"denyList":[5]}` allows
+only repository 4. With no allowed IDs, a deny list grants all other repositories.
+
+Upgrade the server before using the new CLI. Older servers treat an explicit null as an
+omitted field. Clients that previously sent null to preserve a grant must now omit the field.
+Mojito ignores unknown fields in stored grants. Upgrade all readers before using deny lists.
 
 Use JWT authentication with the configured signing issuer and application audience. The service
 token must have `type=app`, a `common_name`, and empty human subject, email and preferred username.
-A registered service JWT takes precedence over a forwarded username. Deleting the dedicated
+Mojito uses the service token's `common_name` as the exact username of an existing, enabled
+account. It then loads the account's role and permissions from the database. A service JWT
+takes precedence over a forwarded username, including after rollback. Deleting a scoped
 account disables it and keeps its username reserved. Its username cannot be changed.
 
 The role can look up a repository by name, push and reconcile source assets, and pull translations
@@ -171,3 +187,27 @@ Mojito authorizes submissions at the web service. Already accepted jobs can fini
 changes. A token can poll its own push/pull status, including after a repository grant is removed.
 Downloading a translation or a parallel export manifest also requires current access to the
 exported asset's repository. The role cannot read task inputs.
+
+#### Restore an ordinary role
+
+As an administrator, specify the account's previous role explicitly. For example, if
+`catalog-service` was previously an administrator, run
+
+```sh
+mojito user-update --username catalog-service --role ADMIN --repository-access null
+```
+
+The equivalent `PATCH /api/users/{userId}` body is
+
+```json
+{"authorities":[{"authority":"ROLE_ADMIN"}],"repositoryAccess":null}
+```
+
+This removes the grant and assigns the chosen role in one transaction. The same command repairs
+an account whose role was already changed but whose old grant still causes HTTP 401. The next
+request with the same service JWT uses the same account and the restored role.
+Check `GET /api/users/me` with the service credential to verify the username and role.
+
+Choose `USER`, `TRANSLATOR`, `PM`, or `ADMIN` according to the access the account should have.
+Mojito does not infer the previous role. Resetting the grant alone keeps the current role.
+You cannot reset a disabled account's grant.

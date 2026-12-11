@@ -23,7 +23,13 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
   @EntityGraph(value = "User.legacy", type = EntityGraphType.FETCH)
   User findByUsername(String username);
 
-  boolean existsByIdAndRepositoryAccessIsNotNull(long id);
+  @Query(
+      """
+      select a.authority from Authority a
+      where a.user.id = :id and a.user.enabled = true and a.user.repositoryAccess is null
+          and a.authority <> 'ROLE_USER_PUSH_PULL_BY_REPO'
+      """)
+  List<String> findSessionAuthorities(long id);
 
   @Override
   @EntityGraph(value = "User.legacy", type = EntityGraphType.FETCH)

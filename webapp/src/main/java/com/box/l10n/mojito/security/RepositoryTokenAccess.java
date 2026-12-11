@@ -35,6 +35,11 @@ public class RepositoryTokenAccess {
   @Autowired RepositoryRepository repositoryRepository;
   @Autowired BranchRepository branchRepository;
 
+  /** A scoped role remains a service account even when no repositories have been granted. */
+  public static boolean isRepositoryAccount(User user) {
+    return user.getRepositoryAccess() != null || hasRole(user);
+  }
+
   static boolean hasRole(User user) {
     return user.getAuthorities().stream().anyMatch(a -> ROLE.equals(a.getAuthority()));
   }

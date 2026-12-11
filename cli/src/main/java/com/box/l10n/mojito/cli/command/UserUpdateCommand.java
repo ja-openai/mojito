@@ -2,8 +2,9 @@ package com.box.l10n.mojito.cli.command;
 
 import com.beust.jcommander.Parameter;
 import com.beust.jcommander.Parameters;
+import com.beust.jcommander.ParametersDelegate;
 import com.box.l10n.mojito.cli.command.param.Param;
-import com.box.l10n.mojito.cli.command.param.RepositoryAccessConverter;
+import com.box.l10n.mojito.cli.command.param.RepositoryAccessOptions;
 import com.box.l10n.mojito.cli.console.Console;
 import com.box.l10n.mojito.cli.console.ConsoleWriter;
 import com.box.l10n.mojito.rest.client.UserClient;
@@ -56,11 +57,7 @@ public class UserUpdateCommand extends Command {
       description = Param.ROLE_DESCRIPTION)
   String rolename;
 
-  @Parameter(
-      names = Param.REPOSITORY_ACCESS,
-      converter = RepositoryAccessConverter.class,
-      description = Param.REPOSITORY_ACCESS_DESCRIPTION)
-  RepositoryAccess repositoryAccess;
+  @ParametersDelegate RepositoryAccessOptions repositoryAccess = new RepositoryAccessOptions();
 
   @Parameter(
       names = {Param.SURNAME_LONG, Param.SURNAME_SHORT},
@@ -91,8 +88,14 @@ public class UserUpdateCommand extends Command {
 
     try {
       Role role = Role.fromString(rolename);
-      userClient.updateUserByUsername(
-          username, getPassword(), role, surname, givenName, commonName, repositoryAccess);
+      if (repositoryAccess.isSpecified()) {
+        RepositoryAccess grant = repositoryAccess.grant();
+        userClient.updateUserByUsername(
+            username, getPassword(), role, surname, givenName, commonName, grant);
+      } else {
+        userClient.updateUserByUsername(
+            username, getPassword(), role, surname, givenName, commonName);
+      }
       consoleWriter.newLine().a("updated --> user: ").fg(Ansi.Color.MAGENTA).a(username).println();
     } catch (ResourceNotFoundException ex) {
       throw new CommandException(ex.getMessage(), ex);

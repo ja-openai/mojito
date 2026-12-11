@@ -2,21 +2,20 @@ package com.box.l10n.mojito.cli.command;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.beust.jcommander.ParameterException;
 import com.box.l10n.mojito.cli.CLITestBase;
 import com.box.l10n.mojito.cli.command.param.Param;
-import com.box.l10n.mojito.cli.command.param.RepositoryAccessConverter;
 import com.box.l10n.mojito.cli.console.Console;
 import com.box.l10n.mojito.entity.security.user.User;
 import com.box.l10n.mojito.security.RepositoryAccess;
 import com.box.l10n.mojito.security.Role;
 import com.box.l10n.mojito.service.security.user.UserRepository;
 import com.box.l10n.mojito.service.security.user.UserService;
+import java.util.List;
 import java.util.Set;
 import org.junit.Test;
 import org.mockito.invocation.InvocationOnMock;
@@ -36,13 +35,6 @@ public class UserUpdateCommandTest extends CLITestBase {
   @Autowired UserRepository userRepository;
 
   @Autowired UserService userService;
-
-  @Test
-  public void rejectsMissingRepositoryIdsInDenyList() {
-    RepositoryAccessConverter converter = new RepositoryAccessConverter();
-    assertThrows(ParameterException.class, () -> converter.convert("all-except:"));
-    assertThrows(ParameterException.class, () -> converter.convert("all-except:12,"));
-  }
 
   @Test
   public void testUpdateUserNames() throws Exception {
@@ -98,7 +90,7 @@ public class UserUpdateCommandTest extends CLITestBase {
   }
 
   @Test
-  public void replacesAndClearsRepositoryAccess() throws Exception {
+  public void replacesDeniesAndExplicitlyClearsRepositoryAccess() throws Exception {
     String username = testIdWatcher.getEntityName("service");
     createTestUserUsingUserService(username, null);
     long first = repositoryService.createRepository(testIdWatcher.getEntityName("first")).getId();
@@ -110,22 +102,80 @@ public class UserUpdateCommandTest extends CLITestBase {
             username,
             "--role",
             "USER_PUSH_PULL_BY_REPO",
-            "--repository-access",
-            first + "," + second);
+            "--repository-access-allow=" + first + "," + second);
     RepositoryAccess allowed = new RepositoryAccess(false, Set.of(first, second));
     assertEquals(allowed, userRepository.findByUsername(username).getRepositoryAccess());
     getL10nJCommander()
         .run("user-update", "--username", username, Param.COMMON_NAME_LONG, "Catalog");
     assertEquals(allowed, userRepository.findByUsername(username).getRepositoryAccess());
     getL10nJCommander()
-        .run("user-update", "--username", username, "--repository-access", "all-except:" + second);
-    assertEquals(
-        new RepositoryAccess(false, Set.of(), Set.of(second)),
-        userRepository.findByUsername(username).getRepositoryAccess());
-    getL10nJCommander().run("user-update", "--username", username, "--repository-access", "none");
+        .run("user-update", "--username", username, "--repository-access-deny=" + second);
+    RepositoryAccess denied = userRepository.findByUsername(username).getRepositoryAccess();
+    assertEquals(new RepositoryAccess(false, Set.of(), Set.of(second)), denied);
+    assertTrue(denied.allows(first));
+    assertFalse(denied.allows(second));
+    getL10nJCommander()
+        .run("user-update", "--username", username, "--repository-access-allow-all=false");
     assertEquals(
         new RepositoryAccess(false, Set.of()),
         userRepository.findByUsername(username).getRepositoryAccess());
+    var rollback = getL10nJCommander();
+    rollback.run(
+        "user-update", "--username", username, "--role", "ADMIN", "--repository-access", "null");
+    assertEquals(0, rollback.getExitCode());
+    User restored = userRepository.findByUsername(username);
+    assertNull(restored.getRepositoryAccess());
+    assertEquals(
+        Role.ROLE_ADMIN.name(), restored.getAuthorities().iterator().next().getAuthority());
+    assertEquals("Catalog", restored.getCommonName());
+  }
+
+  @Test
+  public void nullRemovesTheGrantWithoutChangingTheRole() {
+    String username = testIdWatcher.getEntityName("service");
+    createTestUserUsingUserService(username, Role.ROLE_USER_PUSH_PULL_BY_REPO.name());
+    getL10nJCommander()
+        .run("user-update", "--username", username, "--repository-access-allow-all=true");
+    assertTrue(userRepository.findByUsername(username).getRepositoryAccess().accessToAll());
+
+    var reset = getL10nJCommander();
+    reset.run("user-update", "--username", username, "--repository-access", "null");
+    assertEquals(0, reset.getExitCode());
+    User updated = userRepository.findByUsername(username);
+    assertNull(updated.getRepositoryAccess());
+    assertEquals(
+        Role.ROLE_USER_PUSH_PULL_BY_REPO.name(),
+        updated.getAuthorities().iterator().next().getAuthority());
+  }
+
+  @Test
+  public void rejectsInvalidRepositoryAccessOptions() {
+    String username = testIdWatcher.getEntityName("service");
+    createTestUserUsingUserService(username, Role.ROLE_USER_PUSH_PULL_BY_REPO.name());
+    for (String option :
+        List.of(
+            "--repository-access=none",
+            "--repository-access-allow-all=always",
+            "--repository-access-allow=",
+            "--repository-access-allow=0",
+            "--repository-access-deny=1,",
+            "--repository-access-deny=-1")) {
+      var command = getL10nJCommander();
+      command.run("user-update", "--username", username, option);
+      assertEquals(option, 1, command.getExitCode());
+    }
+    for (String option :
+        List.of(
+            "--repository-access=null",
+            "--repository-access-allow-all=false",
+            "--repository-access-allow-all=true",
+            "--repository-access-deny=1,2")) {
+      var conflict = getL10nJCommander();
+      conflict.run("user-update", "--username", username, option, "--repository-access-allow=3,4");
+      assertEquals(option, 1, conflict.getExitCode());
+    }
+    assertTrue(outputCapture.toString().contains("Specify only one repository access option"));
+    assertNull(userRepository.findByUsername(username).getRepositoryAccess());
   }
 
   @Test

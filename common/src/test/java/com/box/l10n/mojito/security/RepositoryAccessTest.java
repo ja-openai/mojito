@@ -39,11 +39,27 @@ public class RepositoryAccessTest {
   }
 
   @Test
-  public void rejectsConflictingGrantsAndInvalidIds() {
-    assertThrows(
-        IllegalArgumentException.class, () -> new RepositoryAccess(true, Set.of(), Set.of(1L)));
-    assertThrows(
-        IllegalArgumentException.class, () -> new RepositoryAccess(false, Set.of(1L), Set.of(2L)));
+  public void storedAllowListRestrictsAllAndDenialsWin() throws Exception {
+    for (boolean all : new boolean[] {false, true}) {
+      var grant =
+          json.readValue(
+              """
+          {"accessToAll":%s,"allowList":[4,5],"denyList":[5,6]}
+          """
+                  .formatted(all),
+              RepositoryAccess.class);
+      assertTrue(grant.allows(4));
+      assertFalse(grant.allows(5));
+      assertFalse(grant.allows(6));
+      assertFalse(grant.allows(7));
+    }
+    assertFalse(new RepositoryAccess(true, Set.of(4L)).allows(7L));
+    assertTrue(new RepositoryAccess(true, null).allows(7L));
+    assertFalse(new RepositoryAccess(false, Set.of()).allows(7L));
+  }
+
+  @Test
+  public void rejectsInvalidIds() {
     assertThrows(
         IllegalArgumentException.class, () -> new RepositoryAccess(false, Set.of(), Set.of(0L)));
   }

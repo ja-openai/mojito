@@ -156,17 +156,12 @@ public class WebSecurityJWTConfig {
 
   private User ensureUserFromJwt(Jwt jwt) {
     String issuer = jwt.getIssuer() != null ? jwt.getIssuer().toString() : null;
-    IdentityProviderType providerType = resolveProviderType(issuer);
-
     String clientId = jwt.getClaimAsString("common_name");
     if (StringUtils.hasText(clientId)) {
-      User service = userRepository.findByUsername(clientId);
-      if (service != null
-          && (service.getRepositoryAccess() != null || RepositoryTokenAccess.hasRole(service))) {
-        return requireServiceAccount(jwt, service, clientId, issuer);
-      }
+      return requireServiceAccount(jwt, clientId, issuer);
     }
 
+    IdentityProviderType providerType = resolveProviderType(issuer);
     String email = jwt.getClaimAsString("email");
     String upn = jwt.getClaimAsString("preferred_username");
     String oid = jwt.getClaimAsString("oid");
@@ -174,29 +169,17 @@ public class WebSecurityJWTConfig {
     String name = jwt.getClaimAsString("name");
     String given = jwt.getClaimAsString("given_name");
     String family = jwt.getClaimAsString("family_name");
-    String commonName = jwt.getClaimAsString("common_name");
     String emailLocalPart = localPart(email);
     String upnLocalPart = localPart(upn);
 
-    String username;
-
-    switch (providerType) {
-      case AZURE_AD -> {
-        username =
-            firstNonBlank(email, upnLocalPart, emailLocalPart, sub, oid, jwt.getTokenValue());
-      }
-      case CLOUDFLARE -> {
-        // service token use commonName
-        username =
-            firstNonBlank(
-                email, emailLocalPart, sub, oid, commonName, upnLocalPart, jwt.getTokenValue());
-      }
-      case AUTO -> {
-        username =
-            firstNonBlank(email, emailLocalPart, upnLocalPart, sub, oid, jwt.getTokenValue());
-      }
-      default ->
-          throw new IllegalStateException("Unsupported identity provider type: " + providerType);
+    String username =
+        switch (providerType) {
+          case AZURE_AD -> firstNonBlank(email, upnLocalPart, emailLocalPart, sub, oid);
+          case CLOUDFLARE -> firstNonBlank(email, emailLocalPart, sub, oid, upnLocalPart);
+          case AUTO -> firstNonBlank(email, emailLocalPart, upnLocalPart, sub, oid);
+        };
+    if (username == null) {
+      throw new InvalidBearerTokenException("Missing JWT identity");
     }
 
     if (!StringUtils.hasText(name)) {
@@ -205,7 +188,7 @@ public class WebSecurityJWTConfig {
     }
 
     logger.debug(
-        "JWT identity resolution: providerType={}, issuer={}, email={}, emailLocalPart={}, preferredUsername={}, preferredUsernameLocalPart={}, sub={}, oid={}, commonName={}, newUsername={}",
+        "JWT identity resolution: providerType={}, issuer={}, email={}, emailLocalPart={}, preferredUsername={}, preferredUsernameLocalPart={}, sub={}, oid={}, newUsername={}",
         providerType,
         issuer,
         email,
@@ -214,22 +197,21 @@ public class WebSecurityJWTConfig {
         upnLocalPart,
         sub,
         oid,
-        commonName,
         username);
 
     User user = userService.getOrCreateOrUpdateBasicUser(username, given, family, name);
-    if (user.getRepositoryAccess() != null || RepositoryTokenAccess.hasRole(user)) {
+    if (!Boolean.TRUE.equals(user.getEnabled())) {
+      throw new InvalidBearerTokenException("Account is disabled");
+    }
+    if (RepositoryTokenAccess.isRepositoryAccount(user)) {
       throw new InvalidBearerTokenException(
           "Service account requires its registered service token");
     }
     return user;
   }
 
-  private User requireServiceAccount(Jwt jwt, User service, String clientId, String issuer) {
-    if (!clientId.equals(service.getUsername())
-        || !Boolean.TRUE.equals(service.getEnabled())
-        || !RepositoryTokenAccess.hasRole(service)
-        || !issuerUri.equals(issuer)
+  private User requireServiceAccount(Jwt jwt, String clientId, String issuer) {
+    if (!issuerUri.equals(issuer)
         || jwt.getAudience() == null
         || !jwt.getAudience().contains(audience)
         || jwt.getExpiresAt() == null
@@ -237,7 +219,18 @@ public class WebSecurityJWTConfig {
         || StringUtils.hasText(jwt.getSubject())
         || StringUtils.hasText(jwt.getClaimAsString("email"))
         || StringUtils.hasText(jwt.getClaimAsString("preferred_username"))) {
-      throw new InvalidBearerTokenException("Invalid repository service identity");
+      throw new InvalidBearerTokenException("Invalid service identity");
+    }
+
+    User service = userRepository.findByUsername(clientId);
+    if (service == null
+        || !clientId.equals(service.getUsername())
+        || !Boolean.TRUE.equals(service.getEnabled())) {
+      throw new InvalidBearerTokenException("Unknown or disabled service account");
+    }
+    // A legacy role-only edit must not activate broader permissions while a grant remains.
+    if (service.getRepositoryAccess() != null && !RepositoryTokenAccess.hasRole(service)) {
+      throw new InvalidBearerTokenException("Inconsistent repository scope");
     }
     return service;
   }
@@ -254,15 +247,8 @@ public class WebSecurityJWTConfig {
               .contains(SecurityConfig.AuthenticationType.HEADER)) {
         return true;
       }
-      // Keep the existing forwarded-header precedence for human requests. A registered
-      // service credential always uses JWT authentication, even after its grants are removed.
-      String clientId = decoder.decode(token).getClaimAsString("common_name");
-      if (!StringUtils.hasText(clientId)) {
-        return false;
-      }
-      User user = userRepository.findByUsername(clientId);
-      return user != null
-          && (user.getRepositoryAccess() != null || RepositoryTokenAccess.hasRole(user));
+      // A service JWT takes precedence over a forwarded username, regardless of its role.
+      return StringUtils.hasText(decoder.decode(token).getClaimAsString("common_name"));
     } catch (OAuth2AuthenticationException | JwtException invalid) {
       // The resource server handles invalid credentials and returns the authentication error.
       return true;
