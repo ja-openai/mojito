@@ -4660,7 +4660,7 @@ describe('Agent proposal review in Review Projects', () => {
     });
     expect(saveAgentReviewOutcomeMock.mock.calls[0][0]).not.toHaveProperty('target');
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /^Decided$/ })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: /^Decided$/, pressed: true })).toHaveAttribute(
         'aria-pressed',
         'true',
       ),
@@ -4706,7 +4706,7 @@ describe('Agent proposal review in Review Projects', () => {
       expect.objectContaining({ expectedProposalVersion: 3, expectedCurrentVariantId: 30 }),
     ]);
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /^Pending$/ })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: /^Pending$/, pressed: true })).toHaveAttribute(
         'aria-pressed',
         'true',
       ),
@@ -4738,7 +4738,7 @@ describe('Agent proposal review in Review Projects', () => {
       },
     });
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /^Decided$/ })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: /^Decided$/, pressed: true })).toHaveAttribute(
         'aria-pressed',
         'true',
       ),
