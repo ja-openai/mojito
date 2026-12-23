@@ -125,8 +125,12 @@ class ReviewRegressionsTest(unittest.TestCase):
 
     @unittest.skipIf(importlib.util.find_spec("babel") is None, "Babel is not installed")
     def test_babel_relative_time_falls_back_for_partial_style_data(self):
+        from babel import Locale
         from mojito_mf2.babel import babel_function_registry
         functions = babel_function_registry()
+        # Babel 2.19 supplies the Greek narrow future. Keep this fixture past-only.
+        fields = Locale.parse("el")._data["date_fields"]
+        self.enterContext(patch.dict(fields, {"day-narrow": {"past": fields["day-narrow"]["past"]}}))
         for locale, style, future, past in [
             ("da", "short", "om 1 dag", "1 dag siden"),
             ("hu", "short", "1 nap múlva", "1 napja"),
