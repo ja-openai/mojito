@@ -77,17 +77,30 @@ if ! mojito --check-server-version 2>/dev/null; then
     # Randomize the start, then let curl back off and honor Retry-After. At most
     # 182 seconds: 2 seconds of jitter + 150 retry seconds + a final 30-second try.
     sleep "$((RANDOM % 3))"
-    if curl --fail --location --show-error --no-progress-meter \
+    download_status=0
+    transfer=$(curl --fail --location --show-error --no-progress-meter \
       --connect-timeout 10 --max-time 30 \
       --retry 8 --retry-max-time 150 --retry-connrefused{{#hasHeaders}} "${CURL_HEADERS[@]}"{{/hasHeaders}} \
-      --output "$jar_download" "{{scheme}}://{{host}}:{{port}}/cli/mojito-cli.jar?v={{cliFileCacheKey}}"; then
+      --write-out '%{http_code} %{size_download} %header{content-length}' \
+      --output "$jar_download" "{{scheme}}://{{host}}:{{port}}/cli/mojito-cli.jar?v={{cliFileCacheKey}}") || download_status=$?
+    # With --retry, some curl versions report success even after a transfer error.
+    if (( download_status == 0 )); then
+      IFS=' ' read -r http_status received expected <<< "$transfer"
+      if [[ $http_status == 000 ]]; then
+        download_status=52
+      elif [[ $http_status == [45]?? ]]; then
+        download_status=22
+      elif [[ $expected =~ ^[0-9]+$ ]] && (( received < 10#$expected )); then
+        download_status=18
+      fi
+    fi
+    if (( download_status == 0 )); then
       if ! java -jar "$jar_download" --version >/dev/null; then
         echo "Downloaded Mojito CLI JAR is invalid; keeping the existing installation." >&2
         exit 1
       fi
       chmod 644 "$jar_download" && mv -f "$jar_download" "{{installDirectory}}/mojito-cli.jar"
     else
-      download_status=$?
       echo "Mojito CLI download failed; keeping the existing installation." >&2
       exit "$download_status"
     fi
